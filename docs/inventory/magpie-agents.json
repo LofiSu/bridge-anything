@@ -244,7 +244,7 @@
     },
     {
       "constructor": "qoderCN",
-      "bridgeVerification": "native-mcp-handshake"
+      "bridgeVerification": "native-mcp-handshake-and-acp-init"
     },
     {
       "constructor": "grok",
