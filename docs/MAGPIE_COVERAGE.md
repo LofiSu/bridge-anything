@@ -726,3 +726,11 @@ stdio tool list and found all 11.
 ```sh
 node scripts/verify-magpie-registrations.mjs /absolute/path/to/magpie --openclaw
 ```
+
+Run the isolated OpenClaw Worker and message checks against the local
+model fixture:
+
+```sh
+node scripts/verify-native-agent.mjs openclaw /absolute/path/to/openclaw
+node scripts/verify-native-agent.mjs openclaw-mcp /absolute/path/to/openclaw
+```
