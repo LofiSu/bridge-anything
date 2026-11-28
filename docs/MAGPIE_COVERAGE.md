@@ -470,3 +470,26 @@ Reproduce the Worker and MCP checks with an installed ZCode CLI:
 node scripts/verify-native-agent.mjs zcode /absolute/path/to/zcode
 node scripts/verify-native-agent.mjs zcode-mcp /absolute/path/to/zcode
 ```
+
+## Antigravity CLI
+
+Antigravity CLI 1.5.19 registered an enabled Bridge stdio server with a
+dedicated `agy` principal in a disposable home. The test used the official
+macOS arm64 binary and verified the archive against the release manifest's
+SHA-512. To register the same server with your own paths:
+
+```sh
+agy mcp add bridge /absolute/path/to/node /absolute/path/to/bridge-anything/dist/cli.js mcp /absolute/path/to/bridge.json agy
+agy mcp list
+```
+
+Give that principal access to its project in the Bridge config. For Worker
+delegation, the CLI negotiated ACP v1 with `agy acp`. Configure its absolute
+binary path with `args: ["acp"]` and `promptMode: "acp"`. The isolated
+session advertised Google and Enterprise sign-in, Gemini API key, and
+Enterprise Agent Platform authentication. Without authentication,
+`session/new` returned `Authentication required`. Native tool dispatch
+and authenticated task execution remain pending.
+
+[Antigravity MCP documentation](https://antigravity.google/docs/cli/mcp/) ·
+[Antigravity CLI changelog](https://antigravity.google/docs/changelog)
