@@ -179,11 +179,11 @@ and OpenCode 1.19.6 each accepted a Worker task through a real ACP session and r
 result using a deterministic HTTP model fixture. Reproduce with:
 
 ```sh
-node scripts/verify-native-acp.mjs kimi /absolute/path/to/kimi
-node scripts/verify-native-acp.mjs goose /absolute/path/to/goose
-node scripts/verify-native-acp.mjs qwen /absolute/path/to/qwen
-node scripts/verify-native-acp.mjs opencode /absolute/path/to/opencode
-node scripts/verify-native-acp.mjs dsh /absolute/path/to/dsh
+node scripts/verify-native-agent.mjs kimi /absolute/path/to/kimi
+node scripts/verify-native-agent.mjs goose /absolute/path/to/goose
+node scripts/verify-native-agent.mjs qwen /absolute/path/to/qwen
+node scripts/verify-native-agent.mjs opencode /absolute/path/to/opencode
+node scripts/verify-native-agent.mjs dsh /absolute/path/to/dsh
 ```
 
 DeepSeek Harness also completed the Worker round trip via `dsh --profile acp`

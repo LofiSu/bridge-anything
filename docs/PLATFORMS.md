@@ -5,7 +5,7 @@
 | Claude Code | `claude-code` preset | CLI 2.1.332 verified through the Worker, including persisted task result. | Native stdio MCP inbox lookup and correlated reply verified against a synthetic Bridge message |
 | Codex CLI | `codex` preset | CLI 0.169.0-alpha.11.1 verified through the Worker, including persisted task result. | Native stdio MCP inbox lookup and correlated reply verified in the same Claude Code to Codex conversation |
 | Hermes Agent | `hermes` preset | CLI 0.18.2 present. Model-driven execution pending. | Native stdio handshake, 11 tools discovered, and direct Hermes registry dispatch of `send_message` verified against the persisted peer inbox |
-| Pi | `pi` preset | Pi CLI 1.7.0 installed in a temporary directory. Model-driven execution pending. | Native CLI handshake and 11 tools discovered. Pi MCP client library verified inbox lookup and a durable correlated reply |
+| Pi | `pi` preset | Pi CLI 1.7.0 completed a Worker task using a local streaming model fixture. | Native CLI handshake and 11 tools discovered. Pi MCP client library verified inbox lookup and a durable correlated reply |
 | Grok Build | `grok-build` preset | Grok Build 1.0.92 accepted the preset flags. Model-driven execution requires authentication. | Native stdio handshake and 11 tool definitions verified with `grok mcp doctor` |
 | Grok Bot | Official Bot interface is a candidate | Platform integration pending. | Pending |
 
@@ -95,7 +95,15 @@ pi mcp list --json
 Pi 1.7.0 discovered all 11 tools in an isolated configuration. Using the Pi
 MCP client library distributed alongside that CLI, the verification read a
 seeded inbox message, called `reply`, and checked the persisted conversation
-ID and Pi sender. The model-driven Pi session is pending.
+ID and Pi sender. Separately, Pi completed a model-driven Worker task over
+a local OpenAI-compatible streaming fixture, and Bridge persisted the expected
+result. Reproduce with:
+
+```sh
+node scripts/verify-native-agent.mjs pi /absolute/path/to/pi
+```
+
+A model-driven Bridge tool invocation from Pi remains pending.
 
 [Pi MCP CLI reference](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/cli.md#mcp-commands)
 

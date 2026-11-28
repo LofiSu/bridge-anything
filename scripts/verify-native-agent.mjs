@@ -10,8 +10,8 @@ import { promisify } from 'node:util'
 import { Bridge } from '../src/core/bridge.ts'
 
 const [agent, binary] = process.argv.slice(2)
-if (!['kimi', 'goose', 'qwen', 'opencode', 'dsh'].includes(agent) || !binary || !isAbsolute(binary)) {
-  throw new Error('Usage: node scripts/verify-native-acp.mjs <kimi|goose|qwen|opencode|dsh> <absolute-agent-bin>')
+if (!['kimi', 'goose', 'qwen', 'opencode', 'dsh', 'pi'].includes(agent) || !binary || !isAbsolute(binary)) {
+  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|goose|qwen|opencode|dsh|pi> <absolute-agent-bin>')
 }
 const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
 
@@ -82,7 +82,16 @@ provider = "fixture"
 model = "gpt-4o-mini"
 max_context_size = 16000
 `)
+  if (agent === 'pi') {
+    writeFileSync(join(profile, 'models.json'), JSON.stringify({ providers: {
+      fixture: { baseUrl: endpoint, api: 'openai-completions', apiKey: 'fixture', models: [{ id: 'gpt-4o-mini' }] },
+    } }))
+    writeFileSync(join(profile, 'settings.json'), JSON.stringify({
+      defaultProvider: 'fixture', defaultModel: 'gpt-4o-mini', defaultThinkingLevel: 'off',
+    }))
+  }
   const env = {
+    pi: { HOME: profile, PI_CODING_AGENT_DIR: profile },
     kimi: { KIMI_CODE_HOME: profile, KIMI_CLI_NO_AUTO_UPDATE: '1' },
     goose: {
         GOOSE_PATH_ROOT: profile,
@@ -128,8 +137,9 @@ max_context_size = 16000
   const config = join(directory, 'bridge.json')
   const grants = { peer: ['smoke'], [agent]: ['smoke'] }
   writeFileSync(config, JSON.stringify({ database, grants, commands: { [agent]: {
-    command: binary, args, cwd: directory,
-    timeoutMs: 18000, promptMode: 'acp', inheritEnv: [...new Set(['HOME', 'PATH', ...Object.keys(env)])],
+    command: binary, cwd: directory,
+    ...(agent === 'pi' ? { preset: 'pi' } : { args, promptMode: 'acp' }),
+    timeoutMs: 18000, inheritEnv: [...new Set(['HOME', 'PATH', ...Object.keys(env)])],
   } } }))
   bridge = new Bridge(database, grants, [agent])
   const job = bridge.delegate('peer', 'smoke', agent, prompt, 'native')
