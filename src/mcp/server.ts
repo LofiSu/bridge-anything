@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import type { Bridge } from '../core/bridge.ts'
@@ -9,11 +10,13 @@ function result(value: Record<string, unknown>) {
   }
 }
 
+const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string }
+
 const identifier = z.string().trim().min(1).max(256)
 const text = z.string().min(1).max(65_536)
 
 export function createMcpServer(bridge: Bridge, principal: string): McpServer {
-  const server = new McpServer({ name: 'bridge-anything', version: '0.1.0' })
+  const server = new McpServer({ name: 'bridge-anything', version })
 
   server.registerTool('targets_list', {
     description: 'List target identities and execution capabilities visible in a project.',

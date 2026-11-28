@@ -4,6 +4,20 @@ A self-hosted bridge for agent communication, task delegation, and shared projec
 
 The current development build exposes a local MCP server for messaging and project memory. See [the technical design](docs/TECHNICAL_DESIGN.md) for the full roadmap.
 
+## Install the release CLI
+
+Download the `bridge-anything-<version>.tgz` asset from [GitHub Releases](https://github.com/LofiSu/bridge-anything/releases).
+With Node.js 22.18 or newer, install it into a local project:
+
+```sh
+npm install ./bridge-anything-0.2.0.tgz
+npx bridge-anything --help
+```
+
+You can point MCP clients directly at the installed `bridge-anything` binary.
+Its arguments are `mcp <config.json> <principal>`. The examples below also work
+from a source checkout.
+
 ## Run the local MCP server
 
 Use Node.js 22.18 or newer. Install runtime dependencies with `pnpm install`.
