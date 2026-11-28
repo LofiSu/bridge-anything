@@ -21,3 +21,8 @@ test('Grok Build preset supplies a single prompt and disables update checks', ()
     promptFlag: '--single=',
   })
 })
+
+test('OpenCode and DeepSeek Harness presets keep prompts out of option parsing', () => {
+  assert.deepEqual(cliPreset('opencode'), { args: ['run', '--'], promptMode: 'argument' })
+  assert.deepEqual(cliPreset('deepseek-harness'), { args: ['--profile', 'headless', '-'], promptMode: 'stdin' })
+})
