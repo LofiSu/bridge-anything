@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { cliKinds, cliPreset } from './adapters/cli-presets.ts'
 import { TelegramChannel, telegramBotApi } from './channels/telegram.ts'
 import { Bridge } from './core/bridge.ts'
+import { createOAuthResource } from './mcp/oauth.ts'
 import { startHttp } from './mcp/http.ts'
 import { createMcpServer } from './mcp/server.ts'
 import { runNext } from './tasks/runner.ts'
@@ -29,7 +30,15 @@ const configSchema = z.object({
       sender: z.string().min(1), project: z.string().min(1), target: z.string().min(1).optional(),
       secretEnv: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/),
     })).default({}),
-    tokenEnvByPrincipal: z.record(z.string().min(1), z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/)),
+    oauth: z.object({
+      issuer: z.string().url(),
+      resource: z.string().url(),
+      introspectionUrl: z.string().url(),
+      clientId: z.string().min(1),
+      clientSecretEnv: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/),
+      principalBySubject: z.record(z.string().min(1), z.string().min(1)),
+    }).optional(),
+    tokenEnvByPrincipal: z.record(z.string().min(1), z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/)).default({}),
   }).optional(),
   commands: z.record(z.string().min(1), z.object({
     command: z.string().refine(isAbsolute, 'command must be an absolute path'),
@@ -152,7 +161,18 @@ async function main(args: string[]): Promise<void> {
         }
         credentials.set(token, identity)
       }
-      if (!credentials.size) throw new Error('at least one HTTP credential is required')
+      const oauthConfig = config.http.oauth
+      let oauth
+      if (oauthConfig) {
+        const clientSecret = process.env[oauthConfig.clientSecretEnv]
+        const principalBySubject = new Map(Object.entries(oauthConfig.principalBySubject))
+        if (!clientSecret || !principalBySubject.size ||
+            [...principalBySubject.values()].some(identity => !Object.hasOwn(config.grants, identity))) {
+          throw new Error('invalid OAuth introspection credentials or identity mapping')
+        }
+        oauth = createOAuthResource({ ...oauthConfig, clientSecret, principalBySubject })
+      }
+      if (!credentials.size && !oauth) throw new Error('at least one HTTP authentication method is required')
       const webhookSenders = new Set<string>()
       const webhookSecrets = new Set(credentials.keys())
       const webhooks = new Map(Object.entries(config.http.webhooks).map(([name, route]) => {
@@ -166,7 +186,7 @@ async function main(args: string[]): Promise<void> {
         webhookSecrets.add(secret)
         return [name, { ...route, secret }] as const
       }))
-      const http = await startHttp(bridge, credentials, config.http.port, webhooks)
+      const http = await startHttp(bridge, credentials, config.http.port, webhooks, oauth)
       console.error(`Bridge Anything listening on http://127.0.0.1:${http.port}/mcp`)
       await new Promise<void>(resolve => {
         process.once('SIGINT', resolve)
