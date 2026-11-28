@@ -155,11 +155,14 @@ Worker task through its stdin preset using a local Gemini streaming endpoint.
 The fixture uses a disposable workspace with explicit trust and API-key
 authentication configured for the local endpoint. A separate run verified a
 model-requested `send_message` through native MCP, exactly one durable
-peer message, and the tool result returned to Gemini's model endpoint.
+peer message, and the tool result returned to Gemini's model endpoint. Qwen Code also
+completed this MCP round trip using native deferred tool discovery and
+dispatch, with the test invocation allowing the Bridge send tool.
 
 ```sh
 node scripts/verify-native-agent.mjs gemini /absolute/path/to/gemini
 node scripts/verify-native-agent.mjs gemini-mcp /absolute/path/to/gemini
+node scripts/verify-native-agent.mjs qwen-mcp /absolute/path/to/qwen
 ```
 
 - [Gemini CLI headless reference](https://geminicli.com/docs/cli/headless/)
