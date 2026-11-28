@@ -172,7 +172,7 @@
     },
     {
       "constructor": "kimi",
-      "bridgeVerification": "native-mcp-discovery-and-fixture-worker"
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker"
     },
     {
       "constructor": "qwen",

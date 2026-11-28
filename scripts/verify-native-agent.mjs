@@ -10,8 +10,8 @@ import { promisify } from 'node:util'
 import { Bridge } from '../src/core/bridge.ts'
 
 const [target, binary] = process.argv.slice(2)
-if (!['kimi', 'goose', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'dsh', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
-  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|goose|qwen|qwen-mcp|opencode|opencode-mcp|dsh|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp> <absolute-agent-bin>')
+if (!['kimi', 'kimi-mcp', 'goose', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'dsh', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
+  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|qwen|qwen-mcp|opencode|opencode-mcp|dsh|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp> <absolute-agent-bin>')
 }
 const verifyMcp = target.endsWith('-mcp')
 const agent = target.replace(/-(?:mcp|acp)$/, '')
@@ -240,7 +240,11 @@ context_window = 16000
       hermes: ['--command', process.execPath, '--args', ...serverArgs],
       grok: ['--scope', 'user', '--', process.execPath, ...serverArgs],
     }[agent]
-    if (agent === 'opencode') {
+    if (agent === 'kimi') {
+      writeFileSync(join(profile, 'mcp.json'), JSON.stringify({
+        mcpServers: { bridge: { command: process.execPath, args: serverArgs } },
+      }))
+    } else if (agent === 'opencode') {
       options.env.OPENCODE_CONFIG_CONTENT = JSON.stringify({
         ...JSON.parse(env.OPENCODE_CONFIG_CONTENT),
         mcp: { bridge: { type: 'local', command: [process.execPath, ...serverArgs] } },
@@ -268,6 +272,7 @@ context_window = 16000
     }
     const turnArgs = {
       pi: ['--print', prompt],
+      kimi: ['--output-format', 'text', '--prompt=' + prompt],
       opencode: ['run', prompt],
       qwen: ['--output-format', 'text', '--allowed-mcp-server-names=bridge', '--allowed-tools=mcp__bridge__send_message'],
       gemini: ['--output-format', 'text', '--prompt', prompt],
@@ -279,7 +284,8 @@ context_window = 16000
     const { stdout } = await turn
     assert.ok(promptObserved, 'the agent must forward the test prompt')
     assert.ok(toolResultObserved, 'the agent must return the MCP result to the model')
-    assert.equal(stdout.trim().split(/\r?\n/).at(-1), 'BRIDGE_ACP_OK')
+    const lastLine = stdout.trim().split(/\r?\n/).at(-1)
+    assert.equal(agent === 'kimi' ? lastLine?.replace(/^• /, '') : lastLine, 'BRIDGE_ACP_OK')
     const messages = bridge.inbox('peer', 'smoke')
     assert.equal(messages.length, 1)
     assert.equal(messages[0].sender, agent)
