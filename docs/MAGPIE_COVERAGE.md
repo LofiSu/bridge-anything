@@ -692,3 +692,16 @@ local model fixtures received their tool results. A fresh Bridge connection foun
 in the `copilot` inbox, attributed to `vibe` and carrying the original
 conversation ID. The Vibe fixture used test-only approval in a
 disposable workspace.
+
+## OpenClaw
+
+The official OpenClaw CLI 2026.9.2 discovered all 11 Bridge tools
+using `openclaw mcp probe bridge` in a disposable configuration.
+Add a server to `mcp.servers.bridge` in `openclaw.json` with
+`transport: "stdio"`, an absolute Node command, and the CLI arguments
+`mcp <bridge.json> openclaw` after the path to Bridge's CLI script.
+Grant `openclaw` access to the intended project in Bridge.
+The probe starts the configured stdio server without a model account.
+Native dispatch in an agent turn and Worker delegation remain pending.
+
+[OpenClaw MCP registry reference](https://docs.openclaw.ai/cli/mcp/registry)
