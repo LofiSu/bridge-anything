@@ -21,6 +21,7 @@ const db = join(dir, 'bridge.sqlite')
 const config = join(dir, 'bridge.json')
 const grants={reasonix:['smoke'],commandcode:['smoke']}
 const marker=randomUUID()
+const memoryValue = 'handoff-' + randomUUID()
 const seen=new Map()
 function tool(id, name, args) {
   return { role: 'assistant', tool_calls: [{ index: 0, id, type: 'function',
@@ -36,7 +37,7 @@ const fixture=createServer(async(req,res)=>{
   const input=JSON.parse(Buffer.concat(chunks).toString())
   const messages=input.messages
   const get=id=>messages.find(m=>m.role==='tool'&&m.tool_call_id===id)
-  for(const id of ['r_send','c_inbox','c_reply','r_inbox']){
+  for(const id of ['r_memory', 'r_send', 'c_inbox', 'c_memory', 'c_reply', 'r_inbox']){
     const answer=get(id)
     if(answer) seen.set(id,outputText(answer))
   }
@@ -49,20 +50,27 @@ const fixture=createServer(async(req,res)=>{
         action: 'call', capability_id: 'mcp-tool:bridge/inbox_list', arguments: { project: 'smoke' },
       })
     }
+  } else if (!commandTurn && !get('r_memory')) {
+    delta = tool('r_memory', 'use_capability', {
+      action: 'call', capability_id: 'mcp-tool:bridge/memory_put',
+      arguments: { project: 'smoke', key: 'handoff', value: memoryValue, expectedVersion: 0 },
+    })
   } else if(!commandTurn && !get('r_send')){
     delta=tool('r_send','use_capability',{action:'call',capability_id:'mcp-tool:bridge/send_message',arguments:{project:'smoke',recipient:'commandcode',body:marker,key:'route'}})
   }else if(commandTurn && !get('c_reply')){
     const inbox=get('c_inbox')
-    if(inbox){
+    if (inbox && !get('c_memory')) {
+      delta = tool('c_memory', 'mcp__bridge__memory_get', { project: 'smoke', key: 'handoff' })
+    } else if (inbox) {
       const text=outputText(inbox)
       const id = text.match(/"id"\s*:\s*"([0-9a-f-]{36})"/i)?.[1]
-      if (id && text.includes(marker)) {
+      if (id && text.includes(marker) && outputText(get('c_memory')).includes(memoryValue)) {
         delta = tool('c_reply', 'mcp__bridge__reply', { id, body: 'reply-' + marker, key: 'reply' })
       }
     }else if(get('c_search')){
       if(outputText(get('c_search')).includes('mcp__bridge__inbox_list'))delta=tool('c_inbox','mcp__bridge__inbox_list',{project:'smoke'})
     }else{
-      delta=tool('c_search','search_tools',{query:'select:mcp__bridge__inbox_list,mcp__bridge__reply'})
+      delta=tool('c_search','search_tools',{query:'select:mcp__bridge__inbox_list,mcp__bridge__memory_get,mcp__bridge__reply'})
     }
   }
   res.setHeader('content-type','text/event-stream')
@@ -102,7 +110,7 @@ api_key_env="REASONIX_FIXTURE_KEY"
 offline=true
 `)
   writeFileSync(join(commandSettings,'providers.json'),JSON.stringify({provider:{fixture:{baseURL:origin+'/v1',api:'openai-completions',apiKey:false,models:{fixture:{}}}}}))
-  writeFileSync(join(commandProject,'.commandcode','settings.json'),JSON.stringify({permissions:{allow:['mcp__bridge__inbox_list','mcp__bridge__reply']}}))
+  writeFileSync(join(commandProject,'.commandcode','settings.json'),JSON.stringify({permissions:{allow:['mcp__bridge__inbox_list', 'mcp__bridge__memory_get', 'mcp__bridge__reply']}}))
   const reasonixOptions={cwd:reasonixProject,timeout:15000,env:{PATH:process.env.PATH,HOME:process.env.HOME,REASONIX_HOME:reasonixHome,REASONIX_STATE_HOME:join(dir,'rstate'),REASONIX_CACHE_HOME:join(dir,'rcache'),REASONIX_FIXTURE_KEY:'fixture'}}
   await run(reasonix,['mcp','enable','bridge'],reasonixOptions)
   await run(reasonix,['run','--print','--permission-mode','dontAsk','--','REASONIX_FIXTURE'],reasonixOptions)
@@ -110,8 +118,9 @@ offline=true
   assert.equal(sent.sender,'reasonix')
   assert.equal(sent.body,marker)
   assert.ok(seen.get('r_send')?.includes(sent.id))
+  assert.ok(seen.get('r_memory')?.includes(memoryValue))
   const commandOptions={cwd:commandProject,timeout:15000,env:{PATH:process.env.PATH,USERPROFILE:join(dir,'cmd-home'),DO_NOT_TRACK:'1',COMMANDCODE_SKIP_UPDATES:'1',COMMAND_CODE_API_KEY:'fixture',COMMANDCODE_API_URL:origin}}
-  const pending=run(command,['--local-only','--model','fixture/fixture','--print','--permission-mode','dont-ask','--trust','--max-turns','5','--no-session','--skip-onboarding','--output-format','text'],commandOptions)
+  const pending=run(command,['--local-only','--model','fixture/fixture','--print','--permission-mode','dont-ask','--trust','--max-turns','7','--no-session','--skip-onboarding','--output-format','text'],commandOptions)
   pending.child.stdin.end('COMMAND_FIXTURE')
   await pending
   const inbox=bridge.inbox('reasonix','smoke')
@@ -122,10 +131,15 @@ offline=true
   assert.equal(reply.body,'reply-'+marker)
   assert.ok(seen.get('c_inbox')?.includes(sent.id))
   assert.ok(seen.get('c_reply')?.includes(reply.id))
+  const memory = bridge.getMemory('commandcode', 'smoke', 'handoff')
+  assert.equal(memory.value, memoryValue)
+  assert.equal(memory.author, 'reasonix')
+  assert.equal(memory.version, 1)
+  assert.ok(seen.get('c_memory')?.includes(JSON.stringify(memory)))
   await run(reasonix, ['run', '--print', '--permission-mode', 'read-only', '--', 'REASONIX_READ_BACK'], reasonixOptions)
   assert.ok(seen.get('r_inbox')?.includes(reply.id))
   assert.ok(seen.get('r_inbox')?.includes(reply.body))
-  console.log('PASS Reasonix → Command Code → Reasonix through two native MCP clients and one persistent conversation')
+  console.log('PASS Reasonix → Command Code → Reasonix through native MCP with shared memory and a persistent conversation')
 }finally{
   fixture.close()
   fixture.closeAllConnections()
