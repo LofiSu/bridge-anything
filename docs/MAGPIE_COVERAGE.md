@@ -582,6 +582,22 @@ read the expected task output. Live provider execution remains pending.
 
 [Mistral Vibe documentation](https://github.com/mistralai/mistral-vibe)
 
+Magpie 0.1.5054 rejected the generated `vibe=vibe` Library plan
+with the official Vibe binary on PATH because it had no user-wide MCP
+mapping for this target. Add the equivalent entry directly to Vibe's
+`config.toml`:
+
+```toml
+[[mcp_servers]]
+name = "bridge"
+transport = "stdio"
+command = "/absolute/path/to/node"
+args = ["/absolute/path/to/bridge-anything/dist/cli.js", "mcp", "/absolute/path/to/bridge.json", "vibe"]
+```
+
+The Bridge configuration must grant `vibe` access to the intended
+project. Use Vibe's normal approval flow for message and memory writes.
+
 The official `vibe-acp` binary also completed a delegated turn. Use its
 absolute path as the Worker command with `promptMode: "acp"`. Reproduce
 that path against the local fixture with:
