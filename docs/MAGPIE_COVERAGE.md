@@ -559,3 +559,33 @@ Reproduce the Crush Worker and MCP checks with the installed binary:
 node scripts/verify-native-agent.mjs crush /absolute/path/to/crush
 node scripts/verify-native-agent.mjs crush-mcp /absolute/path/to/crush
 ```
+
+## Mistral Vibe
+
+Vibe 3.1.5 discovered Bridge's stdio MCP tools in an isolated
+`VIBE_HOME`. Add a `[[mcp_servers]]` entry to `config.toml` with
+`name = "bridge"`, `transport = "stdio"`, and the Bridge command and
+arguments for a dedicated `vibe` identity. Vibe cached the descriptor
+for `send_message`. The local model fixture used Vibe's tool discovery
+to resolve `mcp_bridge.send_message` and dispatched it through the
+built-in TypeScript tool runner. Vibe's default headless policy denied
+the call because it required approval. In a disposable workspace with
+the deterministic model and test-only auto-approval, Vibe returned the
+tool result to the model. Reopening Bridge confirmed exactly one
+durable message under the `vibe` identity.
+
+A separate Bridge Worker run used `args: ["--prompt"]` and
+`promptMode: "argument"` with the isolated profile and a local
+OpenAI-compatible model fixture. The fixture returned streaming token
+usage. The Worker completed successfully, and a fresh Bridge connection
+read the expected task output. Live provider execution remains pending.
+
+[Mistral Vibe documentation](https://github.com/mistralai/mistral-vibe)
+
+The official `vibe-acp` binary also completed a delegated turn. Use its
+absolute path as the Worker command with `promptMode: "acp"`. Reproduce
+that path against the local fixture with:
+
+```sh
+node scripts/verify-native-agent.mjs vibe-acp /absolute/path/to/vibe-acp
+```
