@@ -784,3 +784,34 @@ Set `preset: "jcode"` on a Worker target to use JCode's default configured
 provider in a quiet single turn. The preset disables built-in tools and
 automatic updates and stores the JSON result. The native verification
 script exercises the preset with the isolated fixture provider.
+
+
+## Alma
+
+The server and CLI bundled with Alma 0.4.609 loaded Bridge over stdio.
+An explicit Alma CLI tool invocation sent a message with principal `alma`
+to a test peer. A subsequent Alma CLI invocation read the peer reply with
+the original conversation ID. Model-driven tool use and Worker execution
+remain unverified. In an initial local-model Worker feasibility probe,
+`alma run` returned no text and did not contact the fixture endpoint.
+
+For manual setup, add a command in Alma's **MCP Settings → Installed**.
+Set the command to the absolute Node path and pass the absolute Bridge
+CLI path followed by `mcp`, the Bridge config path, and the Alma principal.
+The principal needs a project grant.
+
+To reproduce the CLI check, build Bridge with `pnpm build`, start a local
+Alma server with a disposable data directory and a dedicated loopback
+port, and run:
+
+```sh
+node scripts/verify-alma-mcp.mjs /absolute/path/to/alma 29438
+```
+
+Alma 0.4.609 shares its MCP settings across data directories. The verifier
+creates and removes its own `bridgeanythingfixture` connector, and fails
+if a connector with that name already exists. It uses Alma's local
+settings API observed in 0.4.609, which may change between versions.
+
+[Alma MCP settings](https://alma.now/docs/settings/mcp) ·
+[Alma server guide](https://alma.now/docs/guide/server)
