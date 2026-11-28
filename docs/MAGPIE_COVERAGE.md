@@ -253,6 +253,19 @@ node scripts/verify-native-agent.mjs goose-mcp /absolute/path/to/goose
 - [Qwen Code headless reference](https://qwenlm.github.io/qwen-code-docs/en/users/features/headless/)
 - [Goose stdin and CLI execution reference](https://github.com/aaif-goose/goose/blob/main/documentation/docs/guides/running-tasks.md)
 
+Qwen Code 0.29.0 also supports direct user-level registration. This is a
+verified route for Magpie 0.1.4174, which refused its Qwen Library target
+even with the Qwen executable on PATH and an isolated settings file present.
+
+```sh
+qwen mcp add --scope user bridge /absolute/path/to/node /absolute/path/to/bridge-anything/src/cli.ts mcp /absolute/path/to/bridge.json qwen
+qwen mcp list
+```
+
+The native command reported Bridge connected, and the stdio observer
+recorded the initialization exchange. Grant the `qwen` principal access
+to the intended Bridge project before registration.
+
 ## Cline CLI and Kimi Code
 
 The `cline` Worker preset uses Cline's plan mode. Cline 3.0.76 completed
