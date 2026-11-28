@@ -608,3 +608,26 @@ node scripts/verify-native-agent.mjs vibe /absolute/path/to/vibe
 node scripts/verify-native-agent.mjs vibe-acp /absolute/path/to/vibe-acp
 node scripts/verify-native-agent.mjs vibe-mcp /absolute/path/to/vibe
 ```
+
+## Factory Droid
+
+The official macOS arm64 Droid 0.174.0 binary passed its published
+SHA-256 check. In a disposable home, `droid mcp add` registered the
+Bridge stdio command with a dedicated `droid` principal and
+`droid mcp list` reported it connected. Grant that principal access to
+the intended project in Bridge. The same check passed with the
+`bridge-droid` entry written by Magpie 0.1.5054 from
+`bridge-anything magpie-plan ./bridge.json droid=droid`. Keep the
+official Droid binary on PATH when applying the plan. The native
+`droid mcp list` command reported the generated entry connected. In the
+same clean home, `droid exec --list-tools` listed all 11 Bridge tools
+without signing in.
+
+For delegation, `droid exec --output-format acp` negotiated ACP v1.
+Use those arguments and `promptMode: "acp"` on a Worker target. Droid
+advertised device pairing and Factory API key authentication, then
+required authentication at `session/new` in the isolated environment.
+Native tool dispatch and authenticated task execution remain pending.
+
+[Factory Droid CLI reference](https://docs.factory.com/droid-cli/cli-reference) ·
+[Factory ACP configuration](https://docs.factory.com/ide-integrations)
