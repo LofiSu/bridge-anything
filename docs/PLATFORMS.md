@@ -7,7 +7,7 @@
 | Hermes Agent | `hermes` preset | Hermes 0.18.2 completed a Worker task using a local streaming model fixture. | Native CLI executed a model-requested MCP send, delivered it to the peer inbox, and returned the tool result to the model |
 | Pi | `pi` preset | Pi CLI 1.7.0 completed a Worker task using a local streaming model fixture. | Native CLI handshake and 11 tools discovered. Pi CLI executed a model-requested MCP send and returned the tool result to the model. The Pi MCP client library also verified a durable correlated reply |
 | Grok Build | `grok-build` preset | Grok Build 1.0.92 completed Worker tasks through both the preset and ACP with a local streaming model fixture. | Native CLI executed a model-requested MCP send and returned the tool result to the model |
-| Grok Bot | Official Bot interface is a candidate | Platform integration pending. | Pending |
+| Grok Bot | Authenticated routine webhook | Public interfaces documented. Live account verification pending. | Custom MCP connector by command or URL |
 
 Smoke attempts used a temporary working directory and requested a short fixed
 response. The offline preset test validates argument construction. The SDK
@@ -153,6 +153,27 @@ node scripts/verify-native-agent.mjs grok-mcp /absolute/path/to/grok
 [Grok Build CLI reference](https://docs.x.ai/build/cli/reference)
 
 
+### Grok Bot
+
+For a command-based connector, install Bridge Anything on the Bot's computer
+and register its CLI command with arguments `mcp /absolute/path/to/bridge.json grok-bot`.
+Grant the `grok-bot` principal access to the test project. Check that the Bot
+and its peer are using the same Bridge service and database. For a shared
+Bridge deployment, register its HTTPS `/mcp` endpoint as a custom URL
+connector and use authentication supported by the connector and the
+deployment.
+
+For external initiation, configure a routine webhook for the test Bot. Its
+authenticated POST accepts an optional JSON body and starts a run. The
+routine can read its Bridge inbox, process one message, and call `reply` on
+that message ID. Use the correlated reply in the peer inbox as completion
+evidence. An HTTP 200 from Grok Bot confirms the trigger was accepted.
+Automatic dispatch from the Bridge Worker to the routine and live connector
+verification remain pending.
+
+- [Grok Bot custom connectors](https://docs.x.ai/grok-bot/computer-and-apps)
+- [Grok Bot routine triggers](https://docs.x.ai/grok-bot/skills-routines-and-automations)
+
 ### Claude Code and Codex Worker execution
 
 With both clients installed and authenticated, run:
@@ -172,6 +193,7 @@ clients' existing sign-ins and does not print raw responses.
 |---|---|---|
 | Telegram round trip | Authorized test bot, designated test chat, allowed test user, and bot token in the configured environment variable | A fresh Telegram message reaches the Agent inbox once, then the test reply appears under the originating Telegram message |
 | Grok Build task | Authenticated Grok Build installation or `XAI_API_KEY` available to its Worker target | A queued synthetic task completes and its exact marker is persisted in the Bridge task row |
+| Grok Bot round trip | Test Bot, configured Bridge connector, and a routine webhook | The webhook starts the routine and a reply from the Bot appears under the original Bridge conversation |
 | Remote OAuth client | Public HTTPS proxy, a test authorization server that supports introspection, and an OAuth-capable MCP client | The client discovers the resource, obtains an audience-bound token, and calls a tool under its mapped Bridge identity |
 
 The local WorkBuddy-backed routes used for Pi and Hermes returned quota
