@@ -489,7 +489,8 @@ binary path with `args: ["acp"]` and `promptMode: "acp"`. The isolated
 session advertised Google and Enterprise sign-in, Gemini API key, and
 Enterprise Agent Platform authentication. Without authentication,
 `session/new` returned `Authentication required`. Native tool dispatch
-and authenticated task execution remain pending.
+and authenticated task execution remain pending. This verifies the Magpie
+`agy` entry. The desktop and IDE entries have their own acceptance checks.
 
 [Antigravity MCP documentation](https://antigravity.google/docs/cli/mcp/) ·
 [Antigravity CLI changelog](https://antigravity.google/docs/changelog)

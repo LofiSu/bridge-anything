@@ -24,7 +24,7 @@
     },
     {
       "constructor": "agy",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-mcp-registration-and-acp-init"
     },
     {
       "constructor": "dim",
