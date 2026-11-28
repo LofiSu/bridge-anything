@@ -16,7 +16,7 @@ export function cliPreset(kind: CliKind): {
         promptMode: 'stdin',
       }
     case 'hermes':
-      return { args: ['chat', '--quiet', '--safe-mode', '--max-turns', '1'], promptMode: 'argument', promptFlag: '--query=' }
+      return { args: ['chat', '--quiet', '--ignore-rules', '--max-turns', '1'], promptMode: 'argument', promptFlag: '--query=' }
     case 'grok-build':
       return {
         args: ['--no-auto-update', '--output-format', 'plain'],

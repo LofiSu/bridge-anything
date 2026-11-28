@@ -10,8 +10,8 @@ import { promisify } from 'node:util'
 import { Bridge } from '../src/core/bridge.ts'
 
 const [target, binary] = process.argv.slice(2)
-if (!['kimi', 'goose', 'qwen', 'opencode', 'dsh', 'pi', 'pi-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
-  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|goose|qwen|opencode|dsh|pi|pi-mcp> <absolute-agent-bin>')
+if (!['kimi', 'goose', 'qwen', 'opencode', 'dsh', 'pi', 'pi-mcp', 'hermes'].includes(target) || !binary || !isAbsolute(binary)) {
+  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|goose|qwen|opencode|dsh|pi|pi-mcp|hermes> <absolute-agent-bin>')
 }
 const verifyPiMcp = target === 'pi-mcp'
 const agent = verifyPiMcp ? 'pi' : target
@@ -108,7 +108,16 @@ max_context_size = 16000
       defaultProvider: 'fixture', defaultModel: 'gpt-4o-mini', defaultThinkingLevel: 'off',
     }))
   }
+  if (agent === 'hermes') {
+    writeFileSync(join(profile, 'config.yaml'), `model:
+  default: gpt-4o-mini
+  provider: custom
+  base_url: ${endpoint}
+  api_key: fixture
+`)
+  }
   const env = {
+    hermes: { HERMES_HOME: profile, NO_PROXY: '127.0.0.1,localhost' },
     pi: { HOME: profile, PI_CODING_AGENT_DIR: profile },
     kimi: { KIMI_CODE_HOME: profile, KIMI_CLI_NO_AUTO_UPDATE: '1' },
     goose: {
@@ -156,7 +165,7 @@ max_context_size = 16000
   const grants = { peer: ['smoke'], [agent]: ['smoke'] }
   writeFileSync(config, JSON.stringify({ database, grants, commands: { [agent]: {
     command: binary, cwd: directory,
-    ...(agent === 'pi' ? { preset: 'pi' } : { args, promptMode: 'acp' }),
+    ...(['pi', 'hermes'].includes(agent) ? { preset: agent } : { args, promptMode: 'acp' }),
     timeoutMs: 18000, inheritEnv: [...new Set(['HOME', 'PATH', ...Object.keys(env)])],
   } } }))
   bridge = new Bridge(database, grants, [agent])
@@ -184,10 +193,12 @@ max_context_size = 16000
     const finished = bridge.taskStatus('peer', job.id)
     if (finished.status !== 'succeeded') console.error(finished.result)
 
-    console.log(JSON.stringify({ agent, requests, status: finished.status, matched: finished.result?.trim() === 'BRIDGE_ACP_OK' }))
+    const output = finished.result?.trim()
+    const answer = agent === 'hermes' ? output?.split(/\r?\n/).at(-1) : output
+    console.log(JSON.stringify({ agent, requests, status: finished.status, matched: answer === 'BRIDGE_ACP_OK' }))
     assert.ok(promptObserved, 'the native client must forward the test prompt')
     assert.equal(finished.status, 'succeeded')
-    assert.equal(finished.result?.trim(), 'BRIDGE_ACP_OK')
+    assert.equal(answer, 'BRIDGE_ACP_OK')
   }
 } finally {
   bridge?.close()

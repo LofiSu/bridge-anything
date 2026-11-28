@@ -4,7 +4,7 @@
 |---|---|---|---|
 | Claude Code | `claude-code` preset | CLI 2.1.332 verified through the Worker, including persisted task result. | Native stdio MCP inbox lookup and correlated reply verified against a synthetic Bridge message |
 | Codex CLI | `codex` preset | CLI 0.169.0-alpha.11.1 verified through the Worker, including persisted task result. | Native stdio MCP inbox lookup and correlated reply verified in the same Claude Code to Codex conversation |
-| Hermes Agent | `hermes` preset | CLI 0.18.2 present. Model-driven execution pending. | Native stdio handshake, 11 tools discovered, and direct Hermes registry dispatch of `send_message` verified against the persisted peer inbox |
+| Hermes Agent | `hermes` preset | Hermes 0.18.2 completed a Worker task using a local streaming model fixture. | Native stdio handshake, 11 tools discovered, and direct Hermes registry dispatch of `send_message` verified against the persisted peer inbox |
 | Pi | `pi` preset | Pi CLI 1.7.0 completed a Worker task using a local streaming model fixture. | Native CLI handshake and 11 tools discovered. Pi CLI executed a model-requested MCP send and returned the tool result to the model. The Pi MCP client library also verified a durable correlated reply |
 | Grok Build | `grok-build` preset | Grok Build 1.0.92 accepted the preset flags. Model-driven execution requires authentication. | Native stdio handshake and 11 tool definitions verified with `grok mcp doctor` |
 | Grok Bot | Official Bot interface is a candidate | Platform integration pending. | Pending |
@@ -79,7 +79,14 @@ hermes mcp test bridge
 Verified on Hermes Agent 0.18.2 using an isolated Hermes home and Bridge
 database. The native connector discovered 11 tools. A direct call through
 Hermes's tool registry dispatched Bridge's `send_message`, and the message
-appeared in the peer inbox with Hermes recorded as the sender.
+appeared in the peer inbox with Hermes recorded as the sender. The Worker
+preset loads the provider configuration while skipping project rules. Set
+`HERMES_HOME` to a dedicated configured profile and allowlist it for the
+Worker when isolating Hermes from your everyday configuration.
+
+```sh
+node scripts/verify-native-agent.mjs hermes /absolute/path/to/hermes
+```
 
 
 ### Pi MCP
