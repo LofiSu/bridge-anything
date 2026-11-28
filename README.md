@@ -18,6 +18,19 @@ You can point MCP clients directly at the installed `bridge-anything` binary.
 Its arguments are `mcp <config.json> <principal>`. The examples below also work
 from a source checkout.
 
+## Call a tool from the local CLI
+
+Use `call <config.json> <principal> <tool> [json|-]` with a configured
+local principal. The command validates the same tool schemas and project
+grants as stdio MCP. It prints the structured result as JSON and exits
+nonzero if the call fails. Pass `-` to read the JSON object from stdin.
+
+```sh
+bridge-anything call ./bridge.json claude inbox_list '{"project":"demo"}'
+printf '%s\n' '{"project":"demo","recipient":"codex","body":"Ready for review","key":"review-1"}' |
+  bridge-anything call ./bridge.json claude send_message -
+```
+
 ## Run the local MCP server
 
 Use Node.js 22.18 or newer. Install runtime dependencies with `pnpm install`.
