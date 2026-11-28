@@ -3,18 +3,23 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { handleWebhook, type WebhookRoute } from '../channels/webhook.ts'
+import type { OAuthResource } from './oauth.ts'
 import type { Bridge } from '../core/bridge.ts'
 import { createMcpServer } from './server.ts'
 
 const digest = (token: string) => createHash('sha256').update(token).digest()
 
-export async function startHttp(bridge: Bridge, credentials: ReadonlyMap<string, string>, port: number, webhooks: ReadonlyMap<string, WebhookRoute> = new Map()) {
+export async function startHttp(bridge: Bridge, credentials: ReadonlyMap<string, string>, port: number, webhooks: ReadonlyMap<string, WebhookRoute> = new Map(), oauth?: OAuthResource) {
   const entries = [...credentials].map(([token, principal]) => ({ digest: digest(token), principal }))
   const http = createServer({ requestTimeout: 15_000, headersTimeout: 10_000 }, async (req, res) => {
     const host = `127.0.0.1:${(http.address() as AddressInfo).port}`
     const origin = req.headers.origin
-    if (req.headers.host !== host || (origin && origin !== `http://${host}`)) {
+    if (req.headers.host !== host || (origin && origin !== `http://${host}` && origin !== oauth?.origin)) {
       res.writeHead(403).end()
+      return
+    }
+    if (oauth && req.method === 'GET' && req.url === oauth.metadataPath) {
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(oauth.metadata))
       return
     }
     const webhook = req.url?.startsWith('/webhooks/') ? webhooks.get(req.url.slice('/webhooks/'.length)) : undefined
@@ -34,8 +39,10 @@ export async function startHttp(bridge: Bridge, credentials: ReadonlyMap<string,
         if (timingSafeEqual(candidate, entry.digest)) principal = entry.principal
       }
     }
+    if (!principal && token && oauth) principal = await oauth.resolve(token)
     if (!principal) {
-      res.writeHead(401, { 'WWW-Authenticate': 'Bearer' }).end()
+      const challenge = oauth ? `Bearer resource_metadata="${oauth.metadataUrl}"` : 'Bearer'
+      res.writeHead(401, { 'WWW-Authenticate': challenge }).end()
       return
     }
     const mcp = createMcpServer(bridge, principal)

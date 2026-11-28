@@ -96,7 +96,7 @@ at `http://127.0.0.1:8870/mcp` with an `Authorization: Bearer <token>` header.
 The server listens on IPv4 loopback. For remote access, terminate TLS at a
 trusted reverse proxy and forward the upstream Host as `127.0.0.1:8870`.
 This entry point targets non-browser clients using configured Bearer tokens.
-Native OAuth connector compatibility is a separate milestone.
+For OAuth clients, configure an external authorization server as described below.
 
 See the [platform support matrix](docs/PLATFORMS.md) for Agent presets and verification status.
 
@@ -209,3 +209,29 @@ and memory writes in the same SQLite transactions as their effects. It records
 identity, project, object ID, timestamp, and outcome. Message bodies, task
 prompts and results, and memory values are excluded. Audit access is local
 and requires the same filesystem privileges as operating the Bridge database.
+
+### Use an OAuth authorization server
+
+Bridge can advertise its protected resource and verify access tokens through
+an existing authorization server's token introspection endpoint. To enable it,
+add the following under `http.oauth`:
+
+```json
+{
+  "issuer": "https://identity.example",
+  "resource": "https://bridge.example/mcp",
+  "introspectionUrl": "https://identity.example/oauth/introspect",
+  "clientId": "bridge-introspector",
+  "clientSecretEnv": "BRIDGE_INTROSPECTION_SECRET",
+  "principalBySubject": {"identity-provider-subject": "claude"}
+}
+```
+
+The introspection client authenticates with form credentials. Configure the
+authorization server to issue access tokens scoped to `bridge:access` with
+the Bridge MCP resource as the audience. Introspection must report the token's
+active status, issuer, audience, subject, expiry, and scopes. Each mapped
+identity needs a Bridge project grant. Forward both `/mcp` and
+`/.well-known/oauth-protected-resource/mcp` through the HTTPS reverse proxy.
+OAuth client registration and user sign-in are handled by the authorization
+server.

@@ -5,6 +5,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { Bridge } from '../src/core/bridge.ts'
+import { createOAuthResource } from '../src/mcp/oauth.ts'
 import { startHttp } from '../src/mcp/http.ts'
 
 test('HTTP MCP authenticates every request and derives mailbox identity from its token', async () => {
@@ -49,6 +50,41 @@ test('HTTP MCP authenticates every request and derives mailbox identity from its
 
   } finally {
     await Promise.allSettled(clients.map(client => client.close()))
+    await http.close()
+    bridge.close()
+  }
+})
+
+
+test('HTTP publishes OAuth metadata and uses an introspected principal', async () => {
+  const bridge = new Bridge(':memory:', { alice: ['demo'], bob: ['demo'] })
+  const oauth = createOAuthResource({
+    issuer: 'https://id.example', resource: 'https://bridge.example/mcp',
+    introspectionUrl: 'https://id.example/introspect', clientId: 'bridge', clientSecret: 'fixture',
+    principalBySubject: new Map([['subject', 'alice']]),
+  }, async (_url, init) => Response.json({
+    active: new URLSearchParams(String(init?.body)).get('token') === 'valid-oauth',
+    iss: 'https://id.example', aud: 'https://bridge.example/mcp',
+    sub: 'subject', exp: Math.floor(Date.now() / 1000) + 30, scope: 'bridge:access',
+  }))
+  const http = await startHttp(bridge, new Map(), 0, new Map(), oauth)
+  const endpoint = new URL(`http://127.0.0.1:${http.port}/mcp`)
+  const client = new Client({ name: 'oauth-test', version: '1' })
+  try {
+    const response = await fetch(endpoint, { method: 'POST', headers: { Authorization: 'Bearer invalid' } })
+    assert.equal(response.status, 401)
+    assert.match(response.headers.get('www-authenticate') ?? '', /resource_metadata=/)
+    const metadata = await fetch(new URL(oauth.metadataPath, endpoint))
+    assert.deepEqual(await metadata.json(), oauth.metadata)
+    await client.connect(new StreamableHTTPClientTransport(endpoint, {
+      requestInit: { headers: { Authorization: 'Bearer valid-oauth' } },
+    }))
+    const sent = await client.callTool({ name: 'send_message', arguments: {
+      project: 'demo', recipient: 'bob', body: 'OAuth fixture', key: 'oauth',
+    } })
+    assert.equal(CallToolResultSchema.parse(sent).structuredContent?.sender, 'alice')
+  } finally {
+    await client.close()
     await http.close()
     bridge.close()
   }
