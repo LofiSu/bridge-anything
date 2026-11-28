@@ -20,7 +20,7 @@
     },
     {
       "constructor": "gemini",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-mcp-discovery"
     },
     {
       "constructor": "agy",
@@ -84,7 +84,7 @@
     },
     {
       "constructor": "goose",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-mcp-discovery"
     },
     {
       "constructor": "cursor",
@@ -176,7 +176,7 @@
     },
     {
       "constructor": "qwen",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-mcp-discovery"
     },
     {
       "constructor": "muse",

@@ -125,3 +125,19 @@ The installed CodeBuddy Code CLI and WorkBuddy desktop are separate coverage
 entries. Model-driven execution for CodeBuddy Code remains pending.
 
 [CodeBuddy Code CLI reference](https://www.codebuddy.ai/docs/cli/cli-reference)
+
+## Gemini CLI, Qwen Code, and Goose
+
+The `gemini`, `qwen`, and `goose` Worker presets pass one prompt over
+stdin. Gemini CLI 0.71.1 and Qwen Code 0.29.0 both reported Bridge connected
+over native stdio in temporary projects with isolated settings. Gemini
+required trusted-folder configuration for the fixture. Qwen required
+approval of the specific Bridge registration. Goose 1.61.1 ran the stdin
+preset and completed MCP initialization and tool listing using a temporary
+`GOOSE_PATH_ROOT` and an explicit stdio extension. Its model endpoint was
+intentionally unavailable in that check. Model-driven execution remains
+unverified for these presets.
+
+- [Gemini CLI headless reference](https://geminicli.com/docs/cli/headless/)
+- [Qwen Code headless reference](https://qwenlm.github.io/qwen-code-docs/en/users/features/headless/)
+- [Goose stdin and CLI execution reference](https://github.com/aaif-goose/goose/blob/main/documentation/docs/guides/running-tasks.md)
