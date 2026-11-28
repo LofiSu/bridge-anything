@@ -1188,9 +1188,21 @@ built-in agent. Grant the `astrbot` Bridge principal access to the project.
 }
 ```
 
-A local HTTP fixture verifies the Bridge Worker request, persisted response,
-and failure when AstrBot's completion event is missing. A running AstrBot
-instance and native model-driven MCP calls are still pending verification.
+The local HTTP test covers the Worker request and rejects a stream that
+closes before its completion event. A separate end-to-end check ran the
+official AstrBot 4.29.4 package in an isolated instance on macOS. Bridge
+delegated a task through the authenticated Chat API. AstrBot's built-in
+agent called the native MCP `send_message` tool as `astrbot` and received
+the ID of the message in the peer's inbox. The same task then completed
+and Bridge persisted the assistant's final text. AstrBot used a local
+OpenAI-compatible scripted model for this check.
+
+To reproduce the call with your own model, configure AstrBot's built-in
+agent with a tool-capable model and the Bridge stdio server above. Queue
+an AstrBot task from a peer principal and instruct it to use
+`send_message` with a unique body to that peer. Run the Worker once,
+then check for the task's final text and a message with the same body
+from `astrbot` in the peer's inbox.
 
 [AstrBot developer Chat API](https://docs.astrbot.app/dev/openapi.html) ·
 [AstrBot MCP setup](https://docs.astrbot.app/en/use/mcp.html)
