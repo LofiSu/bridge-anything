@@ -212,7 +212,7 @@
     },
     {
       "constructor": "openClaw",
-      "bridgeVerification": "native-mcp-discovery"
+      "bridgeVerification": "native-mcp-dispatch"
     },
     {
       "constructor": "jcode",

@@ -702,7 +702,11 @@ Add a server to `mcp.servers.bridge` in `openclaw.json` with
 `mcp <bridge.json> openclaw` after the path to Bridge's CLI script.
 Grant `openclaw` access to the intended project in Bridge.
 The probe starts the configured stdio server without a model account.
-Native dispatch in an agent turn and Worker delegation remain pending.
+An embedded `openclaw agent --local` turn also dispatched
+`bridge__send_message` with a loopback OpenAI-compatible fixture and
+that tool alone in the configured allowlist. The model received the
+tool result, and reopening Bridge confirmed one durable message from
+`openclaw`. Worker delegation and live model execution remain pending.
 
 [OpenClaw MCP registry reference](https://docs.openclaw.ai/cli/mcp/registry)
 
