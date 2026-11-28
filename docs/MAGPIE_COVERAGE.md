@@ -99,3 +99,29 @@ It requires per-server approval before listing the tools. The experiment
 stopped at that approval gate.
 
 [Cursor CLI and MCP documentation](https://cursor.com/docs/cli/using)
+
+## Check a Magpie registry revision
+
+Run the inventory checker with the registry and target files from the same
+Magpie commit. It reports added and removed entries and exits nonzero on
+drift. Review both changes when updating the pinned revision.
+
+```sh
+node scripts/check-magpie-inventory.mjs /path/to/magpie/internal/agent/agents.go /path/to/magpie/internal/library/targets.go
+```
+
+## CodeBuddy Code CLI
+
+Set the target's preset to `codebuddy` for one-shot stdin execution with
+the built-in tools disabled. CodeBuddy Code 2.187.0 reported the Bridge
+server connected from an isolated `CODEBUDDY_CONFIG_DIR` using:
+
+```sh
+codebuddy mcp add --scope user bridge -- /absolute/path/to/node /absolute/path/to/bridge-anything/src/cli.ts mcp /absolute/path/to/bridge.json codebuddy
+codebuddy mcp list
+```
+
+The installed CodeBuddy Code CLI and WorkBuddy desktop are separate coverage
+entries. Model-driven execution for CodeBuddy Code remains pending.
+
+[CodeBuddy Code CLI reference](https://www.codebuddy.ai/docs/cli/cli-reference)
