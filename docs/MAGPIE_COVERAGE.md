@@ -922,5 +922,10 @@ real Worker job using a local model fixture, which received a prompt
 starting with two hyphens unchanged. Provider-authenticated execution
 remains unverified.
 
+After `pnpm build`, run
+`node scripts/verify-omp.mjs /absolute/path/to/omp` to repeat both
+checks. The verifier creates a temporary Git workspace, omp profile,
+SQLite database, and local streaming model endpoint.
+
 [omp MCP configuration](https://github.com/can1357/oh-my-pi/blob/v19.2.1/docs/mcp-config.md) ·
 [omp model configuration](https://github.com/can1357/oh-my-pi/blob/v19.2.1/docs/models.md)
