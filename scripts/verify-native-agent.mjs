@@ -10,8 +10,8 @@ import { promisify } from 'node:util'
 import { Bridge } from '../src/core/bridge.ts'
 
 const [target, binary] = process.argv.slice(2)
-if (!['kimi', 'goose', 'qwen', 'opencode', 'dsh', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
-  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|goose|qwen|opencode|dsh|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp> <absolute-agent-bin>')
+if (!['kimi', 'goose', 'qwen', 'qwen-mcp', 'opencode', 'dsh', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
+  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|goose|qwen|qwen-mcp|opencode|dsh|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp> <absolute-agent-bin>')
 }
 const verifyMcp = target.endsWith('-mcp')
 const agent = target.replace(/-(?:mcp|acp)$/, '')
@@ -92,11 +92,16 @@ const server = createServer(async (req, res) => {
     const directTool = tools.find(name => /send[_-]message$/.test(name))
     const lookup = request.messages.find(message => message.tool_call_id === 'call_bridge_lookup')
     const input = { project: 'smoke', recipient: 'peer', body: messageBody, key: 'native-fixture' }
-    const deferredTool = String(lookup?.content ?? '').match(/[a-zA-Z0-9_-]*bridge[a-zA-Z0-9_-]*send[_-]message/)?.[0]
-    const toolName = directTool ?? (deferredTool ? 'use_tool' : tools.find(name => name === 'search_tool'))
+    const lookupText = Array.isArray(lookup?.content)
+      ? lookup.content.map(part => part.text).join(' ')
+      : lookup?.content ?? ''
+    const deferredTool = lookupText.match(/[a-zA-Z0-9_-]*bridge[a-zA-Z0-9_-]*send[_-]message/)?.[0]
+    const discovery = agent === 'qwen' ? 'tool_search' : 'search_tool'
+    const dispatch = agent === 'qwen' ? 'tool_call' : 'use_tool'
+    const toolName = directTool ?? (deferredTool ? dispatch : tools.find(name => name === discovery))
     const toolInput = directTool ? input : deferredTool
-      ? { tool_name: deferredTool, tool_input: input }
-      : { query: 'bridge send_message', limit: 3 }
+      ? (agent === 'qwen' ? { name: deferredTool, arguments: input } : { tool_name: deferredTool, tool_input: input })
+      : { query: agent === 'qwen' ? 'select:mcp__bridge__send_message' : 'bridge send_message' }
     const callId = directTool || deferredTool ? 'call_bridge_fixture' : 'call_bridge_lookup'
     toolResultObserved ||= request.messages.some(message => message.role === 'tool' && message.tool_call_id === 'call_bridge_fixture')
     if (!toolResultObserved && toolName && (!lookup || deferredTool)) {
@@ -242,6 +247,14 @@ context_window = 16000
           command: process.execPath, args: serverArgs, trust: true, includeTools: ['send_message'],
         } },
       }))
+    } else if (agent === 'qwen') {
+      const settingsDir = join(profile, '.qwen')
+      mkdirSync(settingsDir)
+      writeFileSync(join(settingsDir, 'settings.json'), JSON.stringify({
+        mcpServers: { bridge: {
+          command: process.execPath, args: serverArgs, includeTools: ['send_message'],
+        } },
+      }))
     } else {
       const register = run(binary, ['mcp', 'add', 'bridge', ...registration], options)
       register.child.stdin.end(agent === 'hermes' ? 'y\n' : undefined)
@@ -249,12 +262,13 @@ context_window = 16000
     }
     const turnArgs = {
       pi: ['--print', prompt],
+      qwen: ['--output-format', 'text', '--allowed-mcp-server-names=bridge', '--allowed-tools=mcp__bridge__send_message'],
       gemini: ['--output-format', 'text', '--prompt', prompt],
       hermes: ['chat', '--quiet', '--ignore-rules', '--max-turns', '3', '--query=' + prompt],
       grok: ['--no-auto-update', '--output-format', 'plain', '--allow', 'MCPTool(bridge__send_message)', '--single=' + prompt],
     }[agent]
     const turn = run(binary, turnArgs, options)
-    turn.child.stdin.end()
+    turn.child.stdin.end(agent === 'qwen' ? prompt : undefined)
     const { stdout } = await turn
     assert.ok(promptObserved, 'the agent must forward the test prompt')
     assert.ok(toolResultObserved, 'the agent must return the MCP result to the model')
