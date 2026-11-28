@@ -4,6 +4,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 
 const [magpie] = process.argv.slice(2)
 if (!magpie || !isAbsolute(magpie)) {
@@ -46,8 +48,40 @@ try {
     assert.deepEqual(registered.args, [cli, 'mcp', config, agent])
     registeredAgents.push(agent)
   }
+  const peers = [['claude', '.claude.json'], ['workbuddy', '.workbuddy/mcp.json']]
+  let routedReply = false
+  if (peers.every(([agent]) => registeredAgents.includes(agent))) {
+    const clients = []
+    try {
+      for (const [agent, file] of peers) {
+        const settings = JSON.parse(readFileSync(join(home, file), 'utf8'))
+        const entry = settings.mcpServers['bridge-' + agent]
+        assert.equal(entry.command, process.execPath)
+        assert.deepEqual(entry.args, [cli, 'mcp', config, agent])
+        const client = new Client({ name: 'magpie-config-probe', version: '1' })
+        clients.push(client)
+        await client.connect(new StdioClientTransport({ command: entry.command, args: entry.args }))
+      }
+      const [claude, workbuddy] = clients
+      const sent = await claude.callTool({ name: 'send_message', arguments: {
+        project: 'smoke', recipient: 'workbuddy', body: 'Magpie registration smoke', key: 'request',
+      } })
+      assert.equal(sent.isError, undefined)
+      const request = sent.structuredContent
+      assert.equal(request.sender, 'claude')
+      const reply = await workbuddy.callTool({ name: 'reply', arguments: {
+        id: request.id, body: 'Magpie reply smoke', key: 'reply',
+      } })
+      assert.equal(reply.isError, undefined)
+      assert.equal(reply.structuredContent.sender, 'workbuddy')
+      assert.equal(reply.structuredContent.conversation, request.conversation)
+      routedReply = true
+    } finally {
+      await Promise.allSettled(clients.map(client => client.close()))
+    }
+  }
   console.log(JSON.stringify({
-    version: run('--version').trim(), registrations: registeredAgents, unavailable,
+    version: run('--version').trim(), registrations: registeredAgents, unavailable, routedReply,
   }))
   if (unavailable.length) process.exitCode = 1
 } finally {

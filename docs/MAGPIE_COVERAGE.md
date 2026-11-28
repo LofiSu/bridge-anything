@@ -333,5 +333,8 @@ Magpie 0.1.4174 stored 35 of the 43 entries with the expected settings.
 It did not recognize `bub`, `kigi`, or `trae-cn`. It reported no
 user-wide MCP location for `cindy`, `ds-bot`, `openclaw`, or `qwen`
 in the disposable home, and required an installed Kiro CLI for `kiro-cli`.
-The check validates Library registrations. Agent-side discovery and
-tool execution have separate coverage evidence.
+The check also reads the Claude and WorkBuddy entries from the generated
+client configuration files and starts Bridge with their exact commands.
+An SDK client sends from the Claude identity and verifies that a reply
+from the WorkBuddy identity retains the conversation ID. This round trip
+passed on 0.1.4174. Native agent-side execution has separate coverage evidence.
