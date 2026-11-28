@@ -117,3 +117,11 @@ test('Reasonix preset uses one read-only print turn and a literal prompt argumen
     promptMode: 'argument',
   })
 })
+
+test('nanobot preset uses a single CLI turn and keeps option-like prompts literal', () => {
+  assert.deepEqual(cliPreset('nanobot'), {
+    args: ['agent', '--no-markdown'],
+    promptMode: 'argument',
+    promptFlag: '--message=',
+  })
+})

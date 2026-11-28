@@ -1100,3 +1100,37 @@ the persisted result through `task_get`.
 After `pnpm build`, run
 `node scripts/verify-cross-agent-mcp.mjs /absolute/path/to/reasonix /absolute/path/to/cmd`.
 The probe uses a local model fixture and temporary project configurations.
+
+### nanobot
+
+The official HKUDS nanobot 0.4.2 CLI was verified against a local
+Chat Completions fixture. It called Bridge's native MCP `send_message` and
+received the persisted message ID under the configured `nanobot` principal.
+The Bridge Worker then ran a one-shot nanobot turn and persisted its output.
+The fixture uses a scripted model response.
+
+Add the server to nanobot's instance configuration and grant the
+`nanobot` principal access to the Bridge project.
+
+```json
+{
+  "tools": {
+    "mcpServers": {
+      "bridge": {
+        "command": "node",
+        "args": ["/absolute/path/to/bridge-anything/dist/cli.js", "mcp", "/absolute/path/to/bridge.json", "nanobot"]
+      }
+    }
+  }
+}
+```
+
+The `nanobot` Worker preset runs `nanobot agent --no-markdown --message=…`.
+The Worker records stdout, including nanobot's heading. Use a dedicated
+nanobot instance and configure its workspace and tool permissions.
+The verifier uses an isolated home and disables nanobot's shell tool.
+
+Run `pnpm build` followed by
+`node scripts/verify-nanobot.mjs /absolute/path/to/nanobot` to repeat the check.
+
+[Upstream configuration](https://github.com/HKUDS/nanobot/blob/v0.4.2/docs/configuration.md)
