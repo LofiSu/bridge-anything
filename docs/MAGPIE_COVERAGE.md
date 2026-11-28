@@ -884,3 +884,43 @@ database. Authenticated provider runs remain unverified.
 
 [Muse Code documentation](https://dev.meta.ai/docs/muse-code) ·
 [Magpie's Muse Code integration](https://usemagpie.ai/docs/muse-code)
+
+
+## Oh My Pi (omp)
+
+The official macOS arm64 omp 19.2.1 binary was checked against the
+publisher's SHA-256. A local streaming model requested Bridge
+`send_message` through omp's native stdio MCP client. The peer inbox
+contained the persisted message from `omp`, and the next model request
+contained that same message ID in the tool result.
+
+Register the stdio command in `.omp/mcp.json` or under the active
+profile's agent directory. Grant the `omp` identity access to the project.
+
+```json
+{
+  "mcpServers": {
+    "bridge": {
+      "type": "stdio",
+      "command": "/absolute/path/to/node",
+      "args": ["/absolute/path/to/bridge-anything/dist/cli.js", "mcp", "/absolute/path/to/bridge.json", "omp"]
+    }
+  }
+}
+```
+
+The test used an isolated omp profile and passed a YAML settings overlay
+with `tools.commands: false`, `mcp.shared: false`, and
+`mcp.startupTimeoutMs: 0` to expose the MCP tool schema directly and
+wait for discovery. The default `tools.commands` setting can expose
+MCP tools through omp's command catalog.
+
+For delegation, set the command to the absolute omp executable and
+use the `omp` Worker preset. It runs a single ephemeral text turn with
+tools disabled and uses omp's configured model. The preset completed a
+real Worker job using a local model fixture, which received a prompt
+starting with two hyphens unchanged. Provider-authenticated execution
+remains unverified.
+
+[omp MCP configuration](https://github.com/can1357/oh-my-pi/blob/v19.2.1/docs/mcp-config.md) ·
+[omp model configuration](https://github.com/can1357/oh-my-pi/blob/v19.2.1/docs/models.md)

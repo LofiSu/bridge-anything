@@ -97,3 +97,9 @@ test('Muse Code preset sends one literal prompt without shell or write tools', (
     promptMode: 'argument',
   })
 })
+
+test('omp preset uses an ephemeral non-interactive turn with a literal prompt', () => {
+  assert.deepEqual(cliPreset('omp'), {
+    args: ['--print', '--no-session', '--no-tools', '--offline', '--'], promptMode: 'argument',
+  })
+})
