@@ -83,3 +83,10 @@ test('OpenClaw preset runs an isolated turn with a JSON result', () => {
     args: ['agent', 'exec', '--json', '--'], promptMode: 'argument',
   })
 })
+
+test('JCode preset runs one quiet JSON turn with base tools disabled', () => {
+  assert.deepEqual(cliPreset('jcode'), {
+    args: ['--no-update', '--quiet', '--disable-base-tools', 'run', '--json', '--'],
+    promptMode: 'argument',
+  })
+})
