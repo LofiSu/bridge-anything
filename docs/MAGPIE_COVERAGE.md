@@ -1155,3 +1155,42 @@ path followed by `mcp`, the absolute Bridge config path, and
 and restart Claude Desktop to load the connector.
 
 [Claude Desktop configuration in the MCP SDK documentation](https://py.sdk.modelcontextprotocol.io/get-started/real-host/)
+
+### AstrBot
+
+Bridge can delegate a text turn using AstrBot's developer Chat API with
+a `chat`-scoped API key. In Bridge's `commands` configuration, add a target
+like the following, with the endpoint, key and a dedicated non-admin chat
+username supplied to the Worker process via the listed environment variables.
+The endpoint is an HTTPS origin or a local HTTP origin at `127.0.0.1`.
+Each Worker task opens a fresh AstrBot conversation.
+
+```json
+{
+  "astrbot": {
+    "command": "/absolute/path/to/node",
+    "args": ["/absolute/path/to/bridge-anything/dist/adapters/astrbot-worker.js"],
+    "cwd": "/absolute/path/to/worker-directory",
+    "timeoutMs": 90000,
+    "inheritEnv": ["ASTRBOT_API_URL", "ASTRBOT_API_KEY", "ASTRBOT_USERNAME"]
+  }
+}
+```
+
+For calls in the reverse direction, add a stdio server in AstrBot's
+**Extensions → MCP Servers**, then enable it for the persona used by the
+built-in agent. Grant the `astrbot` Bridge principal access to the project.
+
+```json
+{
+  "command": "/absolute/path/to/node",
+  "args": ["/absolute/path/to/bridge-anything/dist/cli.js", "mcp", "/absolute/path/to/bridge.json", "astrbot"]
+}
+```
+
+A local HTTP fixture verifies the Bridge Worker request, persisted response,
+and failure when AstrBot's completion event is missing. A running AstrBot
+instance and native model-driven MCP calls are still pending verification.
+
+[AstrBot developer Chat API](https://docs.astrbot.app/dev/openapi.html) ·
+[AstrBot MCP setup](https://docs.astrbot.app/en/use/mcp.html)
