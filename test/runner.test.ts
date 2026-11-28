@@ -92,3 +92,18 @@ test('running cancellation is requested by the owner and confirmed after the chi
     bridge.close()
   }
 })
+
+test('ACP worker runs a native protocol turn and declines client permission requests', async () => {
+  const bridge = new Bridge(':memory:', { alice: ['demo'], fixture: ['demo'] }, ['fixture'])
+  try {
+    const task = bridge.delegate('alice', 'demo', 'fixture', 'ACP fixture reply', 'acp')
+    await runNext(bridge.tasks, new Map([['fixture', {
+      command: process.execPath, args: ['test/fixtures/acp-agent.mjs'], cwd: process.cwd(),
+      timeoutMs: 2000, promptMode: 'acp',
+    }]]))
+    assert.equal(bridge.taskStatus('alice', task.id).status, 'succeeded')
+    assert.equal(bridge.taskStatus('alice', task.id).result, 'ACP fixture reply')
+  } finally {
+    bridge.close()
+  }
+})

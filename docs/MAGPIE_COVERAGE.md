@@ -158,3 +158,19 @@ behavior to the CLI's configuration and adds no approval override.
 
 - [Cline CLI overview](https://github.com/cline/cline/blob/main/docs/usage/cli-overview.mdx)
 - [Kimi Code 2.x MCP configuration](https://moonshotai.github.io/kimi-code/en/customization/mcp)
+
+## Shared ACP execution adapter
+
+Targets with a native ACP stdio entry point can declare `promptMode: "acp"`
+and their documented start arguments. The adapter uses ACP v1 and the
+official TypeScript SDK. For Kimi Code 2.8.1, a real ACP session accepted
+the Worker task and returned the expected durable result using a deterministic
+HTTP model fixture. Reproduce with:
+
+```sh
+node scripts/verify-kimi-acp.mjs /absolute/path/to/kimi
+```
+
+The fixture verifies the real binary and Bridge Worker without a live model
+account. Each additional ACP implementation needs its own interoperability
+evidence.

@@ -241,3 +241,28 @@ task is cancelled immediately. For a running task, Bridge records
 `cancelRequested: true`. The Worker attempts to terminate the managed agent
 process and reports `cancelled` once that exit is confirmed. If the process
 finishes before it sees the request, Bridge records its actual result.
+
+## Delegate to an ACP agent
+
+Configure a target with an executable that speaks Agent Client Protocol over
+stdio. For example, Kimi Code 2.x exposes ACP with the `acp` subcommand:
+
+```json
+{
+  "commands": {
+    "kimi": {
+      "command": "/absolute/path/to/kimi",
+      "args": ["acp"],
+      "cwd": "./workspace",
+      "promptMode": "acp",
+      "inheritEnv": ["PATH", "KIMI_CODE_HOME", "KIMI_API_KEY"]
+    }
+  }
+}
+```
+
+The Worker opens a fresh ACP session for each task, submits the prompt,
+and stores the returned text. Bridge declines ACP permission requests and
+offers no client filesystem or terminal capabilities. The selected Agent's
+own workspace access and permissions also apply. Timeouts and cancellation
+use the Worker process lifecycle.
