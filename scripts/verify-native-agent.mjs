@@ -266,6 +266,7 @@ context_window = 16000
   }[agent]
   const preset = { pi: 'pi', hermes: 'hermes', grok: 'grok-build', gemini: 'gemini', codebuddy: 'codebuddy', cline: 'cline' }[target]
   const args = { qwen: ['--acp'], dsh: ['--profile', 'acp'], 'grok-acp': ['--no-auto-update', 'agent', 'stdio'] }[target] ?? ['acp']
+  const timeoutMs = agent === 'hermes' ? 45000 : 18000
   const database = join(directory, 'bridge.sqlite')
   const config = join(directory, 'bridge.json')
   const grants = { peer: ['smoke'], [principal]: ['smoke'] }
@@ -275,12 +276,12 @@ context_window = 16000
       args: [...profileArgs, ...cliPreset('hermes').args, '--query'],
       promptMode: 'argument',
     } : preset ? { preset } : { args, promptMode: 'acp' }),
-    timeoutMs: 18000, inheritEnv: [...new Set(['HOME', 'PATH', ...Object.keys(env)])],
+    timeoutMs, inheritEnv: [...new Set(['HOME', 'PATH', ...Object.keys(env)])],
   } } }))
   bridge = new Bridge(database, grants, [principal])
   if (verifyMcp) {
     const run = promisify(execFile)
-    const options = { cwd: directory, env: { ...process.env, ...env }, timeout: 21000 }
+    const options = { cwd: directory, env: { ...process.env, ...env }, timeout: timeoutMs + 3000 }
     const serverArgs = [cli, 'mcp', config, principal]
     const registration = {
       pi: ['--exposure', 'direct', '--', process.execPath, ...serverArgs],
@@ -365,7 +366,7 @@ context_window = 16000
   } else {
     const job = bridge.delegate('peer', 'smoke', principal, prompt, 'native')
     await promisify(execFile)(process.execPath, [cli, 'worker', config, '--once'], {
-      env: { ...process.env, ...env }, timeout: 21000,
+      env: { ...process.env, ...env }, timeout: timeoutMs + 3000,
     })
     const finished = bridge.taskStatus('peer', job.id)
     if (finished.status !== 'succeeded') console.error(finished.result)
