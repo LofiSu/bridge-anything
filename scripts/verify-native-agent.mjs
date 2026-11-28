@@ -10,8 +10,8 @@ import { promisify } from 'node:util'
 import { Bridge } from '../src/core/bridge.ts'
 
 const [target, binary] = process.argv.slice(2)
-if (!['kimi', 'goose', 'qwen', 'opencode', 'dsh', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
-  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|goose|qwen|opencode|dsh|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp> <absolute-agent-bin>')
+if (!['kimi', 'goose', 'qwen', 'opencode', 'dsh', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini'].includes(target) || !binary || !isAbsolute(binary)) {
+  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|goose|qwen|opencode|dsh|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini> <absolute-agent-bin>')
 }
 const verifyMcp = target.endsWith('-mcp')
 const agent = target.replace(/-(?:mcp|acp)$/, '')
@@ -35,6 +35,15 @@ const server = createServer(async (req, res) => {
   req.setEncoding('utf8')
   let body = ''
   for await (const chunk of req) body += chunk
+  if (agent === 'gemini' && req.method === 'POST' && req.url?.includes(':streamGenerateContent')) {
+    requests++
+    promptObserved ||= body.includes(prompt)
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' }).end('data: ' + JSON.stringify({
+      candidates: [{ content: { role: 'model', parts: [{ text: 'BRIDGE_ACP_OK' }] }, finishReason: 'STOP', index: 0 }],
+      usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 3, totalTokenCount: 8 },
+    }) + '\n\n')
+    return
+  }
   if (agent === 'dsh' && req.method === 'POST' && req.url?.endsWith('/messages')) {
     requests++
     promptObserved ||= body.includes(prompt)
@@ -123,6 +132,13 @@ max_context_size = 16000
   api_key: fixture
 `)
   }
+  if (agent === 'gemini') {
+    const settingsDir = join(profile, '.gemini')
+    mkdirSync(settingsDir)
+    writeFileSync(join(settingsDir, 'settings.json'), JSON.stringify({
+      security: { auth: { selectedType: 'gemini-api-key' } },
+    }))
+  }
   if (agent === 'grok') {
     writeFileSync(join(profile, 'config.toml'), `[models]
 default = "fixture"
@@ -135,6 +151,14 @@ context_window = 16000
 `)
   }
   const env = {
+    gemini: {
+      HOME: profile,
+      GEMINI_CLI_HOME: profile,
+      GEMINI_CLI_TRUST_WORKSPACE: 'true',
+      GEMINI_API_KEY: 'fixture',
+      GOOGLE_GEMINI_BASE_URL: new URL(endpoint).origin,
+      NO_PROXY: '127.0.0.1,localhost',
+    },
     grok: { HOME: profile, GROK_HOME: profile, NO_PROXY: '127.0.0.1,localhost' },
     hermes: { HERMES_HOME: profile, NO_PROXY: '127.0.0.1,localhost' },
     pi: { HOME: profile, PI_CODING_AGENT_DIR: profile },
@@ -178,7 +202,7 @@ context_window = 16000
       }),
     },
   }[agent]
-  const preset = { pi: 'pi', hermes: 'hermes', grok: 'grok-build' }[target]
+  const preset = { pi: 'pi', hermes: 'hermes', grok: 'grok-build', gemini: 'gemini' }[target]
   const args = { qwen: ['--acp'], dsh: ['--profile', 'acp'], 'grok-acp': ['--no-auto-update', 'agent', 'stdio'] }[target] ?? ['acp']
   const database = join(directory, 'bridge.sqlite')
   const config = join(directory, 'bridge.json')
