@@ -188,7 +188,16 @@ node scripts/verify-native-agent.mjs goose-mcp /absolute/path/to/goose
 The `cline` Worker preset uses Cline's plan mode. Cline 3.0.76 completed
 the native MCP handshake and tool listing before the provider rejected the
 unauthenticated fixture request. The test used a temporary `CLINE_DIR` and
-its `data/settings/cline_mcp_settings.json`.
+its `data/settings/cline_mcp_settings.json`. In a separate test, Cline
+completed a Worker task through its plan-mode preset, using a local streaming
+model configured with `cline auth`. In a model-requested MCP test, the peer
+received exactly one message from Cline and the tool result returned to the
+model. The isolated profile preapproved only the Bridge send tool.
+
+```sh
+node scripts/verify-native-agent.mjs cline /absolute/path/to/cline
+node scripts/verify-native-agent.mjs cline-mcp /absolute/path/to/cline
+```
 
 The `kimi` Worker preset uses Kimi Code 2.x's one-shot `--prompt` interface.
 The official 2.8.1 binary completed MCP initialization and sent
