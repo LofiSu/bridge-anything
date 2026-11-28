@@ -360,7 +360,7 @@
     },
     {
       "constructor": "alma",
-      "bridgeVerification": "native-mcp-cli-round-trip"
+      "bridgeVerification": "native-mcp-cli-round-trip-and-fixture-worker"
     },
     {
       "constructor": "shelley",
