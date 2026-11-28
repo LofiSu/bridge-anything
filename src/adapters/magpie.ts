@@ -20,8 +20,9 @@ export function planMagpieRegistrations(
       ? `bridge-${agent}`
       : `bridge-${createHash('sha256').update(agent).digest('hex').slice(0, 24)}`
     if (!Object.hasOwn(grants, principal)) throw new Error('unknown configured identity')
-    if (agents.has(agent) || identities.has(principal)) throw new Error('duplicate agent or principal mapping')
-    agents.add(agent)
+    const agentKey = /^[a-zA-Z0-9_-]+$/.test(agent) ? agent.toLowerCase() : agent
+    if (agents.has(agentKey) || identities.has(principal)) throw new Error('duplicate agent or principal mapping')
+    agents.add(agentKey)
     identities.add(principal)
     return {
       agent,
