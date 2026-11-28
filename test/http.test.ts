@@ -1,0 +1,55 @@
+import { createHmac } from 'node:crypto'
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { Bridge } from '../src/core/bridge.ts'
+import { startHttp } from '../src/mcp/http.ts'
+
+test('HTTP MCP authenticates every request and derives mailbox identity from its token', async () => {
+  const bridge = new Bridge(':memory:', { alice: ['demo'], bob: ['demo'], eve: ['other'], hook: ['demo'] })
+  const credentials = new Map([['alice-secret', 'alice'], ['bob-secret', 'bob'], ['eve-secret', 'eve']])
+  const http = await startHttp(bridge, credentials, 0, new Map([
+    ['build', { sender: 'hook', project: 'demo', target: 'bob', secret: 'fixture' }],
+  ]))
+  const endpoint = new URL(`http://127.0.0.1:${http.port}/mcp`)
+  const clients = ['alice', 'bob', 'eve'].map(name => new Client({ name, version: '1' }))
+  try {
+    assert.equal((await fetch(endpoint, { method: 'POST' })).status, 401)
+    assert.equal((await fetch(endpoint, { method: 'POST', headers: {
+      Authorization: 'Bearer alice-secret', Origin: 'https://untrusted.example',
+    } })).status, 403)
+    await Promise.all(clients.map((client, index) => client.connect(new StreamableHTTPClientTransport(endpoint, {
+      requestInit: { headers: { Authorization: `Bearer ${['alice', 'bob', 'eve'][index]}-secret` } },
+    }))))
+    const [alice, bob, eve] = clients
+    const sent = await alice.callTool({ name: 'send_message', arguments: {
+      project: 'demo', recipient: 'bob', body: 'Hello', key: 'request',
+    } })
+    assert.equal(CallToolResultSchema.parse(sent).structuredContent?.sender, 'alice')
+    const inbox = await bob.callTool({ name: 'inbox_list', arguments: { project: 'demo' } })
+    assert.deepEqual(inbox.structuredContent, { messages: [sent.structuredContent], nextCursor: null })
+    assert.equal((await eve.callTool({ name: 'inbox_list', arguments: { project: 'demo' } })).isError, true)
+    const body = JSON.stringify({ body: 'Build complete' })
+    const timestamp = String(Math.floor(Date.now() / 1000))
+    const signature = createHmac('sha256', 'fixture').update(`${timestamp}.build-1.${body}`).digest('hex')
+    const deliver = () => fetch(new URL('/webhooks/build', endpoint), { method: 'POST', body, headers: {
+      'x-bridge-delivery': 'build-1', 'x-bridge-timestamp': timestamp, 'x-bridge-signature': signature,
+    } })
+    const first = await deliver()
+    const repeated = await deliver()
+    assert.equal(first.status, 202)
+    assert.equal(repeated.status, 202)
+    const accepted = await first.json()
+    assert.deepEqual(await repeated.json(), accepted)
+    const afterWebhook = await bob.callTool({ name: 'inbox_list', arguments: { project: 'demo' } })
+    const messages = CallToolResultSchema.parse(afterWebhook).structuredContent?.messages as { id: string; sender: string }[]
+    assert.equal(messages.filter(message => message.id === accepted.id && message.sender === 'hook').length, 1)
+
+  } finally {
+    await Promise.allSettled(clients.map(client => client.close()))
+    await http.close()
+    bridge.close()
+  }
+})

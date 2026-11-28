@@ -1,0 +1,60 @@
+import { createHash, timingSafeEqual } from 'node:crypto'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
+import { handleWebhook, type WebhookRoute } from '../channels/webhook.ts'
+import type { Bridge } from '../core/bridge.ts'
+import { createMcpServer } from './server.ts'
+
+const digest = (token: string) => createHash('sha256').update(token).digest()
+
+export async function startHttp(bridge: Bridge, credentials: ReadonlyMap<string, string>, port: number, webhooks: ReadonlyMap<string, WebhookRoute> = new Map()) {
+  const entries = [...credentials].map(([token, principal]) => ({ digest: digest(token), principal }))
+  const http = createServer({ requestTimeout: 15_000, headersTimeout: 10_000 }, async (req, res) => {
+    const host = `127.0.0.1:${(http.address() as AddressInfo).port}`
+    const origin = req.headers.origin
+    if (req.headers.host !== host || (origin && origin !== `http://${host}`)) {
+      res.writeHead(403).end()
+      return
+    }
+    const webhook = req.url?.startsWith('/webhooks/') ? webhooks.get(req.url.slice('/webhooks/'.length)) : undefined
+    if (webhook) {
+      await handleWebhook(bridge, webhook, req, res)
+      return
+    }
+    if (req.url !== '/mcp') {
+      res.writeHead(404).end()
+      return
+    }
+    const token = /^Bearer ([^\s,]+)$/i.exec(req.headers.authorization ?? '')?.[1]
+    let principal: string | undefined
+    if (token) {
+      const candidate = digest(token)
+      for (const entry of entries) {
+        if (timingSafeEqual(candidate, entry.digest)) principal = entry.principal
+      }
+    }
+    if (!principal) {
+      res.writeHead(401, { 'WWW-Authenticate': 'Bearer' }).end()
+      return
+    }
+    const mcp = createMcpServer(bridge, principal)
+    const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true })
+    res.once('close', () => { void mcp.close().catch(() => {}) })
+    try {
+      await mcp.connect(transport)
+      await transport.handleRequest(req, res)
+    } catch {
+      if (!res.headersSent) res.writeHead(500)
+      res.end()
+    }
+  })
+  await new Promise<void>((resolve, reject) => {
+    http.once('error', reject)
+    http.listen(port, '127.0.0.1', resolve)
+  })
+  return {
+    port: (http.address() as AddressInfo).port,
+    close: () => new Promise<void>((resolve, reject) => http.close(error => error ? reject(error) : resolve())),
+  }
+}

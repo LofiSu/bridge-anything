@@ -1,0 +1,76 @@
+import { once } from 'node:events'
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { Bridge } from '../src/core/bridge.ts'
+import { runNext } from '../src/tasks/runner.ts'
+
+test('runner executes configured targets and persists output or timeout', async () => {
+  const bridge = new Bridge(':memory:', { alice: ['demo'], fixture: ['demo'], slow: ['demo'] }, ['fixture', 'slow'])
+  try {
+    const fixture = bridge.delegate('alice', 'demo', 'fixture', 'Hello', 'one')
+    const slow = bridge.delegate('alice', 'demo', 'slow', 'Hello', 'two')
+    const targets = new Map([
+      ['fixture', { command: process.execPath, args: ['-e', 'process.stdin.pipe(process.stdout)'], cwd: process.cwd(), timeoutMs: 2000 }],
+      ['slow', { command: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'], cwd: process.cwd(), timeoutMs: 50 }],
+    ])
+    assert.equal(await runNext(bridge.tasks, targets), true)
+    assert.equal(bridge.taskStatus('alice', fixture.id).result, 'Hello')
+    assert.equal(await runNext(bridge.tasks, targets), true)
+    assert.equal(bridge.taskStatus('alice', slow.id).status, 'failed')
+    assert.match(bridge.taskStatus('alice', slow.id).result ?? '', /timed out/)
+    assert.equal(await runNext(bridge.tasks, targets), false)
+  } finally {
+    bridge.close()
+  }
+})
+
+test('worker lock is exclusive and releases when its process exits', async () => {
+  const { spawn } = await import('node:child_process')
+  const { mkdtempSync, rmSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  const { tmpdir } = await import('node:os')
+  const { acquireWorkerLock } = await import('../src/tasks/worker-lock.ts')
+  const directory = mkdtempSync(join(tmpdir(), 'bridge-lock-'))
+  const database = join(directory, 'bridge.sqlite')
+  new Bridge(database, {}).close()
+  const child = spawn(process.execPath, ['--input-type=module', '-e', `
+    import { acquireWorkerLock } from './src/tasks/worker-lock.ts'
+    acquireWorkerLock(process.argv[1])
+    console.log('ready')
+    setInterval(() => {}, 1000)
+  `, database], { stdio: ['ignore', 'pipe', 'ignore'] })
+  const closed = once(child, 'close')
+  try {
+    assert.equal(await Promise.race([
+      once(child.stdout, 'data').then(([chunk]) => String(chunk).trim()),
+      closed.then(() => 'exited'),
+    ]), 'ready')
+    assert.throws(() => acquireWorkerLock(database), /worker already running/)
+    child.kill('SIGKILL')
+    await closed
+    acquireWorkerLock(database)()
+  } finally {
+    child.kill('SIGKILL')
+    await closed
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+test('prefixed argument mode preserves a leading dash in the prompt', async () => {
+  const bridge = new Bridge(':memory:', { alice: ['demo'], fixture: ['demo'] }, ['fixture'])
+  try {
+    const prompt = '--literal with spaces'
+    const task = bridge.delegate('alice', 'demo', 'fixture', prompt, 'args')
+    await runNext(bridge.tasks, new Map([['fixture', {
+      command: process.execPath,
+      args: ['-e', 'process.stdout.write(process.argv[1])', '--'],
+      cwd: process.cwd(),
+      timeoutMs: 2000,
+      promptMode: 'argument',
+      promptFlag: '--single=',
+    }]]))
+    assert.equal(bridge.taskStatus('alice', task.id).result, '--single=' + prompt)
+  } finally {
+    bridge.close()
+  }
+})

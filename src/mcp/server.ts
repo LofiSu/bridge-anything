@@ -1,0 +1,79 @@
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { z } from 'zod'
+import type { Bridge } from '../core/bridge.ts'
+
+function result(value: Record<string, unknown>) {
+  return {
+    content: [{ type: 'text' as const, text: JSON.stringify(value) }],
+    structuredContent: value,
+  }
+}
+
+const identifier = z.string().trim().min(1).max(256)
+const text = z.string().min(1).max(65_536)
+
+export function createMcpServer(bridge: Bridge, principal: string): McpServer {
+  const server = new McpServer({ name: 'bridge-anything', version: '0.1.0' })
+
+  server.registerTool('targets_list', {
+    description: 'List target identities and execution capabilities visible in a project.',
+    inputSchema: { project: identifier },
+  }, ({ project }) => result({ targets: bridge.targets(principal, project) }))
+
+  server.registerTool('send_message', {
+    description: 'Place a message in an agent mailbox. Reuse the key to retry the same request.',
+    inputSchema: { project: identifier, recipient: identifier.optional(), body: text, key: identifier },
+  }, ({ project, recipient, body, key }) => result({ ...bridge.send(principal, project, recipient, body, key) }))
+
+  server.registerTool('inbox_list', {
+    description: 'Read unacknowledged messages for the connected identity.',
+    inputSchema: { project: identifier, limit: z.number().int().min(1).max(100).optional(), cursor: identifier.optional() },
+  }, ({ project, limit, cursor }) => result(bridge.inboxPage(principal, project, limit ?? 20, cursor)))
+
+  server.registerTool('reply', {
+    description: 'Reply to a received message in the original conversation.',
+    inputSchema: { id: identifier, body: text, key: identifier },
+  }, ({ id, body, key }) => result({ ...bridge.reply(principal, id, body, key) }))
+
+  server.registerTool('acknowledge', {
+    description: 'Acknowledge a received message so it leaves the unread inbox.',
+    inputSchema: { id: identifier },
+  }, ({ id }) => {
+    bridge.acknowledge(principal, id)
+    return result({ acknowledged: true })
+  })
+
+  server.registerTool('memory_get', {
+    description: 'Read a shared project memory entry by key.',
+    inputSchema: { project: identifier, key: identifier },
+  }, ({ project, key }) => result({ entry: bridge.getMemory(principal, project, key) ?? null }))
+
+  server.registerTool('memory_list', {
+    description: 'List project memory entries in key order using a cursor.',
+    inputSchema: { project: identifier, limit: z.number().int().min(1).max(100).optional(), cursor: identifier.optional() },
+  }, ({ project, limit, cursor }) => result(bridge.memoryPage(principal, project, limit ?? 20, cursor)))
+
+  server.registerTool('memory_put', {
+    description: 'Save shared project memory using version 0 to create or the current version to update.',
+    inputSchema: { project: identifier, key: identifier, value: text, expectedVersion: z.number().int().nonnegative() },
+  }, ({ project, key, value, expectedVersion }) => result({
+    entry: bridge.putMemory(principal, project, key, value, expectedVersion),
+  }))
+
+  server.registerTool('delegate_task', {
+    description: 'Queue a task for an execution-enabled target.',
+    inputSchema: { project: identifier, target: identifier.optional(), prompt: text, key: identifier },
+  }, ({ project, target, prompt, key }) => result({ task: bridge.delegate(principal, project, target, prompt, key) }))
+
+  server.registerTool('task_get', {
+    description: 'Read the status and result of a task you submitted.',
+    inputSchema: { id: identifier },
+  }, ({ id }) => result({ task: bridge.taskStatus(principal, id) }))
+
+  server.registerTool('task_cancel', {
+    description: 'Cancel a queued task you submitted.',
+    inputSchema: { id: identifier },
+  }, ({ id }) => result({ task: bridge.cancelTask(principal, id) }))
+
+  return server
+}

@@ -1,0 +1,145 @@
+#!/usr/bin/env node
+import { readFileSync } from 'node:fs'
+import { dirname, isAbsolute, resolve } from 'node:path'
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
+import { z } from 'zod'
+import { cliKinds, cliPreset } from './adapters/cli-presets.ts'
+import { Bridge } from './core/bridge.ts'
+import { startHttp } from './mcp/http.ts'
+import { createMcpServer } from './mcp/server.ts'
+import { runNext } from './tasks/runner.ts'
+import { acquireWorkerLock } from './tasks/worker-lock.ts'
+
+import { setTimeout as delay } from 'node:timers/promises'
+
+const configSchema = z.object({
+  database: z.string().min(1),
+  http: z.object({
+    port: z.number().int().min(1).max(65535),
+    webhooks: z.record(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), z.object({
+      sender: z.string().min(1), project: z.string().min(1), target: z.string().min(1).optional(),
+      secretEnv: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/),
+    })).default({}),
+    tokenEnvByPrincipal: z.record(z.string().min(1), z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/)),
+  }).optional(),
+  commands: z.record(z.string().min(1), z.object({
+    command: z.string().refine(isAbsolute, 'command must be an absolute path'),
+    preset: z.enum(cliKinds).optional(),
+    args: z.array(z.string()).optional(),
+    cwd: z.string().min(1),
+    timeoutMs: z.number().int().min(1).max(600_000).default(120_000),
+    inheritEnv: z.array(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/)).default([]),
+    promptMode: z.enum(['stdin', 'argument']).optional(),
+  }).refine(entry => !entry.preset || (!entry.args && !entry.promptMode),
+    'preset cannot be combined with args or promptMode')).default({}),
+  routes: z.array(z.object({
+    project: z.string().min(1),
+    principal: z.string().min(1).optional(),
+    target: z.string().min(1),
+  })).default([]),
+  taskTargets: z.array(z.string().min(1)).default([]),
+  grants: z.record(z.string().min(1), z.array(z.string().min(1))),
+})
+
+async function main(args: string[]): Promise<void> {
+  const [command, configPath, principal, ...rest] = args
+  if (command === '--help' || command === undefined) {
+    console.log('Usage: bridge-anything mcp <config.json> <principal> | worker <config.json> [--once] | serve <config.json>')
+    return
+  }
+  const isMcp = command === 'mcp' && !!principal
+  const isWorker = command === 'worker' && (!principal || principal === '--once')
+  const isHttp = command === 'serve' && principal === undefined
+  if ((!isMcp && !isWorker && !isHttp) || !configPath || rest.length) throw new Error('invalid arguments; use --help')
+
+  const config = configSchema.parse(JSON.parse(readFileSync(configPath, 'utf8')))
+  if (isMcp && !Object.hasOwn(config.grants, principal)) throw new Error('unknown configured identity')
+  const base = dirname(configPath)
+  const commands = new Map(Object.entries(config.commands).map(([id, entry]) => {
+    const env: Record<string, string> = Object.create(null)
+    for (const key of entry.inheritEnv) {
+      const value = process.env[key]
+      if (value !== undefined) env[key] = value
+    }
+    const preset = entry.preset ? cliPreset(entry.preset) : undefined
+    const args = preset?.args ?? entry.args ?? []
+    const promptMode = preset?.promptMode ?? entry.promptMode ?? 'stdin'
+    const promptFlag = preset?.promptFlag
+    return [id, { ...entry, args, promptMode, promptFlag, cwd: resolve(base, entry.cwd), env }]
+  }))
+  const database = resolve(base, config.database)
+  const bridge = new Bridge(database, config.grants, [...config.taskTargets, ...commands.keys()], config.routes)
+  if (isWorker) {
+    let release: (() => void) | undefined
+    try {
+      if (!commands.size) throw new Error('no commands are configured')
+      release = acquireWorkerLock(database)
+      bridge.tasks.recover()
+      let stopping = false
+      const stop = () => { stopping = true }
+      process.once('SIGINT', stop)
+      process.once('SIGTERM', stop)
+      try {
+        do {
+          const ran = await runNext(bridge.tasks, commands)
+          if (!ran && principal !== '--once' && !stopping) await delay(500)
+        } while (principal !== '--once' && !stopping)
+      } finally {
+        process.off('SIGINT', stop)
+        process.off('SIGTERM', stop)
+      }
+    } finally {
+      try {
+        bridge.close()
+      } finally {
+        release?.()
+      }
+    }
+    return
+  }
+  if (isHttp) {
+    try {
+      if (!config.http) throw new Error('HTTP configuration is required')
+      const credentials = new Map<string, string>()
+      for (const [identity, variable] of Object.entries(config.http.tokenEnvByPrincipal)) {
+        const token = process.env[variable]
+        if (!Object.hasOwn(config.grants, identity) || !token || !/^[A-Za-z0-9_-]{32,256}$/.test(token) || credentials.has(token)) {
+          throw new Error('invalid or duplicate HTTP credential configuration')
+        }
+        credentials.set(token, identity)
+      }
+      if (!credentials.size) throw new Error('at least one HTTP credential is required')
+      const webhookSenders = new Set<string>()
+      const webhookSecrets = new Set(credentials.keys())
+      const webhooks = new Map(Object.entries(config.http.webhooks).map(([name, route]) => {
+        const secret = process.env[route.secretEnv]
+        if (!secret || !/^[A-Za-z0-9_-]{32,256}$/.test(secret) || webhookSenders.has(route.sender) || webhookSecrets.has(secret)) {
+          throw new Error('invalid webhook secret or reused sender')
+        }
+        const targets = bridge.targets(route.sender, route.project)
+        if (route.target && !targets.some(target => target.id === route.target)) throw new Error('invalid webhook target')
+        webhookSenders.add(route.sender)
+        webhookSecrets.add(secret)
+        return [name, { ...route, secret }] as const
+      }))
+      const http = await startHttp(bridge, credentials, config.http.port, webhooks)
+      console.error(`Bridge Anything listening on http://127.0.0.1:${http.port}/mcp`)
+      await new Promise<void>(resolve => {
+        process.once('SIGINT', resolve)
+        process.once('SIGTERM', resolve)
+      })
+      await http.close()
+    } finally {
+      bridge.close()
+    }
+    return
+  }
+  const server = createMcpServer(bridge, principal!)
+  server.server.onclose = () => bridge.close()
+  await server.connect(new StdioServerTransport())
+}
+
+main(process.argv.slice(2)).catch(error => {
+  console.error(error instanceof Error ? error.message : String(error))
+  process.exitCode = 1
+})

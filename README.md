@@ -1,0 +1,132 @@
+# Bridge Anything
+
+A self-hosted bridge for agent communication, task delegation, and shared project memory.
+
+The current development build exposes a local MCP server for messaging and project memory. See [the technical design](docs/TECHNICAL_DESIGN.md) for the full roadmap.
+
+## Run the local MCP server
+
+Use Node.js 22.18 or newer. Install runtime dependencies with `pnpm install`.
+
+Create a local configuration file. The database path is relative to the configuration file.
+
+```json
+{
+  "database": "./bridge.sqlite",
+  "grants": {
+    "claude": ["demo"],
+    "codex": ["demo"]
+  }
+}
+```
+
+Configure a local MCP client to start `node` with these arguments:
+
+```text
+/absolute/path/to/bridge-anything/src/cli.ts mcp /absolute/path/to/config.json claude
+```
+
+Use `codex` as the configured identity for the second client. Both processes must use the same database. The operator controls the client launch arguments and filesystem access. A user who can choose the identity or directly access the SQLite file has access beyond the MCP project grants.
+
+Call `send_message` with a project, recipient, body, and retry key. The recipient can use `inbox_list`, reply with `reply`, and then call `acknowledge`. Use `memory_put` with expected version 0 to create a shared memory entry. Read its current version with `memory_get` before updating.
+
+## Test
+
+```sh
+pnpm test
+```
+
+The integration test starts two local processes with the MCP SDK and exercises message delivery and reply correlation. Platform verification is tracked independently of this fixture.
+
+## Run a task worker
+
+Add a `commands` object to the local configuration. Each key must match a
+granted target identity. For a local fixture on macOS or Linux:
+
+```json
+{
+  "commands": {
+    "codex": {"command": "/bin/cat", "cwd": ".", "timeoutMs": 2000}
+  }
+}
+```
+
+Run `node src/cli.ts worker ./config.json` to process the queue, or add
+`--once` to handle up to one queued task. Submit with `delegate_task` and
+retrieve the result with `task_get`. Commands use stdin by default.
+Configure an explicit `inheritEnv` array if a target needs environment
+variables. A configured command runs with the worker account's filesystem
+access. The fixture uses the target identity only to demonstrate the protocol.
+
+## Connect over HTTP
+
+Add an `http` object to the same configuration:
+
+```json
+{
+  "http": {
+    "port": 8870,
+    "tokenEnvByPrincipal": {
+      "claude": "BRIDGE_CLAUDE_TOKEN",
+      "codex": "BRIDGE_CODEX_TOKEN"
+    }
+  }
+}
+```
+
+Set an independently generated token for each configured identity. The server
+accepts tokens of at least 32 URL-safe characters. Run
+`node src/cli.ts serve ./config.json` and point a Streamable HTTP MCP client
+at `http://127.0.0.1:8870/mcp` with an `Authorization: Bearer <token>` header.
+
+The server listens on IPv4 loopback. For remote access, terminate TLS at a
+trusted reverse proxy and forward the upstream Host as `127.0.0.1:8870`.
+This entry point targets non-browser clients using configured Bearer tokens.
+Native OAuth connector compatibility is a separate milestone.
+
+See the [platform support matrix](docs/PLATFORMS.md) for Agent presets and verification status.
+
+## Discover targets and configure default routes
+
+Use `targets_list` with a project ID to see its target identities and which
+ones accept delegated tasks. You can send to an explicit target or omit the
+target to use a configured route. A route with the caller's `principal`
+takes precedence over a project-wide default. Both the caller and the
+resolved target must have a grant for the project.
+
+```json
+{
+  "routes": [
+    {"project": "demo", "target": "codex"},
+    {"project": "demo", "principal": "codex", "target": "claude"}
+  ]
+}
+```
+
+Both `inbox_list` and `memory_list` accept an optional `limit` (1–100,
+default 20) and `cursor`. Pass the returned `nextCursor` in the next call
+with the same project. A null cursor means the page is the last one.
+For subsequent inbox scans, omit the cursor to include any earlier messages
+that still need acknowledgement.
+
+Run one worker per database on a local filesystem. The worker holds an
+exclusive lock while running. On restart it marks previously running tasks
+as `interrupted` and continues processing queued tasks. An operator can
+inspect interrupted work before explicitly submitting a new task.
+
+## Receive signed webhooks
+
+Under `http.webhooks`, configure a route by name with `sender`, `project`,
+optional `target`, and `secretEnv`. Grant the configured sender access to the
+project. Assign a distinct sender and randomly generated secret to each route.
+
+POST a JSON object with a string `body` to `/webhooks/<name>`. Send these headers:
+
+- `X-Bridge-Delivery` with a stable delivery ID.
+- `X-Bridge-Timestamp` with the current Unix timestamp in seconds.
+- `X-Bridge-Signature` with the hex HMAC-SHA256 of the timestamp, a period,
+  the delivery ID, another period, and the exact request body bytes.
+
+The server accepts timestamps within five minutes. To retry later, sign again
+with a fresh timestamp and the same delivery ID and message. Successful
+requests return HTTP 202 and the durable message ID.

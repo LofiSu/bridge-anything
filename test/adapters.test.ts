@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { cliPreset } from '../src/adapters/cli-presets.ts'
+
+test('built-in CLI presets choose explicit one-shot invocation and prompt transport', () => {
+  assert.deepEqual(cliPreset('claude-code'), {
+    args: ['--print', '--tools', '', '--output-format', 'text'], promptMode: 'stdin',
+  })
+  const codex = cliPreset('codex')
+  assert.equal(codex.args.at(-1), '-')
+  assert.ok(codex.args.includes('read-only'))
+  assert.equal(cliPreset('hermes').promptFlag, '--query=')
+  assert.equal(cliPreset('hermes').promptMode, 'argument')
+  assert.deepEqual(cliPreset('pi'), { args: ['--print', '--no-tools', '--no-extensions'], promptMode: 'stdin' })
+})
+
+test('Grok Build preset supplies a single prompt and disables update checks', () => {
+  assert.deepEqual(cliPreset('grok-build'), {
+    args: ['--no-auto-update', '--output-format', 'plain'],
+    promptMode: 'argument',
+    promptFlag: '--single=',
+  })
+})
