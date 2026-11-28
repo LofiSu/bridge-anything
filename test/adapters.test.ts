@@ -103,3 +103,10 @@ test('omp preset uses an ephemeral non-interactive turn with a literal prompt', 
     args: ['--print', '--no-session', '--no-tools', '--offline', '--'], promptMode: 'argument',
   })
 })
+
+test('Command Code preset uses non-interactive plan mode and reads the prompt from stdin', () => {
+  assert.deepEqual(cliPreset('command-code'), {
+    args: ['--print', '--plan', '--no-session', '--skip-onboarding', '--output-format', 'text'],
+    promptMode: 'stdin',
+  })
+})
