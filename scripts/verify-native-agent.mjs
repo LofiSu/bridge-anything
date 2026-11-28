@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { once } from 'node:events'
-import { chmodSync, mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
@@ -11,8 +11,8 @@ import { cliPreset } from '../src/adapters/cli-presets.ts'
 import { Bridge } from '../src/core/bridge.ts'
 
 const [target, binary, profileOption] = process.argv.slice(2)
-if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'dsh', 'dsh-mcp', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy', 'codebuddy-mcp', 'cline', 'cline-mcp', 'zcode', 'zcode-mcp', 'crush', 'crush-mcp', 'vibe-acp'].includes(target) || !binary || !isAbsolute(binary)) {
-  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|dsh|dsh-mcp|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline|cline-mcp|zcode|zcode-mcp|crush|crush-mcp|vibe-acp> <absolute-agent-bin> [--named-profile]')
+if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'dsh', 'dsh-mcp', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy', 'codebuddy-mcp', 'cline', 'cline-mcp', 'zcode', 'zcode-mcp', 'crush', 'crush-mcp', 'vibe-acp', 'vibe-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
+  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|dsh|dsh-mcp|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline|cline-mcp|zcode|zcode-mcp|crush|crush-mcp|vibe-acp|vibe-mcp> <absolute-agent-bin> [--named-profile]')
 }
 const verifyMcp = target.endsWith('-mcp')
 const agent = target.replace(/-(?:mcp|acp)$/, '')
@@ -129,8 +129,27 @@ const server = createServer(async (req, res) => {
     const toolName = directTool ?? (deferredTool ? deferred?.[2] : tools.find(name => name === deferred?.[0]))
     const toolInput = directTool ? input : deferredTool ? deferred?.[3] : deferred?.[1]
     const callId = directTool || deferredTool ? 'call_bridge_fixture' : 'call_bridge_lookup'
-    toolResultObserved ||= request.messages.some(message => message.role === 'tool' && message.tool_call_id === 'call_bridge_fixture')
-    if (!toolResultObserved && toolName && (!lookup || deferredTool)) {
+    toolResultObserved ||= request.messages.some(message =>
+      message.role === 'tool' && message.tool_call_id === 'call_bridge_fixture' &&
+      (agent !== 'vibe' || String(message.content).includes(messageBody)))
+    if (agent === 'vibe') {
+      const details = request.messages.find(message => message.tool_call_id === 'call_vibe_details')
+      const functionName = 'mcp_bridge.send_message'
+      const [name, args, id] = !lookup
+        ? ['search_tool_functions', { mode: 'best_match', query: 'send_message bridge route message' }, 'call_bridge_lookup']
+        : !details && lookupText.includes(functionName)
+          ? ['search_tool_functions', { mode: 'details', functions: [functionName] }, 'call_vibe_details']
+          : details && String(details.content).includes(functionName)
+            ? ['run_typescript', {
+              code: 'async function main() { return await tools.mcp_bridge.send_message(' + JSON.stringify(input) + '); }',
+            }, 'call_bridge_fixture']
+            : []
+      if (!toolResultObserved && name && tools.includes(name)) {
+        chunks = [[{ role: 'assistant', tool_calls: [{
+          index: 0, id, type: 'function', function: { name, arguments: JSON.stringify(args) },
+        }] }, null], [{}, 'tool_calls']]
+      }
+    } else if (!toolResultObserved && toolName && (!lookup || deferredTool)) {
       chunks = [[{ role: 'assistant', tool_calls: [{
         index: 0, id: callId, type: 'function',
         function: { name: toolName, arguments: JSON.stringify(toolInput) },
@@ -362,7 +381,12 @@ context_window = 16000
       hermes: ['--command', process.execPath, '--args', ...serverArgs],
       grok: ['--scope', 'user', '--', process.execPath, ...serverArgs],
     }[agent]
-    if (agent === 'zcode') {
+    if (agent === 'vibe') {
+      appendFileSync(join(profile, 'config.toml'), [
+        '', '[[mcp_servers]]', 'name = "bridge"', 'transport = "stdio"',
+        'command = ' + JSON.stringify(process.execPath), 'args = ' + JSON.stringify(serverArgs), '',
+      ].join('\n'))
+    } else if (agent === 'zcode') {
       writeFileSync(join(zcodeConfig, 'config.json'), JSON.stringify({
         features: { mcp: true, subagent: false, memory: false, skill: false },
         mcp: { servers: { bridge: { type: 'stdio', command: process.execPath, args: serverArgs } } },
@@ -415,6 +439,7 @@ context_window = 16000
     }
     const gooseExtension = 'bridge:' + [process.execPath, ...serverArgs].map(arg => JSON.stringify(arg)).join(' ')
     const turnArgs = {
+      vibe: ['--auto-approve', '--prompt', prompt],
       crush: [...crushArgs, prompt],
       zcode: [...zcodeArgs, prompt],
       pi: ['--print', prompt],
