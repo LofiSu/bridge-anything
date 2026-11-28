@@ -873,10 +873,11 @@ configure the command explicitly as
 `exec --provider echo --preset empty --no-foreign-personal-context --no-session-log --disable-write --disable-shell --`
 with `promptMode: "argument"`. The verified Worker run preserved a
 prompt starting with two hyphens and persisted the exact echo reply.
-A separate streaming model fixture requested `mcp__bridge.send_message`.
-Muse dispatched the call through its native MCP client, the peer inbox
-contained exactly one message from `muse`, and the next model request
-carried the same persisted message ID as the function result. Run
+A separate streaming model fixture requested `send_message`, `inbox_list`,
+and `reply` through Muse's native Bridge MCP client. The peer inbox
+contained one new message and one reply, both from `muse`. The reply
+retained the conversation ID of the peer's original message. The verifier
+also checks the persisted message ID in each tool result sent to the model. Run
 `node scripts/verify-muse-mcp.mjs /absolute/path/to/muse` after `pnpm build`.
 The verifier uses a temporary project, local model endpoint and SQLite
 database. Authenticated provider runs remain unverified.
