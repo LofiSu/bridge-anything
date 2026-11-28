@@ -604,4 +604,5 @@ that path against the local fixture with:
 
 ```sh
 node scripts/verify-native-agent.mjs vibe-acp /absolute/path/to/vibe-acp
+node scripts/verify-native-agent.mjs vibe-mcp /absolute/path/to/vibe
 ```
