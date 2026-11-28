@@ -1,5 +1,8 @@
 import { createHmac } from 'node:crypto'
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import test from 'node:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js'
@@ -100,5 +103,68 @@ test('HTTP publishes OAuth metadata and uses an introspected principal', async (
     await client.close()
     await http.close()
     bridge.close()
+  }
+})
+
+
+test('HTTP webhook retries and MCP replies retain their IDs after restarting Bridge', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'bridge-webhook-http-'))
+  const database = join(directory, 'bridge.sqlite')
+  const grants = { hook: ['demo'], agent: ['demo'] }
+  const tokens = new Map([['agent-token', 'agent'], ['hook-token', 'hook']])
+  const routes = new Map([['build', { sender: 'hook', project: 'demo', target: 'agent', secret: 'fixture' }]])
+  const payload = 'Build complete'
+  let original: { id: string } | undefined
+  let reply: Record<string, unknown> | undefined
+
+  try {
+    for (const identity of ['agent', 'hook']) {
+      const bridge = new Bridge(database, grants)
+      const client = new Client({ name: identity, version: '1' })
+      let server: Awaited<ReturnType<typeof startHttp>> | undefined
+      try {
+        server = await startHttp(bridge, tokens, 0, routes)
+        const origin = `http://127.0.0.1:${server.port}`
+        const deliver = (body: string) => {
+          const bytes = JSON.stringify({ body })
+          const timestamp = String(Math.floor(Date.now() / 1000))
+          return fetch(origin + '/webhooks/build', { method: 'POST', body: bytes, headers: {
+            'x-bridge-delivery': 'restart',
+            'x-bridge-timestamp': timestamp,
+            'x-bridge-signature': createHmac('sha256', 'fixture').update(`${timestamp}.restart.${bytes}`).digest('hex'),
+          } })
+        }
+        const delivery = await deliver(payload)
+        assert.equal(delivery.status, 202)
+        const accepted = await delivery.json() as { id: string }
+        await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', origin), {
+          requestInit: { headers: { Authorization: `Bearer ${identity}-token` } },
+        }))
+        const inbox = await client.callTool({ name: 'inbox_list', arguments: { project: 'demo' } })
+        if (identity === 'agent') {
+          original = accepted
+          const messages = CallToolResultSchema.parse(inbox).structuredContent?.messages as { id: string; sender: string; conversation: string }[]
+          assert.equal(messages.length, 1)
+          assert.equal(messages[0].sender, 'hook')
+          assert.equal(messages[0].id, original.id)
+          const result = await client.callTool({ name: 'reply', arguments: {
+            id: original.id, body: 'Build acknowledged', key: 'restart-reply',
+          } })
+          reply = CallToolResultSchema.parse(result).structuredContent
+          assert.equal(reply?.conversation, messages[0].conversation)
+        } else {
+          assert.deepEqual(accepted, original)
+          assert.equal((await deliver('Conflicting content')).status, 409)
+          assert.deepEqual(inbox.structuredContent, { messages: [reply], nextCursor: null })
+          assert.equal(bridge.inbox('agent', 'demo').length, 1)
+        }
+      } finally {
+        try { await client.close() } finally {
+          try { await server?.close() } finally { bridge.close() }
+        }
+      }
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
   }
 })
