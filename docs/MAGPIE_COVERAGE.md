@@ -1013,17 +1013,26 @@ cmd mcp get bridge
 ```
 
 Grant the `commandcode` principal access to the intended project.
-The native `cmd acp` process negotiated ACP v1. Session creation stopped at
-the Command Code authentication gate, before MCP discovery. Headless
-execution also reported that a login was required.
+The native `cmd acp` process negotiated ACP v1. Unauthenticated ACP session
+creation stopped at the login check. A separate local-only headless run
+connected to Bridge, used `search_tools` to discover
+`mcp__bridge__send_message`, and dispatched it after adding an explicit
+project allow rule. The peer inbox persisted the message as
+`commandcode`, and the next model request included its exact message ID.
+
+The same official CLI completed a Bridge Worker task using the
+`command-code` preset and a local streaming model fixture. The fixture
+selected its disposable BYOK model with `--local-only --model`, provided
+a synthetic credential for the CLI startup check, and pointed all
+configured endpoints at loopback.
 
 The `command-code` Worker preset uses an ephemeral non-interactive plan
 session and passes the prompt on stdin. Configure Command Code's model
 and authentication first. For key-based authentication, include
 `COMMAND_CODE_API_KEY` in the Worker target's `inheritEnv`. Use a separate
 ordinary Command Code session to call Bridge tools, because the client hides
-MCP tools in plan mode. Live tool discovery, dispatch and Worker result
-remain unverified.
+MCP tools in plan mode. Real-provider execution and authenticated ACP
+session creation remain unverified.
 
 [Command Code CLI](https://commandcode.ai/docs/reference/cli) ·
 [Headless authentication](https://commandcode.ai/docs/headless) ·
