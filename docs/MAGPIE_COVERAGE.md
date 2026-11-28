@@ -999,3 +999,32 @@ the `hanako` identity access to the intended project:
 
 [HanaAgent server architecture](https://github.com/liliMozi/openhanako/blob/main/README_EN.md) ·
 [HanaAgent 0.450.0 release](https://github.com/liliMozi/openhanako/releases/tag/v0.450.0)
+
+
+## Command Code
+
+Command Code 1.93.5 installed from the official npm package. In a disposable
+Git workspace, its native MCP CLI wrote and read back an enabled
+project-scoped stdio connector:
+
+```sh
+cmd mcp add bridge --scope project -- /absolute/path/to/node /absolute/path/to/bridge-anything/dist/cli.js mcp /absolute/path/to/bridge.json commandcode
+cmd mcp get bridge
+```
+
+Grant the `commandcode` principal access to the intended project.
+The native `cmd acp` process negotiated ACP v1. Session creation stopped at
+the Command Code authentication gate, before MCP discovery. Headless
+execution also reported that a login was required.
+
+The `command-code` Worker preset uses an ephemeral non-interactive plan
+session and passes the prompt on stdin. Configure Command Code's model
+and authentication first. For key-based authentication, include
+`COMMAND_CODE_API_KEY` in the Worker target's `inheritEnv`. Use a separate
+ordinary Command Code session to call Bridge tools, because the client hides
+MCP tools in plan mode. Live tool discovery, dispatch and Worker result
+remain unverified.
+
+[Command Code CLI](https://commandcode.ai/docs/reference/cli) ·
+[Headless authentication](https://commandcode.ai/docs/headless) ·
+[Command Code ACP](https://commandcode.ai/docs/acp)

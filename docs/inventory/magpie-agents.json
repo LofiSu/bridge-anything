@@ -148,7 +148,7 @@
     },
     {
       "constructor": "commandCode",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-mcp-registration-and-acp-init"
     },
     {
       "constructor": "fx",
