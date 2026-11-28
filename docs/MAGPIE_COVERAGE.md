@@ -638,3 +638,37 @@ Native tool dispatch and authenticated task execution remain pending.
 
 [Factory Droid CLI reference](https://docs.factory.com/droid-cli/cli-reference) ·
 [Factory ACP configuration](https://docs.factory.com/ide-integrations)
+
+## GitHub Copilot CLI
+
+The official GitHub Copilot CLI 1.0.117 registered and read back the
+Bridge stdio configuration in a disposable home. Use a dedicated
+`copilot` principal with access to the intended Bridge project:
+
+```sh
+copilot mcp add bridge -- /absolute/path/to/node /absolute/path/to/bridge-anything/dist/cli.js mcp /absolute/path/to/bridge.json copilot
+copilot mcp get bridge --json
+```
+
+The command reported the user-level entry enabled and returned the
+expected executable and arguments. With a loopback OpenAI-compatible
+BYOK model and permission limited to `bridge(send_message)`, a native
+Copilot turn exposed and called `bridge-send_message`. The model received
+its tool result. Reopening the Bridge database confirmed one durable
+message from `copilot` in the peer inbox.
+
+A separate Worker task completed through Copilot's `--acp` mode without
+GitHub login, using the local BYOK model. Configure a Worker target with
+`args: ["--acp", "--disable-builtin-mcps"]`, `promptMode: "acp"`, and the
+approved provider environment. A fresh Bridge connection read the
+expected output from the succeeded task. Live model execution remains
+pending.
+
+[GitHub Copilot CLI MCP configuration](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers)
+
+Reproduce both checks with the official CLI and the local fixture:
+
+```sh
+node scripts/verify-native-agent.mjs copilot-mcp /absolute/path/to/copilot
+node scripts/verify-native-agent.mjs copilot-acp /absolute/path/to/copilot
+```

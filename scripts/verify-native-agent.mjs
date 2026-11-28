@@ -11,8 +11,8 @@ import { cliPreset } from '../src/adapters/cli-presets.ts'
 import { Bridge } from '../src/core/bridge.ts'
 
 const [target, binary, profileOption] = process.argv.slice(2)
-if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'dsh', 'dsh-mcp', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy', 'codebuddy-mcp', 'cline', 'cline-mcp', 'zcode', 'zcode-mcp', 'crush', 'crush-mcp', 'vibe', 'vibe-acp', 'vibe-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
-  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|dsh|dsh-mcp|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline|cline-mcp|zcode|zcode-mcp|crush|crush-mcp|vibe|vibe-acp|vibe-mcp> <absolute-agent-bin> [--named-profile]')
+if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'dsh', 'dsh-mcp', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy', 'codebuddy-mcp', 'cline', 'cline-mcp', 'zcode', 'zcode-mcp', 'crush', 'crush-mcp', 'vibe', 'vibe-acp', 'vibe-mcp', 'copilot-acp', 'copilot-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
+  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|dsh|dsh-mcp|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline|cline-mcp|zcode|zcode-mcp|crush|crush-mcp|vibe|vibe-acp|vibe-mcp|copilot-acp|copilot-mcp> <absolute-agent-bin> [--named-profile]')
 }
 const verifyMcp = target.endsWith('-mcp')
 const agent = target.replace(/-(?:mcp|acp)$/, '')
@@ -267,6 +267,12 @@ context_window = 16000
   const crushArgs = ['run', '--quiet', '--model', 'fixture/gpt-4o-mini', '--small-model', 'fixture/gpt-4o-mini']
   const zcodeArgs = ['--mode', 'plan', '--no-color', '--prompt']
   const env = {
+    copilot: {
+      HOME: profile, COPILOT_HOME: join(profile, '.copilot'),
+      COPILOT_PROVIDER_BASE_URL: endpoint, COPILOT_PROVIDER_TYPE: 'openai',
+      COPILOT_PROVIDER_API_KEY: 'fixture', COPILOT_MODEL: 'gpt-4o-mini',
+      NO_PROXY: '127.0.0.1,localhost',
+    },
     vibe: {
       HOME: profile, VIBE_HOME: profile, NO_PROXY: '127.0.0.1,localhost',
       PYTHON_KEYRING_BACKEND: 'keyring.backends.null.Keyring',
@@ -341,7 +347,7 @@ context_window = 16000
     },
   }[agent]
   const preset = { pi: 'pi', hermes: 'hermes', grok: 'grok-build', gemini: 'gemini', codebuddy: 'codebuddy', cline: 'cline', crush: 'crush', zcode: 'zcode', vibe: 'vibe' }[target]
-  const args = { 'vibe-acp': [], qwen: ['--acp'], dsh: ['--profile', 'acp'], 'grok-acp': ['--no-auto-update', 'agent', 'stdio'] }[target] ?? ['acp']
+  const args = { 'copilot-acp': ['--acp', '--disable-builtin-mcps'], 'vibe-acp': [], qwen: ['--acp'], dsh: ['--profile', 'acp'], 'grok-acp': ['--no-auto-update', 'agent', 'stdio'] }[target] ?? ['acp']
   const timeoutMs = agent === 'hermes' ? 45000 : 18000
   const database = join(directory, 'bridge.sqlite')
   const config = join(directory, 'bridge.json')
@@ -374,14 +380,17 @@ context_window = 16000
   bridge = new Bridge(database, grants, [principal])
   if (verifyMcp) {
     const run = promisify(execFile)
-    const options = { cwd: directory, env: { ...process.env, ...env }, timeout: timeoutMs + 3000 }
+    const inherited = agent === 'copilot' ? { PATH: process.env.PATH } : process.env
+    const options = { cwd: directory, env: { ...inherited, ...env }, timeout: timeoutMs + 3000 }
     const serverArgs = [cli, 'mcp', config, principal]
     const registration = {
       pi: ['--exposure', 'direct', '--', process.execPath, ...serverArgs],
       hermes: ['--command', process.execPath, '--args', ...serverArgs],
       grok: ['--scope', 'user', '--', process.execPath, ...serverArgs],
     }[agent]
-    if (agent === 'vibe') {
+    if (agent === 'copilot') {
+      await run(binary, ['mcp', 'add', 'bridge', '--', process.execPath, ...serverArgs], options)
+    } else if (agent === 'vibe') {
       appendFileSync(join(profile, 'config.toml'), [
         '', '[[mcp_servers]]', 'name = "bridge"', 'transport = "stdio"',
         'command = ' + JSON.stringify(process.execPath), 'args = ' + JSON.stringify(serverArgs), '',
@@ -439,6 +448,7 @@ context_window = 16000
     }
     const gooseExtension = 'bridge:' + [process.execPath, ...serverArgs].map(arg => JSON.stringify(arg)).join(' ')
     const turnArgs = {
+      copilot: ['--silent', '--disable-builtin-mcps', '--allow-tool', 'bridge(send_message)', '--prompt', prompt],
       vibe: ['--auto-approve', '--prompt', prompt],
       crush: [...crushArgs, prompt],
       zcode: [...zcodeArgs, prompt],
