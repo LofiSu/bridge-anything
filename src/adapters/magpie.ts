@@ -15,7 +15,8 @@ export function planMagpieRegistrations(
     if (!match) throw new Error('invalid agent=principal mapping')
     const [, agent, principal] = match
     if (['all', 'none'].includes(agent.toLowerCase())) throw new Error('use a single Magpie agent ID')
-    const name = /^[a-z0-9][a-z0-9_-]{0,23}$/.test(agent)
+    const plainName = /^[a-z0-9][a-z0-9_-]{0,23}$/.test(agent) && !/^[a-f0-9]{24}$/.test(agent)
+    const name = plainName
       ? `bridge-${agent}`
       : `bridge-${createHash('sha256').update(agent).digest('hex').slice(0, 24)}`
     if (!Object.hasOwn(grants, principal)) throw new Error('unknown configured identity')
