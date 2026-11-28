@@ -344,7 +344,7 @@
     },
     {
       "constructor": "hanako",
-      "bridgeVerification": "native-mcp-server-round-trip"
+      "bridgeVerification": "native-mcp-server-round-trip-and-fixture-worker"
     },
     {
       "constructor": "atomcode",
