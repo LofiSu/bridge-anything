@@ -1,25 +1,33 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { isAbsolute, join } from 'node:path'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { platform, tmpdir } from 'node:os'
+import { dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 
 const [magpie, option, extra] = process.argv.slice(2)
+const desktopOnly = option === '--claude-desktop'
 const nativeAgent = { '--droid': 'droid', '--openclaw': 'openclaw' }[option]
-if (!magpie || !isAbsolute(magpie) || (option !== undefined && !nativeAgent) || extra !== undefined) {
-  throw new Error('Usage: node scripts/verify-magpie-registrations.mjs <absolute-magpie-bin> [--droid|--openclaw]')
+if (!magpie || !isAbsolute(magpie) || (option !== undefined && !nativeAgent && !desktopOnly) || extra !== undefined) {
+  throw new Error('Usage: node scripts/verify-magpie-registrations.mjs <absolute-magpie-bin> [--droid|--openclaw|--claude-desktop]')
 }
 const inventory = JSON.parse(readFileSync(new URL('../docs/inventory/magpie-agents.json', import.meta.url), 'utf8'))
-const agents = nativeAgent ? [nativeAgent] : inventory.libraryMcpTargets.literalIds
+const agents = desktopOnly ? ['claude-desktop', 'workbuddy']
+  : nativeAgent ? [nativeAgent] : inventory.libraryMcpTargets.literalIds
 const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
 const home = mkdtempSync(join(tmpdir(), 'bridge-magpie-registrations-'))
 const config = join(home, 'bridge.json')
+const claudeDesktopFile = {
+    darwin: 'Library/Application Support/Claude/claude_desktop_config.json',
+    win32: 'Claude/claude_desktop_config.json',
+  }[platform()]
 try {
+  if (desktopOnly && !claudeDesktopFile) throw new Error('Claude Desktop fixture requires macOS or Windows')
+  if (!nativeAgent && claudeDesktopFile) mkdirSync(dirname(join(home, claudeDesktopFile)), { recursive: true })
   const env = {
-    HOME: home, XDG_CONFIG_HOME: home, XDG_DATA_HOME: home, XDG_STATE_HOME: home, PATH: process.env.PATH,
+    HOME: home, APPDATA: home, XDG_CONFIG_HOME: home, XDG_DATA_HOME: home, XDG_STATE_HOME: home, PATH: process.env.PATH,
   }
   const run = (...args) => execFileSync(magpie, args, { cwd: home, env, encoding: 'utf8', timeout: 15_000, stdio: ['ignore', 'pipe', 'pipe'] })
   const grants = Object.fromEntries(agents.map(agent => [agent, ['smoke']]))
@@ -54,9 +62,13 @@ try {
       unconfirmedApplications.push({ agent, result: output.trim().split(/\r?\n/, 1)[0] })
     }
   }
-  const peers = [['claude', '.claude.json'], ['workbuddy', '.workbuddy/mcp.json']]
-  let routedReply = false
-  if (peers.every(([agent]) => registeredAgents.includes(agent))) {
+  const routedPairs = []
+  const pairs = [[['claude', '.claude.json'], ['workbuddy', '.workbuddy/mcp.json']]]
+  if (claudeDesktopFile) pairs.push([['claude-desktop', claudeDesktopFile], ['workbuddy', '.workbuddy/mcp.json']])
+  for (const peers of pairs) {
+    if (!peers.every(([agent]) => registeredAgents.includes(agent) &&
+      !unconfirmedApplications.some(entry => entry.agent === agent))) continue
+    const [[sender], [recipient]] = peers
     const clients = []
     try {
       for (const [agent, file] of peers) {
@@ -68,20 +80,20 @@ try {
         clients.push(client)
         await client.connect(new StdioClientTransport({ command: entry.command, args: entry.args }))
       }
-      const [claude, workbuddy] = clients
-      const sent = await claude.callTool({ name: 'send_message', arguments: {
-        project: 'smoke', recipient: 'workbuddy', body: 'Magpie registration smoke', key: 'request',
+      const [sendingClient, receivingClient] = clients
+      const sent = await sendingClient.callTool({ name: 'send_message', arguments: {
+        project: 'smoke', recipient, body: 'Magpie registration smoke', key: 'request',
       } })
       assert.equal(sent.isError, undefined)
       const request = sent.structuredContent
-      assert.equal(request.sender, 'claude')
-      const reply = await workbuddy.callTool({ name: 'reply', arguments: {
-        id: request.id, body: 'Magpie reply smoke', key: 'reply',
+      assert.equal(request.sender, sender)
+      const reply = await receivingClient.callTool({ name: 'reply', arguments: {
+        id: request.id, body: 'Magpie reply smoke', key: 'reply-' + sender,
       } })
       assert.equal(reply.isError, undefined)
-      assert.equal(reply.structuredContent.sender, 'workbuddy')
+      assert.equal(reply.structuredContent.sender, recipient)
       assert.equal(reply.structuredContent.conversation, request.conversation)
-      routedReply = true
+      routedPairs.push({ sender, recipient })
     } finally {
       await Promise.allSettled(clients.map(client => client.close()))
     }
@@ -109,8 +121,10 @@ try {
       await client.close()
     }
   }
+  if (desktopOnly) assert.deepEqual(routedPairs, [{ sender: 'claude-desktop', recipient: 'workbuddy' }])
+  const routedReply = routedPairs.length > 0
   console.log(JSON.stringify({
-    version: run('--version').trim(), registrations: registeredAgents, unavailable, unconfirmedApplications, routedReply,
+    version: run('--version').trim(), registrations: registeredAgents, unavailable, unconfirmedApplications, routedReply, routedPairs,
   }))
   if (unavailable.length || unconfirmedApplications.length) process.exitCode = 1
 } finally {

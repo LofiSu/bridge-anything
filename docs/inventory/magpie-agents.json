@@ -8,7 +8,7 @@
     },
     {
       "constructor": "claudeDesktop",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "magpie-config-sdk-round-trip"
     },
     {
       "constructor": "claudeScience",
