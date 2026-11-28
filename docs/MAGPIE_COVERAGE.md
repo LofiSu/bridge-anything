@@ -1267,3 +1267,48 @@ successful task lifecycle was exercised against a loopback fixture.
 A model turn through a trusted desktop project remains pending.
 
 [Grok App 0.2.51 Session API](https://github.com/RongleCat/grok-app/blob/v0.2.51/docs/llm-wiki/session-api.md)
+
+### OpenChamber
+
+OpenChamber uses the connected OpenCode server's MCP configuration.
+Configure a local MCP server on that OpenCode backend and pass
+`openchamber` as the Bridge principal. Use a dedicated OpenCode backend
+when the OpenChamber connection needs a separate Bridge identity.
+
+```json
+{
+  "mcp": {
+    "bridge": {
+      "type": "local",
+      "command": ["/absolute/path/to/node", "/absolute/path/to/bridge-anything/dist/cli.js", "mcp", "/absolute/path/to/bridge.json", "openchamber"]
+    }
+  }
+}
+```
+
+Use a locally running OpenChamber server for delegation. Add this target
+under Bridge's `commands` and grant it access to the Bridge project. The
+last argument is the optional OpenCode provider/model selection.
+The Worker uses its configured working directory as the session's project.
+It accepts natural-language prompts and rejects leading slash commands.
+
+```json
+{
+  "openchamber": {
+    "command": "/absolute/path/to/node",
+    "args": ["/absolute/path/to/bridge-anything/dist/adapters/openchamber-worker.js", "/absolute/path/to/openchamber", "3000", "provider/model"],
+    "cwd": "/absolute/path/to/project",
+    "timeoutMs": 95000,
+    "inheritEnv": ["PATH", "HOME", "OPENCHAMBER_DATA_DIR", "OPENCHAMBER_UI_PASSWORD"]
+  }
+}
+```
+
+Verified using OpenChamber Web 2.1.1 and an external OpenCode server on
+macOS with a local Chat Completions fixture. The OpenCode agent called
+Bridge's native MCP tool under `openchamber`, received the persisted
+message ID, and returned the final text through OpenChamber's session CLI.
+The Worker creates a fresh session per task.
+
+[OpenChamber server setup](https://github.com/openchamber/openchamber/blob/main/packages/docs/content/docs/opencode-server.mdx) ·
+[OpenCode MCP setup](https://opencode.ai/docs/mcp-servers/)
