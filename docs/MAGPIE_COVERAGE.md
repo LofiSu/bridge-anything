@@ -447,6 +447,12 @@ requested it, and received the tool result on the next model request.
 A fresh Bridge connection read exactly one durable message from
 `zcode` in the peer inbox.
 
+The dispatch also passed with a fresh stdio entry written by Magpie
+0.1.5054 from `bridge-anything magpie-plan ./bridge.json zcode=zcode`.
+After enabling the CLI's MCP feature, the model saw
+`mcp__bridge-zcode__send_message`, received its tool result, and a fresh
+Bridge database contained exactly one message from the `zcode` principal.
+
 A separate Worker run used the same local model fixture and a command
 target with `promptMode: "argument"`. Its argument list ended in
 `"--mode", "plan", "--no-color", "--prompt"` so Bridge could append the
