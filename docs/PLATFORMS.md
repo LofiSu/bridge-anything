@@ -2,8 +2,8 @@
 
 | Target | One-shot invocation | Verification on 2026-11-28 | Native messaging |
 |---|---|---|---|
-| Claude Code | `claude-code` preset | CLI 2.1.332 present. Smoke attempt timed out after 10 seconds. | MCP handshake and exchange pending |
-| Codex CLI | `codex` preset | CLI 0.169.0-alpha.11.1 present. Smoke attempt exited 1 and reported an operation was not permitted. | MCP handshake and exchange pending |
+| Claude Code | `claude-code` preset | CLI 2.1.332 present. | Native stdio MCP inbox lookup and correlated reply verified against a synthetic Bridge message |
+| Codex CLI | `codex` preset | CLI 0.169.0-alpha.11.1 present. | Native stdio MCP inbox lookup and correlated reply verified in the same Claude Code to Codex conversation |
 | Hermes Agent | `hermes` preset | CLI 0.18.2 present. Smoke attempt exited 1 without the expected response. | MCP handshake and exchange pending |
 | Pi | `pi` preset | Invocation based on upstream docs. CLI unavailable in the test environment. | MCP handshake and exchange pending |
 | Grok Build | `grok-build` preset | Invocation based on upstream headless docs. CLI unavailable in the test environment. | MCP handshake and exchange pending |
@@ -45,3 +45,22 @@ connection and polling or a platform-specific delivery integration.
 - [Hermes Agent](https://github.com/NousResearch/hermes-agent)
 - [Pi CLI reference](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/cli.md)
 - [Grok Build headless mode](https://docs.x.ai/build/cli/headless-scripting)
+
+## Native Claude Code and Codex interoperability check
+
+With Node.js and both authenticated clients installed, run:
+
+```sh
+node scripts/verify-native-mcp.mjs
+```
+
+The script launches the clients from a temporary directory with a temporary
+Bridge configuration and SQLite database. It seeds a synthetic message and
+checks the persisted sender, conversation, and reply body for each client.
+If Claude Code cannot reply, Codex receives an independent fixture so its
+result can still be diagnosed. The script exits successfully when the native
+two-way exchange completes. It prints outcome categories without printing
+the clients' raw output. The test explicitly allows only the temporary server's
+`inbox_list` and `reply` tools in Codex. It uses the client's read-only
+workspace sandbox and ephemeral mode. Use `BRIDGE_CLAUDE_BIN` or `BRIDGE_CODEX_BIN` to
+specify the installed executable.
