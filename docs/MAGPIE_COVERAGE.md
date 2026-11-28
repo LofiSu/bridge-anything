@@ -615,7 +615,11 @@ The official macOS arm64 Droid 0.174.0 binary passed its published
 SHA-256 check. In a disposable home, `droid mcp add` registered the
 Bridge stdio command with a dedicated `droid` principal and
 `droid mcp list` reported it connected. Grant that principal access to
-the intended project in Bridge.
+the intended project in Bridge. The same check passed with the
+`bridge-droid` entry written by Magpie 0.1.5054 from
+`bridge-anything magpie-plan ./bridge.json droid=droid`. Keep the
+official Droid binary on PATH when applying the plan. The native
+`droid mcp list` command reported the generated entry connected.
 
 For delegation, `droid exec --output-format acp` negotiated ACP v1.
 Use those arguments and `promptMode: "acp"` on a Worker target. Droid
