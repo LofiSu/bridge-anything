@@ -542,3 +542,10 @@ expected output from the succeeded task. Live model-provider execution
 remains pending.
 
 [Crush configuration reference](https://github.com/charmbracelet/crush/blob/main/docs/config/README.md)
+
+Reproduce the Crush Worker and MCP checks with the installed binary:
+
+```sh
+node scripts/verify-native-agent.mjs crush /absolute/path/to/crush
+node scripts/verify-native-agent.mjs crush-mcp /absolute/path/to/crush
+```

@@ -11,8 +11,8 @@ import { cliPreset } from '../src/adapters/cli-presets.ts'
 import { Bridge } from '../src/core/bridge.ts'
 
 const [target, binary, profileOption] = process.argv.slice(2)
-if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'dsh', 'dsh-mcp', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy', 'codebuddy-mcp', 'cline', 'cline-mcp', 'zcode', 'zcode-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
-  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|dsh|dsh-mcp|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline|cline-mcp|zcode|zcode-mcp> <absolute-agent-bin> [--named-profile]')
+if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'dsh', 'dsh-mcp', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy', 'codebuddy-mcp', 'cline', 'cline-mcp', 'zcode', 'zcode-mcp', 'crush', 'crush-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
+  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|dsh|dsh-mcp|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline|cline-mcp|zcode|zcode-mcp|crush|crush-mcp> <absolute-agent-bin> [--named-profile]')
 }
 const verifyMcp = target.endsWith('-mcp')
 const agent = target.replace(/-(?:mcp|acp)$/, '')
@@ -222,8 +222,13 @@ context_window = 16000
       },
     }))
   }
+  const crushArgs = ['run', '--quiet', '--model', 'fixture/gpt-4o-mini', '--small-model', 'fixture/gpt-4o-mini']
   const zcodeArgs = ['--mode', 'plan', '--no-color', '--prompt']
   const env = {
+    crush: {
+      HOME: profile, XDG_CONFIG_HOME: join(profile, 'config'), XDG_DATA_HOME: join(profile, 'data'),
+      XDG_CACHE_HOME: join(profile, 'cache'), TMPDIR: profile,
+    },
     zcode: {
       HOME: profile, ZCODE_DATA_BASE_DIR: join(profile, '.zcode'),
       ZCODE_PERSONAL_PROVIDER_CONFIG_FILE: zcodeProvider,
@@ -291,6 +296,8 @@ context_window = 16000
   }[agent]
   const preset = { pi: 'pi', hermes: 'hermes', grok: 'grok-build', gemini: 'gemini', codebuddy: 'codebuddy', cline: 'cline' }[target]
   const args = { qwen: ['--acp'], dsh: ['--profile', 'acp'], 'grok-acp': ['--no-auto-update', 'agent', 'stdio'] }[target] ?? ['acp']
+  const argumentCommands = { crush: crushArgs, zcode: zcodeArgs }
+  const argumentArgs = argumentCommands[agent]
   const timeoutMs = agent === 'hermes' ? 45000 : 18000
   const database = join(directory, 'bridge.sqlite')
   const config = join(directory, 'bridge.json')
@@ -300,9 +307,22 @@ context_window = 16000
     ...(profileOption ? {
       args: [...profileArgs, ...cliPreset('hermes').args, '--query'],
       promptMode: 'argument',
-    } : preset ? { preset } : agent === 'zcode' ? { args: zcodeArgs, promptMode: 'argument' } : { args, promptMode: 'acp' }),
+    } : preset ? { preset } : argumentArgs ? { args: argumentArgs, promptMode: 'argument' } : { args, promptMode: 'acp' }),
     timeoutMs, inheritEnv: [...new Set(['HOME', 'PATH', ...Object.keys(env)])],
   } } }))
+  if (agent === 'crush') {
+    writeFileSync(join(directory, 'crush.json'), JSON.stringify({
+      providers: { fixture: {
+        name: 'Fixture', type: 'completions', base_url: endpoint, api_key: 'fixture',
+        models: [{ id: 'gpt-4o-mini', name: 'Fixture', context_window: 16000, default_max_tokens: 1000 }],
+      } },
+      options: { disable_metrics: true },
+      ...(verifyMcp ? {
+        mcp: { bridge: { type: 'stdio', command: process.execPath, args: [cli, 'mcp', config, principal] } },
+        permissions: { allowed_tools: ['mcp_bridge_send_message'] },
+      } : {}),
+    }))
+  }
   bridge = new Bridge(database, grants, [principal])
   if (verifyMcp) {
     const run = promisify(execFile)
@@ -366,6 +386,7 @@ context_window = 16000
     }
     const gooseExtension = 'bridge:' + [process.execPath, ...serverArgs].map(arg => JSON.stringify(arg)).join(' ')
     const turnArgs = {
+      crush: [...crushArgs, prompt],
       zcode: [...zcodeArgs, prompt],
       pi: ['--print', prompt],
       dsh: ['--profile', 'headless', '--patch', join(directory, 'bridge.patch.yml'), '-'],
