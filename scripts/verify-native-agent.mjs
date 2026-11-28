@@ -10,8 +10,8 @@ import { promisify } from 'node:util'
 import { Bridge } from '../src/core/bridge.ts'
 
 const [target, binary] = process.argv.slice(2)
-if (!['kimi', 'goose', 'qwen', 'opencode', 'dsh', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp'].includes(target) || !binary || !isAbsolute(binary)) {
-  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|goose|qwen|opencode|dsh|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp> <absolute-agent-bin>')
+if (!['kimi', 'goose', 'qwen', 'opencode', 'dsh', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
+  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|goose|qwen|opencode|dsh|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp> <absolute-agent-bin>')
 }
 const verifyMcp = target.endsWith('-mcp')
 const agent = target.replace(/-(?:mcp|acp)$/, '')
@@ -66,14 +66,21 @@ const server = createServer(async (req, res) => {
   let chunks = [[{ role: 'assistant', content: 'BRIDGE_ACP_OK' }, null], [{}, 'stop']]
   if (verifyMcp) {
     const request = JSON.parse(body)
-    const tool = request.tools?.find(({ function: fn }) => fn.name.endsWith('send_message'))
+    const tools = request.tools?.map(tool => tool.function.name) ?? []
+    const directTool = tools.find(name => /send[_-]message$/.test(name))
+    const lookup = request.messages.find(message => message.tool_call_id === 'call_bridge_lookup')
+    const input = { project: 'smoke', recipient: 'peer', body: messageBody, key: 'native-fixture' }
+    const deferredTool = String(lookup?.content ?? '').match(/[a-zA-Z0-9_-]*bridge[a-zA-Z0-9_-]*send[_-]message/)?.[0]
+    const toolName = directTool ?? (deferredTool ? 'use_tool' : tools.find(name => name === 'search_tool'))
+    const toolInput = directTool ? input : deferredTool
+      ? { tool_name: deferredTool, tool_input: input }
+      : { query: 'bridge send_message', limit: 3 }
+    const callId = directTool || deferredTool ? 'call_bridge_fixture' : 'call_bridge_lookup'
     toolResultObserved ||= request.messages.some(message => message.role === 'tool' && message.tool_call_id === 'call_bridge_fixture')
-    if (!toolResultObserved && tool) {
+    if (!toolResultObserved && toolName && (!lookup || deferredTool)) {
       chunks = [[{ role: 'assistant', tool_calls: [{
-        index: 0, id: 'call_bridge_fixture', type: 'function',
-        function: { name: tool.function.name, arguments: JSON.stringify({
-          project: 'smoke', recipient: 'peer', body: messageBody, key: 'native-fixture',
-        }) },
+        index: 0, id: callId, type: 'function',
+        function: { name: toolName, arguments: JSON.stringify(toolInput) },
       }] }, null], [{}, 'tool_calls']]
     }
   }
@@ -186,15 +193,19 @@ context_window = 16000
     const run = promisify(execFile)
     const options = { cwd: directory, env: { ...process.env, ...env }, timeout: 21000 }
     const serverArgs = [cli, 'mcp', config, agent]
-    const registration = agent === 'pi'
-      ? ['mcp', 'add', 'bridge', '--exposure', 'direct', '--', process.execPath, ...serverArgs]
-      : ['mcp', 'add', 'bridge', '--command', process.execPath, '--args', ...serverArgs]
-    const register = run(binary, registration, options)
+    const registration = {
+      pi: ['--exposure', 'direct', '--', process.execPath, ...serverArgs],
+      hermes: ['--command', process.execPath, '--args', ...serverArgs],
+      grok: ['--scope', 'user', '--', process.execPath, ...serverArgs],
+    }[agent]
+    const register = run(binary, ['mcp', 'add', 'bridge', ...registration], options)
     register.child.stdin.end(agent === 'hermes' ? 'y\n' : undefined)
     await register
-    const turnArgs = agent === 'pi'
-      ? ['--print', prompt]
-      : ['chat', '--quiet', '--ignore-rules', '--max-turns', '3', '--query=' + prompt]
+    const turnArgs = {
+      pi: ['--print', prompt],
+      hermes: ['chat', '--quiet', '--ignore-rules', '--max-turns', '3', '--query=' + prompt],
+      grok: ['--no-auto-update', '--output-format', 'plain', '--allow', 'MCPTool(bridge__send_message)', '--single=' + prompt],
+    }[agent]
     const turn = run(binary, turnArgs, options)
     turn.child.stdin.end()
     const { stdout } = await turn
