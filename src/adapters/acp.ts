@@ -23,7 +23,7 @@ export async function runAcpTurn(
       output.push(update.content.text)
     })
   const stream = ndJsonStream(Writable.toWeb(child.stdin), Readable.toWeb(child.stdout) as ReadableStream<Uint8Array>, {
-    maxMessageBytes: 524_288,
+    maxMessageBytes: 2 * 1024 * 1024,
   })
   try {
     return await protocol.connectWith(stream, async ctx => {

@@ -10,8 +10,8 @@ import { promisify } from 'node:util'
 import { Bridge } from '../src/core/bridge.ts'
 
 const [agent, binary] = process.argv.slice(2)
-if (!['kimi', 'goose'].includes(agent) || !binary || !isAbsolute(binary)) {
-  throw new Error('Usage: node scripts/verify-native-acp.mjs <kimi|goose> <absolute-agent-bin>')
+if (!['kimi', 'goose', 'qwen', 'opencode'].includes(agent) || !binary || !isAbsolute(binary)) {
+  throw new Error('Usage: node scripts/verify-native-acp.mjs <kimi|goose|qwen|opencode> <absolute-agent-bin>')
 }
 const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
 
@@ -61,22 +61,46 @@ provider = "fixture"
 model = "gpt-4o-mini"
 max_context_size = 16000
 `)
-  const env = agent === 'kimi'
-    ? { KIMI_CODE_HOME: profile, KIMI_CLI_NO_AUTO_UPDATE: '1' }
-    : {
+  const env = {
+    kimi: { KIMI_CODE_HOME: profile, KIMI_CLI_NO_AUTO_UPDATE: '1' },
+    goose: {
         GOOSE_PATH_ROOT: profile,
         GOOSE_PROVIDER: 'openai',
         GOOSE_MODEL: 'gpt-4o-mini',
         OPENAI_API_KEY: 'fixture',
         OPENAI_HOST: new URL(endpoint).origin,
         NO_PROXY: '127.0.0.1,localhost',
-      }
+      },
+    qwen: {
+      HOME: profile,
+      QWEN_CODE_HOME: profile,
+      OPENAI_API_KEY: 'fixture',
+      OPENAI_BASE_URL: endpoint,
+      OPENAI_MODEL: 'gpt-4o-mini',
+    },
+    opencode: {
+      HOME: profile,
+      XDG_CONFIG_HOME: profile,
+      XDG_DATA_HOME: profile,
+      XDG_CACHE_HOME: profile,
+      XDG_STATE_HOME: profile,
+      OPENCODE_CONFIG_CONTENT: JSON.stringify({
+        model: 'fixture/gpt-4o-mini',
+        provider: { fixture: {
+          npm: '@ai-sdk/openai-compatible',
+          name: 'Fixture',
+          options: { baseURL: endpoint, apiKey: 'fixture' },
+          models: { 'gpt-4o-mini': { name: 'Fixture' } },
+        } },
+      }),
+    },
+  }[agent]
   const database = join(directory, 'bridge.sqlite')
   const config = join(directory, 'bridge.json')
   const grants = { peer: ['smoke'], [agent]: ['smoke'] }
   writeFileSync(config, JSON.stringify({ database, grants, commands: { [agent]: {
-    command: binary, args: ['acp'], cwd: directory,
-    timeoutMs: 18000, promptMode: 'acp', inheritEnv: ['HOME', 'PATH', ...Object.keys(env)],
+    command: binary, args: [agent === 'qwen' ? '--acp' : 'acp'], cwd: directory,
+    timeoutMs: 18000, promptMode: 'acp', inheritEnv: [...new Set(['HOME', 'PATH', ...Object.keys(env)])],
   } } }))
   bridge = new Bridge(database, grants, [agent])
   const job = bridge.delegate('peer', 'smoke', agent, prompt, 'native')
