@@ -6,7 +6,7 @@
 | Codex CLI | `codex` preset | CLI 0.169.0-alpha.11.1 present. | Native stdio MCP inbox lookup and correlated reply verified in the same Claude Code to Codex conversation |
 | Hermes Agent | `hermes` preset | CLI 0.18.2 present. Model-driven execution pending. | Native stdio handshake, 11 tools discovered, and direct Hermes registry dispatch of `send_message` verified against the persisted peer inbox |
 | Pi | `pi` preset | Pi CLI 1.7.0 installed in a temporary directory. Model-driven execution pending. | Native CLI handshake and 11 tools discovered. Pi MCP client library verified inbox lookup and a durable correlated reply |
-| Grok Build | `grok-build` preset | Invocation based on upstream headless docs. CLI unavailable in the test environment. | MCP handshake and exchange pending |
+| Grok Build | `grok-build` preset | Grok Build 1.0.92 accepted the preset flags. Model-driven execution requires authentication. | Native stdio handshake and 11 tool definitions verified with `grok mcp doctor` |
 | Grok Bot | Official Bot interface is a candidate | Platform integration pending. | Pending |
 
 Smoke attempts used a temporary working directory and requested a short fixed
@@ -98,3 +98,20 @@ seeded inbox message, called `reply`, and checked the persisted conversation
 ID and Pi sender. The model-driven Pi session is pending.
 
 [Pi MCP CLI reference](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/cli.md#mcp-commands)
+
+
+### Grok Build MCP
+
+Grant a Bridge identity named `grok` access to the intended project. From a
+trusted test project directory, register and diagnose the project MCP server:
+
+```sh
+grok mcp add --scope project bridge -- /absolute/path/to/node /absolute/path/to/bridge-anything/src/cli.ts mcp /absolute/path/to/bridge.json grok
+grok mcp doctor bridge --json
+```
+
+Grok Build 1.0.92 reported the Bridge server healthy after the stdio
+handshake and discovered 11 tools. The non-interactive preset reached the
+authentication check. Model-driven replies and Grok Bot remain unverified.
+
+[Grok Build CLI reference](https://docs.x.ai/build/cli/reference)
