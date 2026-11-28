@@ -1229,3 +1229,41 @@ node scripts/verify-native-agent.mjs grok /absolute/path/to/grok --grok-app
 
 [Grok App provider and home configuration](https://github.com/RongleCat/grok-app/blob/main/docs/llm-wiki/providers.md) ·
 [Magpie target implementation](https://github.com/yetone/magpie/blob/6dcac2a08bef7ff03ff0c4e7876ff2b8117cf1b8/internal/agent/grokapp.go)
+
+#### Delegate to the desktop host
+
+To delegate to the running Grok App instead of launching Grok Build
+directly, use the desktop Worker command. Open Grok App and add and
+approve the project through the app. Set `GROK_APP_PROJECT_PATH` to that
+project's absolute path and `GROK_APP_SESSION_API_FILE` to the absolute
+path of the app's `session-api.json`. The app shows its location in
+**Settings → Runtime → Connection**. The file contains a local access token.
+
+Add this target under Bridge's `commands` and grant its principal access
+to the relevant Bridge project.
+
+```json
+{
+  "grok-app": {
+    "command": "/absolute/path/to/node",
+    "args": ["/absolute/path/to/bridge-anything/dist/adapters/grok-app-worker.js"],
+    "cwd": "/absolute/path/to/worker-directory",
+    "timeoutMs": 95000,
+    "inheritEnv": ["GROK_APP_PROJECT_PATH", "GROK_APP_SESSION_API_FILE"]
+  }
+}
+```
+
+Each task opens a fresh desktop session and saves the last assistant
+message preview exposed by the API, which is limited to 2,000 characters
+by Grok App. Bridge marks the task failed if Grok App asks for user input.
+The desktop session can continue after a Bridge-side cancellation or
+timeout because the API has no interrupt endpoint.
+
+The signed macOS Grok App 0.2.51 DMG started in an isolated data directory.
+Its authenticated Session API returned health and session-list responses,
+and refused to create a session for an unregistered project. The
+successful task lifecycle was exercised against a loopback fixture.
+A model turn through a trusted desktop project remains pending.
+
+[Grok App 0.2.51 Session API](https://github.com/RongleCat/grok-app/blob/v0.2.51/docs/llm-wiki/session-api.md)
