@@ -873,8 +873,13 @@ configure the command explicitly as
 `exec --provider echo --preset empty --no-foreign-personal-context --no-session-log --disable-write --disable-shell --`
 with `promptMode: "argument"`. The verified Worker run preserved a
 prompt starting with two hyphens and persisted the exact echo reply.
-Model-driven Bridge tool calls and authenticated provider runs remain
-unverified.
+A separate streaming model fixture requested `mcp__bridge.send_message`.
+Muse dispatched the call through its native MCP client, the peer inbox
+contained exactly one message from `muse`, and the next model request
+carried the same persisted message ID as the function result. Run
+`node scripts/verify-muse-mcp.mjs /absolute/path/to/muse` after `pnpm build`.
+The verifier uses a temporary project, local model endpoint and SQLite
+database. Authenticated provider runs remain unverified.
 
 [Muse Code documentation](https://dev.meta.ai/docs/muse-code) ·
 [Magpie's Muse Code integration](https://usemagpie.ai/docs/muse-code)
