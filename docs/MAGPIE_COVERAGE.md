@@ -1421,3 +1421,45 @@ node scripts/verify-bub.mjs /absolute/path/to/bub
 
 [Bub MCP plugin](https://pypi.org/project/bub-mcp/) ·
 [Bub ACP plugin](https://pypi.org/project/bub-acp-server/)
+
+### OmO
+
+Magpie's `omo` entry is the standalone OmO launcher backed by Senpi.
+Register Bridge in the OmO agent directory's `mcp.json` (normally
+`~/.omo/agent/mcp.json`, or under `OMO_CODING_AGENT_DIR`). Grant the
+`omo` principal access to the relevant Bridge project.
+
+```json
+{
+  "mcpServers": {
+    "bridge": {
+      "command": "/absolute/path/to/node",
+      "args": ["/absolute/path/to/bridge-anything/dist/cli.js", "mcp", "/absolute/path/to/bridge.json", "omo"],
+      "includeTools": ["send_message"],
+      "exposure": "direct",
+      "startupTimeoutMs": 3000
+    }
+  }
+}
+```
+
+This sample exposes only the tool used in the smoke test. Configure
+`includeTools` for the Bridge operations the agent needs. For delegation,
+configure a command target with the absolute `omo` executable,
+`promptMode: "argument"`, and the following arguments. Set the provider and
+model to entries configured in the OmO agent directory. Inherit `PATH`
+with the Node version required by OmO and any environment used by its
+provider and agent directory.
+
+```json
+["--provider", "provider-id", "--model", "model-id", "--print", "--no-session", "--"]
+```
+
+OmO 5.1.86 (Senpi 2026.11.23) completed a Worker turn with a local
+Chat Completions model and an isolated agent directory. Its native tool
+`mcp_bridge_send_message` persisted the `omo` message and returned the ID
+to the model. Bridge persisted the final assistant reply. Evidence covers
+the standalone CLI and the configured local provider.
+
+[OmO configuration](https://omo.dev/docs) ·
+[Magpie MCP target implementation](https://github.com/yetone/magpie/blob/6dcac2a08bef7ff03ff0c4e7876ff2b8117cf1b8/internal/library/targets.go)

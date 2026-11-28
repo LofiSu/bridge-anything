@@ -72,7 +72,7 @@
     },
     {
       "constructor": "omo",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker"
     },
     {
       "constructor": "primeAgent",
