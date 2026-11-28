@@ -22,6 +22,17 @@ test('local CLI calls share MCP schemas, principal checks, and durable state', a
   const call = async (principal: string, name: string, args: object) =>
     JSON.parse((await execute(principal, name, JSON.stringify(args))).stdout)
   try {
+    const discovery = await run(process.execPath, [cli, 'tools', config, 'sender'], { timeout: 5000 })
+    const { tools } = JSON.parse(discovery.stdout)
+    assert.deepEqual(tools.map((tool: { name: string }) => tool.name).sort(), [
+      'acknowledge', 'delegate_task', 'inbox_list', 'memory_get', 'memory_list',
+      'memory_put', 'reply', 'send_message', 'targets_list', 'task_cancel', 'task_get',
+    ])
+    const inboxTool = tools.find((tool: { name: string }) => tool.name === 'inbox_list')
+    assert.deepEqual(inboxTool.inputSchema.required, ['project'])
+    assert.equal(inboxTool.annotations.readOnlyHint, true)
+    await assert.rejects(run(process.execPath, [cli, 'tools', config, 'unknown'], { timeout: 5000 }), /unknown configured identity/)
+
     const send = execute('sender', 'send_message', '-')
     send.child.stdin?.end(JSON.stringify({ project: 'demo', body: 'Check the release', key: 'request' }))
     const sent = JSON.parse((await send).stdout)
