@@ -74,7 +74,7 @@ export function createMcpServer(bridge: Bridge, principal: string): McpServer {
   }, ({ id }) => result({ task: bridge.taskStatus(principal, id) }))
 
   server.registerTool('task_cancel', {
-    description: 'Cancel a queued task you submitted.',
+    description: 'Cancel a queued task or request cancellation of a running task you submitted.',
     inputSchema: { id: identifier },
   }, ({ id }) => result({ task: bridge.cancelTask(principal, id) }))
 

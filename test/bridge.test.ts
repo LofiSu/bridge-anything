@@ -142,7 +142,7 @@ test('upgrades a version-one database and preserves its inbox', () => {
       assert.match(String(name), /^audit_[a-z_]+$/)
       legacy.exec(`DROP TRIGGER ${name}`)
     }
-    legacy.exec('DROP TABLE audit; PRAGMA user_version = 1')
+    legacy.exec('DROP TABLE audit; ALTER TABLE tasks DROP COLUMN cancel_requested; PRAGMA user_version = 1')
     legacy.close()
     const upgraded = new Bridge(database, grants)
     try {

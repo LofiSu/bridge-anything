@@ -74,3 +74,21 @@ test('prefixed argument mode preserves a leading dash in the prompt', async () =
     bridge.close()
   }
 })
+
+test('running cancellation is requested by the owner and confirmed after the child exits', async () => {
+  const bridge = new Bridge(':memory:', { alice: ['demo'], fixture: ['demo'], other: ['demo'] }, ['fixture'])
+  try {
+    const task = bridge.delegate('alice', 'demo', 'fixture', 'wait', 'cancel-running')
+    const execution = runNext(bridge.tasks, new Map([['fixture', {
+      command: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'],
+      cwd: process.cwd(), timeoutMs: 2000,
+    }]]))
+    assert.throws(() => bridge.cancelTask('other', task.id), /forbidden/)
+    assert.equal(bridge.cancelTask('alice', task.id).status, 'running')
+    assert.equal(bridge.taskStatus('alice', task.id).cancelRequested, true)
+    await execution
+    assert.equal(bridge.taskStatus('alice', task.id).status, 'cancelled')
+  } finally {
+    bridge.close()
+  }
+})

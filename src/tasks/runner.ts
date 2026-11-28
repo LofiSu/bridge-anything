@@ -13,7 +13,9 @@ export interface CommandTarget {
 
 const maxOutput = 262_144
 
-function execute(task: Task, target: CommandTarget): Promise<string> {
+class TaskCancelled extends Error {}
+
+function execute(task: Task, target: CommandTarget, isCancellationRequested: () => boolean): Promise<string> {
   return new Promise((resolve, reject) => {
     const args = target.promptMode === 'argument' ? [...target.args, (target.promptFlag ?? '') + task.prompt] : target.args
     const child = spawn(target.command, args, {
@@ -25,10 +27,20 @@ function execute(task: Task, target: CommandTarget): Promise<string> {
     const output: Buffer[] = []
     let bytes = 0
     let failure: Error | undefined
+    let sentCancel = false
     function stop(error: Error) {
       failure ??= error
       child.kill('SIGKILL')
     }
+    function checkCancellation() {
+      if (failure || sentCancel || child.exitCode !== null || child.signalCode !== null) return
+      try {
+        if (isCancellationRequested()) sentCancel = child.kill('SIGKILL')
+      } catch (error) {
+        stop(error instanceof Error ? error : new Error('cancellation check failed'))
+      }
+    }
+    const cancellation = setInterval(checkCancellation, 100)
     const timer = setTimeout(() => stop(new Error('agent timed out')), target.timeoutMs)
     function collect(chunk: Buffer, keep: boolean) {
       bytes += chunk.length
@@ -41,12 +53,15 @@ function execute(task: Task, target: CommandTarget): Promise<string> {
       if ((error as NodeJS.ErrnoException).code !== 'EPIPE') stop(error)
     })
     child.on('error', error => { failure ??= error })
-    child.once('close', code => {
+    child.once('close', (code, signal) => {
+      clearInterval(cancellation)
       clearTimeout(timer)
-      if (failure) reject(failure)
+      if (sentCancel && signal === 'SIGKILL') reject(new TaskCancelled('agent process terminated'))
+      else if (failure) reject(failure)
       else if (code !== 0) reject(new Error(`agent exited with code ${code}`))
       else resolve(Buffer.concat(output).toString('utf8'))
     })
+    checkCancellation()
     child.stdin.end(target.promptMode === 'argument' ? undefined : task.prompt)
   })
 }
@@ -55,13 +70,13 @@ export async function runNext(tasks: Tasks, targets: ReadonlyMap<string, Command
   const task = tasks.claim([...targets.keys()])
   if (!task) return false
 
-  let status: 'succeeded' | 'failed' = 'succeeded'
+  let status: 'succeeded' | 'failed' | 'cancelled' = 'succeeded'
   let result: string
   try {
-    result = await execute(task, targets.get(task.target)!)
+    result = await execute(task, targets.get(task.target)!, () => tasks.cancellationRequested(task.id))
     if (Buffer.byteLength(result) > maxOutput) throw new Error('agent output limit exceeded')
   } catch (error) {
-    status = 'failed'
+    status = error instanceof TaskCancelled ? 'cancelled' : 'failed'
     result = error instanceof Error ? error.message : 'agent execution failed'
   }
   tasks.finish(task.id, status, result)

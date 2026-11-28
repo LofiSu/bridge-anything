@@ -235,3 +235,9 @@ identity needs a Bridge project grant. Forward both `/mcp` and
 `/.well-known/oauth-protected-resource/mcp` through the HTTPS reverse proxy.
 OAuth client registration and user sign-in are handled by the authorization
 server.
+
+A requester can use `task_cancel` on a queued or running task. A queued
+task is cancelled immediately. For a running task, Bridge records
+`cancelRequested: true`. The Worker attempts to terminate the managed agent
+process and reports `cancelled` once that exit is confirmed. If the process
+finishes before it sees the request, Bridge records its actual result.
