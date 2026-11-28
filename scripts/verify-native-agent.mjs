@@ -10,8 +10,8 @@ import { promisify } from 'node:util'
 import { Bridge } from '../src/core/bridge.ts'
 
 const [target, binary] = process.argv.slice(2)
-if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'dsh', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy'].includes(target) || !binary || !isAbsolute(binary)) {
-  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|dsh|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy> <absolute-agent-bin>')
+if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'dsh', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy', 'codebuddy-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
+  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|dsh|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp> <absolute-agent-bin>')
 }
 const verifyMcp = target.endsWith('-mcp')
 const agent = target.replace(/-(?:mcp|acp)$/, '')
@@ -96,12 +96,16 @@ const server = createServer(async (req, res) => {
       ? lookup.content.map(part => part.text).join(' ')
       : lookup?.content ?? ''
     const deferredTool = lookupText.match(/[a-zA-Z0-9_-]*bridge[a-zA-Z0-9_-]*send[_-]message/)?.[0]
-    const discovery = agent === 'qwen' ? 'tool_search' : 'search_tool'
-    const dispatch = agent === 'qwen' ? 'tool_call' : 'use_tool'
-    const toolName = directTool ?? (deferredTool ? dispatch : tools.find(name => name === discovery))
-    const toolInput = directTool ? input : deferredTool
-      ? (agent === 'qwen' ? { name: deferredTool, arguments: input } : { tool_name: deferredTool, tool_input: input })
-      : { query: agent === 'qwen' ? 'select:mcp__bridge__send_message' : 'bridge send_message' }
+    const deferred = {
+      qwen: ['tool_search', { query: 'select:mcp__bridge__send_message' },
+        'tool_call', { name: deferredTool, arguments: input }],
+      codebuddy: ['ToolSearch', { tool_names: ['mcp__bridge__send_message'] },
+        'DeferExecuteTool', { toolName: deferredTool, params: input }],
+      grok: ['search_tool', { query: 'bridge send_message' },
+        'use_tool', { tool_name: deferredTool, tool_input: input }],
+    }[agent]
+    const toolName = directTool ?? (deferredTool ? deferred?.[2] : tools.find(name => name === deferred?.[0]))
+    const toolInput = directTool ? input : deferredTool ? deferred?.[3] : deferred?.[1]
     const callId = directTool || deferredTool ? 'call_bridge_fixture' : 'call_bridge_lookup'
     toolResultObserved ||= request.messages.some(message => message.role === 'tool' && message.tool_call_id === 'call_bridge_fixture')
     if (!toolResultObserved && toolName && (!lookup || deferredTool)) {
@@ -248,7 +252,11 @@ context_window = 16000
       hermes: ['--command', process.execPath, '--args', ...serverArgs],
       grok: ['--scope', 'user', '--', process.execPath, ...serverArgs],
     }[agent]
-    if (agent === 'kimi') {
+    if (agent === 'codebuddy') {
+      writeFileSync(join(profile, 'settings.json'), JSON.stringify({
+        permissions: { allow: ['DeferExecuteTool', 'mcp__bridge__send_message'] },
+      }))
+    } else if (agent === 'kimi') {
       writeFileSync(join(profile, 'mcp.json'), JSON.stringify({
         mcpServers: { bridge: { command: process.execPath, args: serverArgs } },
       }))
@@ -281,6 +289,9 @@ context_window = 16000
     const gooseExtension = 'bridge:' + [process.execPath, ...serverArgs].map(arg => JSON.stringify(arg)).join(' ')
     const turnArgs = {
       pi: ['--print', prompt],
+      codebuddy: ['--print', '--output-format', 'text', '--strict-mcp-config',
+        '--mcp-config', JSON.stringify({ mcpServers: { bridge: { command: process.execPath, args: serverArgs } } }),
+        '--allowedTools', 'DeferExecuteTool,mcp__bridge__send_message'],
       goose: ['run', '--no-session', '--no-profile', '--with-extension', gooseExtension, '--text', prompt],
       kimi: ['--output-format', 'text', '--prompt=' + prompt],
       opencode: ['run', prompt],
@@ -290,7 +301,7 @@ context_window = 16000
       grok: ['--no-auto-update', '--output-format', 'plain', '--allow', 'MCPTool(bridge__send_message)', '--single=' + prompt],
     }[agent]
     const turn = run(binary, turnArgs, options)
-    turn.child.stdin.end(agent === 'qwen' ? prompt : undefined)
+    turn.child.stdin.end(['qwen', 'codebuddy'].includes(agent) ? prompt : undefined)
     const { stdout } = await turn
     assert.ok(promptObserved, 'the agent must forward the test prompt')
     assert.ok(toolResultObserved, 'the agent must return the MCP result to the model')
