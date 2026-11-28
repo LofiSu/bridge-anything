@@ -36,7 +36,7 @@
     },
     {
       "constructor": "opencode",
-      "bridgeVerification": "native-mcp-discovery"
+      "bridgeVerification": "native-mcp-discovery-and-fixture-worker"
     },
     {
       "constructor": "openChamber",
@@ -52,7 +52,7 @@
     },
     {
       "constructor": "pi",
-      "bridgeVerification": "native-mcp-dispatch"
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker"
     },
     {
       "constructor": "stepcode",
@@ -84,7 +84,7 @@
     },
     {
       "constructor": "goose",
-      "bridgeVerification": "native-mcp-discovery"
+      "bridgeVerification": "native-mcp-discovery-and-fixture-worker"
     },
     {
       "constructor": "cursor",
@@ -136,7 +136,7 @@
     },
     {
       "constructor": "dsh",
-      "bridgeVerification": "native-mcp-discovery"
+      "bridgeVerification": "native-mcp-discovery-and-fixture-worker"
     },
     {
       "constructor": "dsbot",
@@ -164,7 +164,7 @@
     },
     {
       "constructor": "hermes",
-      "bridgeVerification": "native-mcp-dispatch"
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker"
     },
     {
       "constructor": "morph",
@@ -172,11 +172,11 @@
     },
     {
       "constructor": "kimi",
-      "bridgeVerification": "native-mcp-discovery"
+      "bridgeVerification": "native-mcp-discovery-and-fixture-worker"
     },
     {
       "constructor": "qwen",
-      "bridgeVerification": "native-mcp-discovery"
+      "bridgeVerification": "native-mcp-discovery-and-fixture-worker"
     },
     {
       "constructor": "muse",
@@ -248,7 +248,7 @@
     },
     {
       "constructor": "grok",
-      "bridgeVerification": "native-mcp-discovery"
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker"
     },
     {
       "constructor": "kigi",
