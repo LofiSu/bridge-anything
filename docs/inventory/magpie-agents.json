@@ -188,7 +188,7 @@
     },
     {
       "constructor": "nanobot",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker"
     },
     {
       "constructor": "miniq",
