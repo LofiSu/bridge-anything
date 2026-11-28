@@ -240,11 +240,11 @@
     },
     {
       "constructor": "qoder",
-      "bridgeVerification": "native-mcp-discovery"
+      "bridgeVerification": "native-mcp-handshake-and-acp-init"
     },
     {
       "constructor": "qoderCN",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-mcp-handshake-and-acp-init"
     },
     {
       "constructor": "grok",
