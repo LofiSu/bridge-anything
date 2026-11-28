@@ -175,8 +175,17 @@ and `promptMode: "acp"`. Allowlist `QODER_PERSONAL_ACCESS_TOKEN` in the
 target's `inheritEnv` for token-based authentication. The isolated Qoder
 1.1.101 probe negotiated ACP v1 and advertised `qodercli-login`. Session
 creation returned authentication required without credentials. Authenticated
-Worker execution and model-driven MCP calls remain pending. Qoder CN and
-the requested Keyorder entry require separate evidence.
+Worker execution and model-driven MCP calls remain pending. The requested
+Keyorder entry still requires separate evidence.
+
+Qoder CLI CN 1.1.101 was verified separately with the official
+`@qodercn-ai/qoderclicn` distribution. In an isolated home the same
+registration and listing commands, using `qoderclicn` and the Bridge
+principal `qodercn`, connected to Bridge and sent `initialize`,
+`notifications/initialized`, and `ping`. ACP and model-driven execution
+for Qoder CN remain pending.
+
+- [Qoder CN MCP configuration](https://docs.qoder.cn/en/cli/mcp-reference)
 
 - [Qoder MCP configuration](https://docs.qoder.com/cli/mcp-servers)
 - [Qoder ACP documentation](https://docs.qoder.com/cli/acp)
