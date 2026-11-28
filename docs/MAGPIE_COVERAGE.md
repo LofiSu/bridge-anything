@@ -683,3 +683,12 @@ with a directly registered fixture:
 ```sh
 node scripts/verify-native-agent.mjs copilot-memory /absolute/path/to/copilot
 ```
+
+A cross-client run verified a Copilot-to-Vibe conversation. Copilot
+CLI 1.0.117 used the Magpie-generated stdio entry to send to `vibe`.
+Vibe 3.1.5 used its own stdio entry and called `mcp_bridge.reply`
+with the delivered message ID. Both local model fixtures received
+their tool results. A fresh Bridge connection found exactly one reply
+in the `copilot` inbox, attributed to `vibe` and carrying the original
+conversation ID. The Vibe fixture used test-only approval in a
+disposable workspace.
