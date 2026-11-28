@@ -32,3 +32,9 @@ test('Cursor preset uses the CLI ask mode and passes one positional task', () =>
     args: ['--print', '--mode', 'ask', '--output-format', 'text', '--'], promptMode: 'argument',
   })
 })
+
+test('CodeBuddy Code preset reads a one-shot task from stdin', () => {
+  assert.deepEqual(cliPreset('codebuddy'), {
+    args: ['--print', '--tools', '', '--output-format', 'text'], promptMode: 'stdin',
+  })
+})

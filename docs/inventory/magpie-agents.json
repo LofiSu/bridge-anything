@@ -272,7 +272,7 @@
     },
     {
       "constructor": "codebuddy",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-mcp-discovery"
     },
     {
       "constructor": "pencil",
