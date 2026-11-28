@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs'
 import { dirname, isAbsolute, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { planMagpieRegistrations } from './adapters/magpie.ts'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
 import { cliKinds, cliPreset } from './adapters/cli-presets.ts'
@@ -62,7 +64,7 @@ const configSchema = z.object({
 async function main(args: string[]): Promise<void> {
   const [command, configPath, principal, ...rest] = args
   if (command === '--help' || command === undefined) {
-    console.log('Usage: bridge-anything mcp <config.json> <principal> | worker <config.json> [--once] | serve <config.json> | telegram <config.json> [--once] | audit <config.json> [after-sequence]')
+    console.log('Usage: bridge-anything mcp <config.json> <principal> | worker <config.json> [--once] | serve <config.json> | telegram <config.json> [--once] | audit <config.json> [after-sequence] | magpie-plan <config.json> <agent=principal>...')
     return
   }
   const isMcp = command === 'mcp' && !!principal
@@ -70,6 +72,14 @@ async function main(args: string[]): Promise<void> {
   const isHttp = command === 'serve' && principal === undefined
   const isTelegram = command === 'telegram' && (!principal || principal === '--once')
   const isAudit = command === 'audit' && (principal === undefined || /^\d+$/.test(principal))
+  if (command === 'magpie-plan' && configPath) {
+    const config = configSchema.parse(JSON.parse(readFileSync(configPath, 'utf8')))
+    const plan = planMagpieRegistrations(
+      args.slice(2), config.grants, process.execPath, fileURLToPath(import.meta.url), resolve(configPath),
+    )
+    console.log(JSON.stringify(plan, null, 2))
+    return
+  }
   if ((!isMcp && !isWorker && !isHttp && !isTelegram && !isAudit) || !configPath || rest.length) throw new Error('invalid arguments; use --help')
 
   const config = configSchema.parse(JSON.parse(readFileSync(configPath, 'utf8')))

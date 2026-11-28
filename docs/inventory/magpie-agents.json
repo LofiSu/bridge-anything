@@ -1,0 +1,450 @@
+{
+  "upstreamRevision": "be235c22bd34265e1229dd011095ee06dea65949",
+  "registrySymbol": "onMachineAll",
+  "builtins": [
+    {
+      "constructor": "claude",
+      "bridgeVerification": "native-mcp-and-worker"
+    },
+    {
+      "constructor": "claudeDesktop",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "claudeScience",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "codex",
+      "bridgeVerification": "native-mcp-and-worker"
+    },
+    {
+      "constructor": "gemini",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "agy",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "dim",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "antigravity",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "opencode",
+      "bridgeVerification": "native-mcp-discovery"
+    },
+    {
+      "constructor": "openChamber",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "mimocode",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "deveco",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "pi",
+      "bridgeVerification": "native-mcp-dispatch"
+    },
+    {
+      "constructor": "stepcode",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "mothx",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "penguin",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "aside",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "omo",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "primeAgent",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "mu",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "goose",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "cursor",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "cursorLocal",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "zed",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "vscode",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "vscodeInsidersAgent",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "vscodium",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "zooCode",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "copilotJetBrains",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "air",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "airIDE",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "copilot",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "crush",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "dsh",
+      "bridgeVerification": "native-mcp-discovery"
+    },
+    {
+      "constructor": "dsbot",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "reasonix",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "commandCode",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "fx",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "omp",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "devin",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "hermes",
+      "bridgeVerification": "native-mcp-dispatch"
+    },
+    {
+      "constructor": "morph",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "kimi",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "qwen",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "muse",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "empryo",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "nanobot",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "miniq",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "paimon",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "ante",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "astrbot",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "qwenpaw",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "openClaw",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "jcode",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "vibe",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "bub",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "miniMax",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "droid",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "cline",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "qoder",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "qoderCN",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "grok",
+      "bridgeVerification": "native-mcp-discovery"
+    },
+    {
+      "constructor": "kigi",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "grokApp",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "zcode",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "workbuddy",
+      "bridgeVerification": "upstream-mcp-configuration"
+    },
+    {
+      "constructor": "workbuddyAI",
+      "bridgeVerification": "upstream-mcp-configuration"
+    },
+    {
+      "constructor": "codebuddy",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "pencil",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "paseo",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "openPencil",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "openBot",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "craftAgents",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "obsidian",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "tuanjieCowork",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "newMax",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "liveAgent",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "raycast",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "kiroCrew",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "t3code",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "orca",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "openMausBot",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "avibe",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "kun",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "nowledgeMem",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "hanako",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "atomcode",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "ocr",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "snow",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "alma",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "shelley",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "cindy",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "aionui",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "cherryStudio",
+      "bridgeVerification": "pending"
+    },
+    {
+      "constructor": "lody",
+      "bridgeVerification": "pending"
+    }
+  ],
+  "additionalScopes": [
+    "profile variants",
+    "registered plugins",
+    "explicitly requested agents outside the registry"
+  ],
+  "explicitlyRequestedUnresolved": [
+    "Keyorder"
+  ],
+  "libraryMcpTargets": {
+    "source": "internal/library/targets.go",
+    "literalIds": [
+      "agy",
+      "alma",
+      "antigravity",
+      "atomcode",
+      "bub",
+      "cindy",
+      "claude",
+      "claude-desktop",
+      "cline",
+      "codebuddy",
+      "codex",
+      "commandcode",
+      "copilot",
+      "crush",
+      "cursor",
+      "deveco",
+      "devin",
+      "droid",
+      "ds-bot",
+      "dsh",
+      "gemini",
+      "goose",
+      "grok",
+      "grok-app",
+      "hermes",
+      "kigi",
+      "kimi",
+      "kiro-cli",
+      "liveagent",
+      "mimocode",
+      "mu",
+      "omo",
+      "omp",
+      "openclaw",
+      "opencode",
+      "qoder",
+      "qoder-cn",
+      "qwen",
+      "trae-cn",
+      "workbuddy",
+      "workbuddy-ai",
+      "zcode",
+      "zed"
+    ],
+    "dynamicVariants": [
+      "claude#<profile>",
+      "hermes#<profile>",
+      "omp profiles",
+      "plugin targets",
+      "WSL targets"
+    ],
+    "notes": "Static source mappings only. Magpie checks installation and format at runtime."
+  }
+}

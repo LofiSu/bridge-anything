@@ -1,4 +1,4 @@
-export const cliKinds = ['claude-code', 'codex', 'hermes', 'pi', 'grok-build'] as const
+export const cliKinds = ['claude-code', 'codex', 'hermes', 'pi', 'grok-build', 'opencode', 'deepseek-harness', 'cursor'] as const
 type CliKind = typeof cliKinds[number]
 
 export function cliPreset(kind: CliKind): {
@@ -22,6 +22,12 @@ export function cliPreset(kind: CliKind): {
         promptMode: 'argument',
         promptFlag: '--single=',
       }
+    case 'cursor':
+      return { args: ['--print', '--mode', 'ask', '--output-format', 'text', '--'], promptMode: 'argument' }
+    case 'opencode':
+      return { args: ['run', '--'], promptMode: 'argument' }
+    case 'deepseek-harness':
+      return { args: ['--profile', 'headless', '-'], promptMode: 'stdin' }
     case 'pi':
       return { args: ['--print', '--no-tools', '--no-extensions'], promptMode: 'stdin' }
   }

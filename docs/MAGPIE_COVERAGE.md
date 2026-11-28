@@ -1,0 +1,101 @@
+# Magpie agent coverage
+
+The [inventory](inventory/magpie-agents.json) tracks all 95 statically
+registered built-in constructors from Magpie commit
+[`be235c2`](https://github.com/yetone/magpie/blob/be235c22bd34265e1229dd011095ee06dea65949/internal/agent/agents.go).
+Magpie can add profile variants and plugin agents at runtime. Those entries
+must be inventoried where installed; each registered Bridge identity still
+gets its own connection. The inventory is a coverage checklist.
+
+For each entry, verify native MCP discovery and a durable Bridge tool call
+where the client exposes MCP. Verify delegated execution where the product
+exposes a documented headless or API interface. Record the version and
+the evidence for each capability. A desktop connector can use its own MCP
+configuration or Magpie's Library. Configure one Bridge entry per Agent
+identity to preserve caller attribution. Registering a shared Bridge entry
+for multiple clients would give them the same Bridge identity.
+
+## Newly requested agents
+
+- OpenCode 1.19.6 connected to Bridge over native stdio MCP in an isolated
+  configuration. The `opencode` Worker preset uses `run` with one positional
+  prompt. Authenticated Worker execution remains pending.
+- DeepSeek Harness 0.2.2-rc.5 ships a CLI that documents stdin in the
+  headless profile. The `deepseek-harness` preset uses that entry point.
+  Native MCP initialization and tool listing passed. Live task execution stopped at the model credential check.
+- WorkBuddy and WorkBuddy AI are separate Magpie entries. Magpie documents native MCP configuration for both. App-side approval and live task execution remain pending.
+- Keyorder is an explicitly requested entry. Its exact product and official
+  interface have yet to be identified from the name.
+
+[Magpie Library documentation](https://usemagpie.ai/docs/library) ·
+[OpenCode MCP documentation](https://opencode.ai/docs/mcp-servers/) ·
+[DeepSeek Harness CLI reference](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/cli/reference/README.md) ·
+[Magpie WorkBuddy guide](https://usemagpie.ai/docs/workbuddy)
+
+
+## DeepSeek Harness MCP
+
+Apply an explicit Cordis patch to the desired profile:
+
+```yaml
+- insert:
+    - id: bridge-anything
+      name: "@deepseek-ai/dsh-mcp-client"
+      config:
+        serverName: bridge
+        transport: stdio
+        command: /absolute/path/to/node
+        args:
+          - /absolute/path/to/bridge-anything/src/cli.ts
+          - mcp
+          - /absolute/path/to/bridge.json
+          - deepseek-harness
+```
+
+Use `dsh --profile headless --patch ./bridge.patch.yml --dump-config` to
+check composition. The installed 0.2.2-rc.5 client sent initialization and
+`tools/list` over stdio with this patch in a temporary Harness home.
+The one-shot model run stopped at `MISSING_CREDENTIAL` for DeepSeek.
+
+## WorkBuddy and WorkBuddy AI MCP
+
+Add a server with `type: "stdio"`, `command`, and `args` under
+`mcpServers` in the app's `mcp.json`. For WorkBuddy, the file is in
+`WORKBUDDY_CONFIG_DIR` or `~/.workbuddy`. For WorkBuddy AI it is in
+`~/.workbuddy-ai`. Use a separate Bridge principal for each. Enable the
+server in the corresponding app to approve its command. The operator's
+existing app and configuration were left untouched during verification.
+
+[Magpie's pinned MCP target configuration](https://github.com/yetone/magpie/blob/be235c22bd34265e1229dd011095ee06dea65949/internal/library/targets.go)
+
+## Generate separate Magpie registrations
+
+Use the current CLI to produce a JSON plan for agents that Magpie's Library
+can configure:
+
+```sh
+bridge-anything magpie-plan ./bridge.json claude=claude codex=codex dsh=deepseek-harness
+```
+
+Use canonical Magpie Agent IDs and a distinct Bridge principal for each.
+The command validates the principals against the Bridge config and prints
+argument arrays. It does not run Magpie or write agent settings. Each array
+targets one Magpie agent and marks the entry local to this machine. Review
+the arguments before running a registration, then verify the connection
+in that agent.
+
+The inventory also records 43 literal Agent IDs with a direct MCP file
+mapping in the pinned Magpie Library source. This count excludes dynamic
+profiles, plugins, aliases, shared configurations and WSL targets. It
+describes configuration paths; each Agent still needs a connection check.
+The planner accepts profile IDs such as `hermes#profile-name`.
+
+## Cursor CLI
+
+Set the target's preset to `cursor` for one-shot read-only Ask-mode tasks.
+Cursor CLI version 2026.10.22-27dcf5f advertises the preset flags and
+recognized a Bridge server in a temporary project's `.cursor/mcp.json`.
+It requires per-server approval before listing the tools. The experiment
+stopped at that approval gate.
+
+[Cursor CLI and MCP documentation](https://cursor.com/docs/cli/using)
