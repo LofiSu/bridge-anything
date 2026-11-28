@@ -750,7 +750,10 @@ connected to Bridge, listed all 11 tools, and disconnected cleanly.
 Add the stdio command and arguments under `mcpServers.bridge` in
 `~/.jcode/mcp.json`. Use a dedicated `jcode` principal with access to the
 intended Bridge project. The native probe did not require a model login.
-Tool dispatch, Worker delegation, and live provider execution remain
-pending.
+A separate `jcode run --json` turn used a named OpenAI-compatible
+loopback provider and eager MCP exposure. The model requested
+`mcp__bridge__send_message` and received the tool result. Reopening
+Bridge confirmed one durable message from `jcode` in the peer inbox.
+Worker delegation and live provider execution remain pending.
 
 [JCode releases](https://github.com/1jehuang/jcode/releases/tag/v1.0.3)
