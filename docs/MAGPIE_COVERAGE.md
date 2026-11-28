@@ -120,7 +120,14 @@ recognized a Bridge server in a temporary project's `.cursor/mcp.json`.
 In an isolated user directory, explicitly approving the test server enabled
 native tool discovery. The Bridge process observed initialization and
 `tools/list`, and Cursor listed all 11 tools. Running an authenticated
-Worker task and dispatching a model-requested tool remain pending.
+Worker task and dispatching a model-requested tool remain pending. The
+authenticated smoke reached the Cursor service, where Auto reported an
+exhausted weekly quota. The optional Worker check trusts only the temporary
+workspace it creates:
+
+```sh
+node scripts/verify-native-worker.mjs --cursor /absolute/path/to/cursor-agent
+```
 
 ```sh
 cursor-agent mcp enable bridge
