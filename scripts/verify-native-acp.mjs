@@ -10,8 +10,8 @@ import { promisify } from 'node:util'
 import { Bridge } from '../src/core/bridge.ts'
 
 const [agent, binary] = process.argv.slice(2)
-if (!['kimi', 'goose', 'qwen', 'opencode'].includes(agent) || !binary || !isAbsolute(binary)) {
-  throw new Error('Usage: node scripts/verify-native-acp.mjs <kimi|goose|qwen|opencode> <absolute-agent-bin>')
+if (!['kimi', 'goose', 'qwen', 'opencode', 'dsh'].includes(agent) || !binary || !isAbsolute(binary)) {
+  throw new Error('Usage: node scripts/verify-native-acp.mjs <kimi|goose|qwen|opencode|dsh> <absolute-agent-bin>')
 }
 const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
 
@@ -31,6 +31,27 @@ const server = createServer(async (req, res) => {
   req.setEncoding('utf8')
   let body = ''
   for await (const chunk of req) body += chunk
+  if (agent === 'dsh' && req.method === 'POST' && req.url?.endsWith('/messages')) {
+    requests++
+    promptObserved ||= body.includes(prompt)
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+    const events = [
+      { type: 'message_start', message: {
+        id: 'msg-fixture', type: 'message', role: 'assistant', model: JSON.parse(body).model,
+        content: [], stop_reason: null, usage: { input_tokens: 5, output_tokens: 0 },
+      } },
+      { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+      { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'BRIDGE_ACP_OK' } },
+      { type: 'content_block_stop', index: 0 },
+      { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 3 } },
+      { type: 'message_stop' },
+    ]
+    for (const event of events) {
+      res.write('event: ' + event.type + '\ndata: ' + JSON.stringify(event) + '\n\n')
+    }
+    res.end()
+    return
+  }
   if (!req.url?.endsWith('/chat/completions')) {
     res.writeHead(404).end()
     return
@@ -78,6 +99,13 @@ max_context_size = 16000
       OPENAI_BASE_URL: endpoint,
       OPENAI_MODEL: 'gpt-4o-mini',
     },
+    dsh: {
+      DSH_HOME: profile,
+      DSH_TELEMETRY_DISABLED: '1',
+      DEEPSEEK_API_KEY: 'fixture',
+      DEEPSEEK_BASE_URL: new URL(endpoint).origin,
+      NO_PROXY: '127.0.0.1,localhost',
+    },
     opencode: {
       HOME: profile,
       XDG_CONFIG_HOME: profile,
@@ -95,11 +123,12 @@ max_context_size = 16000
       }),
     },
   }[agent]
+  const args = { qwen: ['--acp'], dsh: ['--profile', 'acp'] }[agent] ?? ['acp']
   const database = join(directory, 'bridge.sqlite')
   const config = join(directory, 'bridge.json')
   const grants = { peer: ['smoke'], [agent]: ['smoke'] }
   writeFileSync(config, JSON.stringify({ database, grants, commands: { [agent]: {
-    command: binary, args: [agent === 'qwen' ? '--acp' : 'acp'], cwd: directory,
+    command: binary, args, cwd: directory,
     timeoutMs: 18000, promptMode: 'acp', inheritEnv: [...new Set(['HOME', 'PATH', ...Object.keys(env)])],
   } } }))
   bridge = new Bridge(database, grants, [agent])

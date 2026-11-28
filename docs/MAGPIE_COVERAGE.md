@@ -183,7 +183,11 @@ node scripts/verify-native-acp.mjs kimi /absolute/path/to/kimi
 node scripts/verify-native-acp.mjs goose /absolute/path/to/goose
 node scripts/verify-native-acp.mjs qwen /absolute/path/to/qwen
 node scripts/verify-native-acp.mjs opencode /absolute/path/to/opencode
+node scripts/verify-native-acp.mjs dsh /absolute/path/to/dsh
 ```
+
+DeepSeek Harness also completed the Worker round trip via `dsh --profile acp`
+using a local streaming DeepSeek Messages fixture.
 
 The fixture verifies the real binary and Bridge Worker without a live model
 account. Each additional ACP implementation needs its own interoperability
