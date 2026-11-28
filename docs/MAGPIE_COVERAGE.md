@@ -706,7 +706,15 @@ An embedded `openclaw agent --local` turn also dispatched
 `bridge__send_message` with a loopback OpenAI-compatible fixture and
 that tool alone in the configured allowlist. The model received the
 tool result, and reopening Bridge confirmed one durable message from
-`openclaw`. Worker delegation and live model execution remain pending.
+`openclaw`.
+
+A separate Worker run used `promptMode: "argument"` and the arguments
+`["agent", "--local", "--agent", "main", "--json", "--message"]`. It
+completed with the same loopback provider. Reopening the Bridge database
+confirmed that the persisted task succeeded and its JSON result contained
+the expected reply in `payloads[0].text`. Use an explicit `--session-key`
+before `--message` if the target should use a particular OpenClaw session.
+Live model execution remains pending.
 
 [OpenClaw MCP registry reference](https://docs.openclaw.ai/cli/mcp/registry)
 
