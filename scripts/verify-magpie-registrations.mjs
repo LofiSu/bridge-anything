@@ -7,12 +7,12 @@ import { fileURLToPath } from 'node:url'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 
-const [magpie] = process.argv.slice(2)
-if (!magpie || !isAbsolute(magpie)) {
-  throw new Error('Usage: node scripts/verify-magpie-registrations.mjs <absolute-magpie-bin>')
+const [magpie, option, extra] = process.argv.slice(2)
+if (!magpie || !isAbsolute(magpie) || (option && option !== '--droid') || extra !== undefined) {
+  throw new Error('Usage: node scripts/verify-magpie-registrations.mjs <absolute-magpie-bin> [--droid]')
 }
 const inventory = JSON.parse(readFileSync(new URL('../docs/inventory/magpie-agents.json', import.meta.url), 'utf8'))
-const agents = inventory.libraryMcpTargets.literalIds
+const agents = option === '--droid' ? ['droid'] : inventory.libraryMcpTargets.literalIds
 const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
 const home = mkdtempSync(join(tmpdir(), 'bridge-magpie-registrations-'))
 const config = join(home, 'bridge.json')
@@ -83,6 +83,23 @@ try {
       routedReply = true
     } finally {
       await Promise.allSettled(clients.map(client => client.close()))
+    }
+  }
+  if (option === '--droid' && registeredAgents.includes('droid') && !unconfirmedApplications.length) {
+    const command = plan[0].argv.slice(8)
+    const client = new Client({ name: 'droid-tool-probe', version: '1' })
+    try {
+      await client.connect(new StdioClientTransport({ command: command[0], args: command.slice(1) }))
+      const { tools } = await client.listTools()
+      const output = execFileSync('droid', ['exec', '--list-tools'], {
+        cwd: home, env, encoding: 'utf8', timeout: 20_000, stdio: ['ignore', 'pipe', 'pipe'],
+      })
+      const discovered = [...output.matchAll(/bridge-droid___([a-z_]+) \(/g)].map(match => match[1])
+      assert.ok(discovered.length > 0, 'Droid did not discover any Bridge tools')
+      assert.deepEqual(discovered.sort(), tools.map(tool => tool.name).sort())
+      console.error(`Droid discovered all ${discovered.length} Bridge tools`)
+    } finally {
+      await client.close()
     }
   }
   console.log(JSON.stringify({
