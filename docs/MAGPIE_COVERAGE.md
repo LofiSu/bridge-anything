@@ -1386,3 +1386,38 @@ the Bridge MCP call using QwenPaw's own approval interface.
 
 [QwenPaw Console](https://github.com/agentscope-ai/QwenPaw/blob/main/website/public/docs/console.en.md) ·
 [QwenPaw Console task API](https://github.com/agentscope-ai/QwenPaw/blob/main/src/qwenpaw/app/routers/console.py)
+
+### Bub
+
+Install Bub with the `bub-mcp` and `bub-acp-server` plugins. Under
+`mcpServers` in `$BUB_HOME/mcp.json`, register Bridge as a stdio server and
+grant the `bub` principal access to the project.
+
+```json
+{
+  "mcpServers": {
+    "bridge": {
+      "command": "/absolute/path/to/node",
+      "args": ["/absolute/path/to/bridge-anything/dist/cli.js", "mcp", "/absolute/path/to/bridge.json", "bub"]
+    }
+  }
+}
+```
+
+Configure a Bridge command with the absolute `bub` executable,
+`args: ["acp"]`, and `promptMode: "acp"`. Give it the configured Bub home
+and model environment through `inheritEnv`.
+
+Bub 0.6.2 with `bub-mcp` 0.4.0 and `bub-acp-server` 0.1.5 completed a
+delegated turn against a local Chat Completions fixture. The agent used
+native MCP to persist a message as `bub`, received its ID from Bridge,
+and returned a final reply that the Worker recorded. The fixture sets
+`BUB_MCP_DEFERRED_TOOLS=false` to present the Bridge tool directly.
+
+```sh
+pnpm build
+node scripts/verify-bub.mjs /absolute/path/to/bub
+```
+
+[Bub MCP plugin](https://pypi.org/project/bub-mcp/) ·
+[Bub ACP plugin](https://pypi.org/project/bub-acp-server/)
