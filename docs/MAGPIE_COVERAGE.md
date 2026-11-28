@@ -619,7 +619,9 @@ the intended project in Bridge. The same check passed with the
 `bridge-droid` entry written by Magpie 0.1.5054 from
 `bridge-anything magpie-plan ./bridge.json droid=droid`. Keep the
 official Droid binary on PATH when applying the plan. The native
-`droid mcp list` command reported the generated entry connected.
+`droid mcp list` command reported the generated entry connected. In the
+same clean home, `droid exec --list-tools` listed all 11 Bridge tools
+without signing in.
 
 For delegation, `droid exec --output-format acp` negotiated ACP v1.
 Use those arguments and `promptMode: "acp"` on a Worker target. Droid

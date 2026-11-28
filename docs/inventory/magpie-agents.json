@@ -232,7 +232,7 @@
     },
     {
       "constructor": "droid",
-      "bridgeVerification": "native-mcp-handshake-and-acp-init"
+      "bridgeVerification": "native-mcp-discovery-and-acp-init"
     },
     {
       "constructor": "cline",
