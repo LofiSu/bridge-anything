@@ -260,7 +260,7 @@
     },
     {
       "constructor": "zcode",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker"
     },
     {
       "constructor": "workbuddy",

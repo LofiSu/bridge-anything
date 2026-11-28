@@ -430,3 +430,30 @@ authenticated task execution remain pending.
 
 [TRAE desktop MCP configuration](https://docs.trae.cn/ide_add-mcp-servers) ·
 [TRAE CLI installation and authentication](https://docs.trae.cn/cli_get-started-with-trae-cli-2)
+
+## ZCode
+
+ZCode desktop 3.17.1's bundled CLI 0.17.1 executed a Bridge MCP
+`send_message` call in a disposable workspace. Put the stdio server
+under `mcp.servers.bridge` in the user-level `~/.zcode/cli/config.json`,
+set its command and arguments to launch Bridge as the `zcode` principal,
+and enable `features.mcp`. Select the model in the personal provider
+config. The test used `ZCODE_PERSONAL_PROVIDER_CONFIG_FILE` to select a
+local OpenAI Chat Completions fixture and ran a single `--mode plan
+--prompt` turn.
+
+The fixture saw `mcp__bridge__send_message` in the advertised tools,
+requested it, and received the tool result on the next model request.
+A fresh Bridge connection read exactly one durable message from
+`zcode` in the peer inbox.
+
+A separate Worker run used the same local model fixture and a command
+target with `promptMode: "argument"`. Its argument list ended in
+`"--mode", "plan", "--no-color", "--prompt"` so Bridge could append the
+task prompt as one argument. After `worker --once`, reopening the database
+returned a succeeded task with the expected output. The Worker test
+disabled MCP to isolate task execution. Live model-provider execution
+remains pending.
+
+[ZCode MCP configuration](https://zcode.z.ai/en/docs/mcp-services) ·
+[ZCode CLI provider configuration](https://github.com/zai-org/ZCode/blob/main/apps/zcode-cli/docs/usage/03-config.md)
