@@ -644,7 +644,11 @@ copilot mcp get bridge --json
 ```
 
 The command reported the user-level entry enabled and returned the
-expected executable and arguments. Native discovery, tool dispatch,
-and Worker execution remain pending.
+expected executable and arguments. With a loopback OpenAI-compatible
+BYOK model and permission limited to `bridge(send_message)`, a native
+Copilot turn exposed and called `bridge-send_message`. The model received
+its tool result. Reopening the Bridge database confirmed one durable
+message from `copilot` in the peer inbox. Worker and live model execution
+remain pending.
 
 [GitHub Copilot CLI MCP configuration](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers)
