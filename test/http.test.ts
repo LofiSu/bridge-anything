@@ -10,21 +10,22 @@ import { startHttp } from '../src/mcp/http.ts'
 
 test('HTTP MCP authenticates every request and derives mailbox identity from its token', async () => {
   const bridge = new Bridge(':memory:', { alice: ['demo'], bob: ['demo'], eve: ['other'], hook: ['demo'] })
-  const credentials = new Map([['alice-secret', 'alice'], ['bob-secret', 'bob'], ['eve-secret', 'eve']])
+  const credentials = new Map([['alice-secret', 'alice'], ['bob-secret', 'bob'], ['eve-secret', 'eve'], ['hook-secret', 'hook']])
   const http = await startHttp(bridge, credentials, 0, new Map([
     ['build', { sender: 'hook', project: 'demo', target: 'bob', secret: 'fixture' }],
   ]))
   const endpoint = new URL(`http://127.0.0.1:${http.port}/mcp`)
-  const clients = ['alice', 'bob', 'eve'].map(name => new Client({ name, version: '1' }))
+  const names = ['alice', 'bob', 'eve', 'hook']
+  const clients = names.map(name => new Client({ name, version: '1' }))
   try {
     assert.equal((await fetch(endpoint, { method: 'POST' })).status, 401)
     assert.equal((await fetch(endpoint, { method: 'POST', headers: {
       Authorization: 'Bearer alice-secret', Origin: 'https://untrusted.example',
     } })).status, 403)
     await Promise.all(clients.map((client, index) => client.connect(new StreamableHTTPClientTransport(endpoint, {
-      requestInit: { headers: { Authorization: `Bearer ${['alice', 'bob', 'eve'][index]}-secret` } },
+      requestInit: { headers: { Authorization: `Bearer ${names[index]}-secret` } },
     }))))
-    const [alice, bob, eve] = clients
+    const [alice, bob, eve, hook] = clients
     const sent = await alice.callTool({ name: 'send_message', arguments: {
       project: 'demo', recipient: 'bob', body: 'Hello', key: 'request',
     } })
@@ -45,8 +46,20 @@ test('HTTP MCP authenticates every request and derives mailbox identity from its
     const accepted = await first.json()
     assert.deepEqual(await repeated.json(), accepted)
     const afterWebhook = await bob.callTool({ name: 'inbox_list', arguments: { project: 'demo' } })
-    const messages = CallToolResultSchema.parse(afterWebhook).structuredContent?.messages as { id: string; sender: string }[]
-    assert.equal(messages.filter(message => message.id === accepted.id && message.sender === 'hook').length, 1)
+    const messages = CallToolResultSchema.parse(afterWebhook).structuredContent?.messages as { id: string; sender: string; conversation: string }[]
+    const deliveries = messages.filter(message => message.id === accepted.id && message.sender === 'hook')
+    assert.equal(deliveries.length, 1)
+
+    const reply = await bob.callTool({ name: 'reply', arguments: {
+      id: accepted.id, body: 'Build acknowledged', key: 'build-reply',
+    } })
+    const out = CallToolResultSchema.parse(reply).structuredContent
+    assert.equal(out?.sender, 'bob')
+    assert.equal(out?.recipient, 'hook')
+    assert.equal(out?.conversation, deliveries[0].conversation)
+    assert.equal(out?.body, 'Build acknowledged')
+    const hookInbox = await hook.callTool({ name: 'inbox_list', arguments: { project: 'demo' } })
+    assert.deepEqual(hookInbox.structuredContent, { messages: [out], nextCursor: null })
 
   } finally {
     await Promise.allSettled(clients.map(client => client.close()))
