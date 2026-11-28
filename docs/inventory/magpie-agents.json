@@ -204,7 +204,7 @@
     },
     {
       "constructor": "astrbot",
-      "bridgeVerification": "documented-native-mcp-and-http-worker-fixture"
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker"
     },
     {
       "constructor": "qwenpaw",
