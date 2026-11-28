@@ -71,11 +71,12 @@ export class Bridge {
           );
           PRAGMA user_version = 1;
         `)
-      } else if (version !== 1 && version !== 2) {
+      } else if (version !== 1 && version !== 2 && version !== 3) {
         throw new Error('unsupported database version')
       }
       this.tasks = new Tasks(this.db)
-      if (version !== 2) migrateAudit(this.db)
+      if (version === 0 || version === 1) migrateAudit(this.db)
+      if (version !== 3) this.db.exec('PRAGMA user_version = 3')
       this.db.exec('COMMIT')
     } catch (error) {
       this.db.close()
