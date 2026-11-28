@@ -1074,4 +1074,8 @@ with two hyphens. Allowlist the configured provider key variable and
 `REASONIX_STATE_HOME`, and `REASONIX_CACHE_HOME` when using overrides.
 Authenticated provider execution remains unverified.
 
+After `pnpm build`, run
+`node scripts/verify-reasonix.mjs /absolute/path/to/reasonix` to repeat
+both checks with an isolated Reasonix profile and a local streaming model.
+
 [Reasonix CLI and integration guide](https://github.com/indielab/Reasonix/blob/main-v2/docs/GUIDE.md)
