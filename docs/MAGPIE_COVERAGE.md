@@ -140,10 +140,13 @@ codebuddy mcp list
 The installed CodeBuddy Code CLI and WorkBuddy desktop are separate coverage
 entries. CodeBuddy Code 2.187.0 also completed a Worker task with the
 official third-party model environment settings and a local streaming
-Messages fixture.
+OpenAI-compatible fixture. The same CLI executed a model-requested MCP
+send using delayed tool discovery and dispatch. Bridge persisted exactly one
+peer message, and the tool result returned to the model.
 
 ```sh
 node scripts/verify-native-agent.mjs codebuddy /absolute/path/to/codebuddy
+node scripts/verify-native-agent.mjs codebuddy-mcp /absolute/path/to/codebuddy
 ```
 
 [CodeBuddy model environment settings](https://www.codebuddy.ai/docs/cli/env-vars)
