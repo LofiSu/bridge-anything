@@ -4,9 +4,9 @@
 |---|---|---|---|
 | Claude Code | `claude-code` preset | CLI 2.1.332 verified through the Worker, including persisted task result. | Native stdio MCP inbox lookup and correlated reply verified against a synthetic Bridge message |
 | Codex CLI | `codex` preset | CLI 0.169.0-alpha.11.1 verified through the Worker, including persisted task result. | Native stdio MCP inbox lookup and correlated reply verified in the same Claude Code to Codex conversation |
-| Hermes Agent | `hermes` preset | CLI 0.18.2 present. Model-driven execution pending. | Native stdio handshake, 11 tools discovered, and direct Hermes registry dispatch of `send_message` verified against the persisted peer inbox |
-| Pi | `pi` preset | Pi CLI 1.7.0 installed in a temporary directory. Model-driven execution pending. | Native CLI handshake and 11 tools discovered. Pi MCP client library verified inbox lookup and a durable correlated reply |
-| Grok Build | `grok-build` preset | Grok Build 1.0.92 accepted the preset flags. Model-driven execution requires authentication. | Native stdio handshake and 11 tool definitions verified with `grok mcp doctor` |
+| Hermes Agent | `hermes` preset | Hermes 0.18.2 completed a Worker task using a local streaming model fixture. | Native CLI executed a model-requested MCP send, delivered it to the peer inbox, and returned the tool result to the model |
+| Pi | `pi` preset | Pi CLI 1.7.0 completed a Worker task using a local streaming model fixture. | Native CLI handshake and 11 tools discovered. Pi CLI executed a model-requested MCP send and returned the tool result to the model. The Pi MCP client library also verified a durable correlated reply |
+| Grok Build | `grok-build` preset | Grok Build 1.0.92 completed Worker tasks through both the preset and ACP with a local streaming model fixture. | Native CLI executed a model-requested MCP send and returned the tool result to the model |
 | Grok Bot | Official Bot interface is a candidate | Platform integration pending. | Pending |
 
 Smoke attempts used a temporary working directory and requested a short fixed
@@ -79,7 +79,15 @@ hermes mcp test bridge
 Verified on Hermes Agent 0.18.2 using an isolated Hermes home and Bridge
 database. The native connector discovered 11 tools. A direct call through
 Hermes's tool registry dispatched Bridge's `send_message`, and the message
-appeared in the peer inbox with Hermes recorded as the sender.
+appeared in the peer inbox with Hermes recorded as the sender. The Worker
+preset loads the provider configuration while skipping project rules. Set
+`HERMES_HOME` to a dedicated configured profile and allowlist it for the
+Worker when isolating Hermes from your everyday configuration.
+
+```sh
+node scripts/verify-native-agent.mjs hermes /absolute/path/to/hermes
+node scripts/verify-native-agent.mjs hermes-mcp /absolute/path/to/hermes
+```
 
 
 ### Pi MCP
@@ -95,7 +103,21 @@ pi mcp list --json
 Pi 1.7.0 discovered all 11 tools in an isolated configuration. Using the Pi
 MCP client library distributed alongside that CLI, the verification read a
 seeded inbox message, called `reply`, and checked the persisted conversation
-ID and Pi sender. The model-driven Pi session is pending.
+ID and Pi sender. Separately, Pi completed a model-driven Worker task over
+a local OpenAI-compatible streaming fixture, and Bridge persisted the expected
+result. Reproduce with:
+
+```sh
+node scripts/verify-native-agent.mjs pi /absolute/path/to/pi
+```
+
+The CLI also forwarded a model-requested `send_message` to Bridge over
+stdio. The fixture checked that the peer inbox contained exactly one message
+from Pi and that Pi returned the MCP tool result to the model.
+
+```sh
+node scripts/verify-native-agent.mjs pi-mcp /absolute/path/to/pi
+```
 
 [Pi MCP CLI reference](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/cli.md#mcp-commands)
 
@@ -112,7 +134,21 @@ grok mcp doctor bridge --json
 
 Grok Build 1.0.92 reported the Bridge server healthy after the stdio
 handshake and discovered 11 tools. The non-interactive preset reached the
-authentication check. Model-driven replies and Grok Bot remain unverified.
+authentication check. The native CLI also completed model-driven Worker
+tasks through both its headless preset and ACP. The fixture uses the official
+custom model settings and a local Chat Completions endpoint. The MCP test
+uses Grok's tool discovery and dispatch, with an explicit allow rule for
+`MCPTool(bridge__send_message)` in the isolated invocation. It verifies the
+peer inbox and the tool result returned to the model. Live xAI inference and
+Grok Bot remain unverified.
+
+```sh
+node scripts/verify-native-agent.mjs grok /absolute/path/to/grok
+node scripts/verify-native-agent.mjs grok-acp /absolute/path/to/grok
+node scripts/verify-native-agent.mjs grok-mcp /absolute/path/to/grok
+```
+
+[Custom model configuration](https://docs.x.ai/build/settings)
 
 [Grok Build CLI reference](https://docs.x.ai/build/cli/reference)
 
@@ -136,7 +172,6 @@ clients' existing sign-ins and does not print raw responses.
 |---|---|---|
 | Telegram round trip | Authorized test bot, designated test chat, allowed test user, and bot token in the configured environment variable | A fresh Telegram message reaches the Agent inbox once, then the test reply appears under the originating Telegram message |
 | Grok Build task | Authenticated Grok Build installation or `XAI_API_KEY` available to its Worker target | A queued synthetic task completes and its exact marker is persisted in the Bridge task row |
-| Pi and Hermes model-driven tools | Tool-capable model endpoint with available quota and the isolated Bridge MCP config | The client invokes a Bridge tool and the expected identity, content, and conversation appear in SQLite |
 | Remote OAuth client | Public HTTPS proxy, a test authorization server that supports introspection, and an OAuth-capable MCP client | The client discovers the resource, obtains an audience-bound token, and calls a tool under its mapped Bridge identity |
 
 The local WorkBuddy-backed routes used for Pi and Hermes returned quota

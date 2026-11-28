@@ -10,6 +10,7 @@ export interface CommandTarget {
   env?: Record<string, string>
   promptMode?: 'stdin' | 'argument' | 'acp'
   promptFlag?: string
+  acpAuthMethod?: string
 }
 
 const maxOutput = 262_144
@@ -68,7 +69,7 @@ function execute(task: Task, target: CommandTarget, isCancellationRequested: () 
     })
     checkCancellation()
     if (target.promptMode === 'acp') {
-      runAcpTurn(child, target.cwd, task.prompt, maxOutput).then(result => {
+      runAcpTurn(child, target.cwd, task.prompt, maxOutput, target.acpAuthMethod).then(result => {
         acpResult = result
         child.kill('SIGTERM')
       }, error => {

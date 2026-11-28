@@ -59,6 +59,17 @@ The one-shot model run stopped at `MISSING_CREDENTIAL` for DeepSeek.
 
 ## WorkBuddy and WorkBuddy AI MCP
 
+WorkBuddy desktop exposes local and cloud MCP connectors in the app.
+Tencent also publishes an outbound integration for **WorkBuddy Enterprise
+Managed Agents**. Its control plane creates a session and obtains a token.
+Its ACP data plane pairs an SSE stream with JSON-RPC HTTP requests. Treat
+this as a separate hosted transport and track its execution evidence
+separately from desktop MCP.
+
+- [Tencent WorkBuddy desktop MCP setup](https://docs.ardot.tencent.com/ardot-mcp/ide-integration.html)
+- [Tencent WorkBuddy Managed Agents connection flow](https://cloud.tencent.com/document/product/1831/140759)
+
+
 Add a server with `type: "stdio"`, `command`, and `args` under
 `mcpServers` in the app's `mcp.json`. For WorkBuddy, the file is in
 `WORKBUDDY_CONFIG_DIR` or `~/.workbuddy`. For WorkBuddy AI it is in
@@ -163,15 +174,29 @@ behavior to the CLI's configuration and adds no approval override.
 
 Targets with a native ACP stdio entry point can declare `promptMode: "acp"`
 and their documented start arguments. The adapter uses ACP v1 and the
-official TypeScript SDK. Kimi Code 2.8.1 and Goose 1.61.1 each accepted
-a Worker task through a real ACP session and returned the expected durable
+official TypeScript SDK. Kimi Code 2.8.1, Goose 1.61.1, Qwen Code 0.29.0,
+and OpenCode 1.19.6 each accepted a Worker task through a real ACP session and returned the expected durable
 result using a deterministic HTTP model fixture. Reproduce with:
 
 ```sh
-node scripts/verify-native-acp.mjs kimi /absolute/path/to/kimi
-node scripts/verify-native-acp.mjs goose /absolute/path/to/goose
+node scripts/verify-native-agent.mjs kimi /absolute/path/to/kimi
+node scripts/verify-native-agent.mjs goose /absolute/path/to/goose
+node scripts/verify-native-agent.mjs qwen /absolute/path/to/qwen
+node scripts/verify-native-agent.mjs opencode /absolute/path/to/opencode
+node scripts/verify-native-agent.mjs dsh /absolute/path/to/dsh
 ```
+
+DeepSeek Harness also completed the Worker round trip via `dsh --profile acp`
+using a local streaming DeepSeek Messages fixture.
 
 The fixture verifies the real binary and Bridge Worker without a live model
 account. Each additional ACP implementation needs its own interoperability
 evidence.
+
+Grok Build 1.0.92 starts ACP v1 with `grok agent stdio`. The unauthenticated
+binary advertised `grok.com` during the isolated initialization probe.
+A Grok target that requires ACP authentication can select an advertised
+method via `acpAuthMethod`. Live authenticated ACP execution still needs a
+configured Grok account.
+
+[Grok ACP authentication reference](https://docs.x.ai/build/cli/headless-scripting#acp)

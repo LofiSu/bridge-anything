@@ -266,3 +266,10 @@ and stores the returned text. Bridge declines ACP permission requests and
 offers no client filesystem or terminal capabilities. The selected Agent's
 own workspace access and permissions also apply. Timeouts and cancellation
 use the Worker process lifecycle.
+
+If the ACP server requires an explicit authentication request, add
+`acpAuthMethod` to the target using the method ID advertised at initialization.
+Bridge rejects an unavailable method and asks the Agent to use its headless
+authentication flow before starting the session. Configure any required
+credentials through the Agent's credentials store or the target's environment
+allowlist. The method ID itself is a non-secret string.

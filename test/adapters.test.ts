@@ -11,6 +11,8 @@ test('built-in CLI presets choose explicit one-shot invocation and prompt transp
   assert.ok(codex.args.includes('read-only'))
   assert.equal(cliPreset('hermes').promptFlag, '--query=')
   assert.equal(cliPreset('hermes').promptMode, 'argument')
+  assert.ok(cliPreset('hermes').args.includes('--ignore-rules'))
+  assert.ok(!cliPreset('hermes').args.includes('--safe-mode'))
   assert.deepEqual(cliPreset('pi'), { args: ['--print', '--no-tools', '--no-extensions'], promptMode: 'stdin' })
 })
 

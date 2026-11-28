@@ -49,9 +49,12 @@ const configSchema = z.object({
     cwd: z.string().min(1),
     timeoutMs: z.number().int().min(1).max(600_000).default(120_000),
     inheritEnv: z.array(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/)).default([]),
+    acpAuthMethod: z.string().trim().min(1).max(128).optional(),
     promptMode: z.enum(['stdin', 'argument', 'acp']).optional(),
   }).refine(entry => !entry.preset || (!entry.args && !entry.promptMode),
-    'preset cannot be combined with args or promptMode')).default({}),
+    'preset cannot be combined with args or promptMode')
+    .refine(entry => entry.acpAuthMethod === undefined || entry.promptMode === 'acp',
+      'acpAuthMethod requires ACP mode')).default({}),
   routes: z.array(z.object({
     project: z.string().min(1),
     principal: z.string().min(1).optional(),
