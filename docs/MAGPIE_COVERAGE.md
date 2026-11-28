@@ -117,8 +117,15 @@ The planner accepts profile IDs such as `hermes#profile-name`.
 Set the target's preset to `cursor` for one-shot read-only Ask-mode tasks.
 Cursor CLI version 2026.10.22-27dcf5f advertises the preset flags and
 recognized a Bridge server in a temporary project's `.cursor/mcp.json`.
-It requires per-server approval before listing the tools. The experiment
-stopped at that approval gate.
+In an isolated user directory, explicitly approving the test server enabled
+native tool discovery. The Bridge process observed initialization and
+`tools/list`, and Cursor listed all 11 tools. Running an authenticated
+Worker task and dispatching a model-requested tool remain pending.
+
+```sh
+cursor-agent mcp enable bridge
+cursor-agent mcp list-tools bridge
+```
 
 [Cursor CLI and MCP documentation](https://cursor.com/docs/cli/using)
 
