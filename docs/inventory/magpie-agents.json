@@ -84,7 +84,7 @@
     },
     {
       "constructor": "goose",
-      "bridgeVerification": "upstream-headless-command"
+      "bridgeVerification": "native-mcp-discovery"
     },
     {
       "constructor": "cursor",
