@@ -658,3 +658,10 @@ expected output from the succeeded task. Live model execution remains
 pending.
 
 [GitHub Copilot CLI MCP configuration](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers)
+
+Reproduce both checks with the official CLI and the local fixture:
+
+```sh
+node scripts/verify-native-agent.mjs copilot-mcp /absolute/path/to/copilot
+node scripts/verify-native-agent.mjs copilot-acp /absolute/path/to/copilot
+```
