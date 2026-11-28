@@ -264,7 +264,7 @@
     },
     {
       "constructor": "workbuddy",
-      "bridgeVerification": "native-mcp-discovery"
+      "bridgeVerification": "native-mcp-dispatch"
     },
     {
       "constructor": "workbuddyAI",

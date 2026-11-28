@@ -16,7 +16,7 @@ const database = join(directory, 'bridge.sqlite')
 const config = join(directory, 'bridge.json')
 const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
 const requestFile = join(directory, 'request.json')
-const marker = 'BRIDGE_WORKBUDDY_OK'
+const marker = 'BRIDGEWORKBUDDYOK'
 const bridge = new Bridge(database, grants)
 try {
   if (operation === 'prepare') {
