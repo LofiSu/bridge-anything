@@ -65,3 +65,9 @@ test('Crush preset runs one quiet turn and protects positional prompts', () => {
     args: ['run', '--quiet', '--'], promptMode: 'argument',
   })
 })
+
+test('ZCode preset binds the prompt value and uses plan mode', () => {
+  assert.deepEqual(cliPreset('zcode'), {
+    args: ['--mode', 'plan', '--no-color'], promptMode: 'argument', promptFlag: '--prompt=',
+  })
+})

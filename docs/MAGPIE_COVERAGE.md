@@ -468,6 +468,10 @@ After enabling the CLI's MCP feature, the model saw
 `mcp__bridge-zcode__send_message`, received its tool result, and a fresh
 Bridge database contained exactly one message from the `zcode` principal.
 
+Set `preset: "zcode"` on a Worker target to start the CLI in plan mode
+and bind the task to `--prompt=` in one argument. The built-in preset
+passed the local fixture test with ZCode CLI 0.17.1.
+
 A separate Worker run used the same local model fixture and a command
 target with `promptMode: "argument"`. Its argument list ended in
 `"--mode", "plan", "--no-color", "--prompt"` so Bridge could append the
