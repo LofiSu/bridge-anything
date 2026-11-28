@@ -220,7 +220,7 @@
     },
     {
       "constructor": "vibe",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-mcp-discovery-and-fixture-worker"
     },
     {
       "constructor": "bub",

@@ -559,3 +559,21 @@ Reproduce the Crush Worker and MCP checks with the installed binary:
 node scripts/verify-native-agent.mjs crush /absolute/path/to/crush
 node scripts/verify-native-agent.mjs crush-mcp /absolute/path/to/crush
 ```
+
+## Mistral Vibe
+
+Vibe 3.1.5 discovered Bridge's stdio MCP tools in an isolated
+`VIBE_HOME`. Add a `[[mcp_servers]]` entry to `config.toml` with
+`name = "bridge"`, `transport = "stdio"`, and the Bridge command and
+arguments for a dedicated `vibe` identity. Vibe cached the descriptor
+for `send_message`. Its model request exposed a tool discovery function
+instead of listing the Bridge message tool directly. Native dispatch
+remains pending.
+
+A separate Bridge Worker run used `args: ["--prompt"]` and
+`promptMode: "argument"` with the isolated profile and a local
+OpenAI-compatible model fixture. The fixture returned streaming token
+usage. The Worker completed successfully, and a fresh Bridge connection
+read the expected task output. Live provider execution remains pending.
+
+[Mistral Vibe documentation](https://github.com/mistralai/mistral-vibe)
