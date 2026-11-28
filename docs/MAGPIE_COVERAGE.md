@@ -362,5 +362,11 @@ published SHA-256. Adding its directory to PATH resolved Magpie 0.1.4174's
 `~/.kiro/settings/mcp.json` in an isolated home. An SDK client launched
 the written command and listed all 11 tools. Kiro's native `mcp add`
 command required login, so native Kiro discovery and dispatch remain pending.
+With Kiro on the temporary PATH, a repeat of the full batch registered
+36 of 43 targets and preserved the Claude to WorkBuddy routed reply.
+A separate `kiro-cli acp` probe negotiated ACP v1 and advertised
+`kiro-login`. Session creation required a CLI login or `KIRO_API_KEY`.
+An authenticated Worker target can use `args: ["acp"]` and
+`promptMode: "acp"`. Task execution remains pending.
 
-[Official Kiro CLI installation](https://kiro.dev/docs/getting-started/installation/)
+[Official Kiro CLI installation](https://kiro.dev/docs/getting-started/installation/) · [Kiro ACP documentation](https://kiro.dev/docs/cli/acp/)
