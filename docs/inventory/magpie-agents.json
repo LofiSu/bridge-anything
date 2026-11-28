@@ -136,7 +136,7 @@
     },
     {
       "constructor": "dsh",
-      "bridgeVerification": "native-mcp-discovery-and-fixture-worker"
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker"
     },
     {
       "constructor": "dsbot",
