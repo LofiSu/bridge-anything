@@ -355,3 +355,12 @@ client configuration files and starts Bridge with their exact commands.
 An SDK client sends from the Claude identity and verifies that a reply
 from the WorkBuddy identity retains the conversation ID. This round trip
 passed on 0.1.4174. Native agent-side execution has separate coverage evidence.
+
+Kiro CLI 3.7.1 was tested using the official macOS archive with its
+published SHA-256. Adding its directory to PATH resolved Magpie 0.1.4174's
+`kiro-cli` installation check. Magpie wrote the Bridge entry to
+`~/.kiro/settings/mcp.json` in an isolated home. An SDK client launched
+the written command and listed all 11 tools. Kiro's native `mcp add`
+command required login, so native Kiro discovery and dispatch remain pending.
+
+[Official Kiro CLI installation](https://kiro.dev/docs/getting-started/installation/)
