@@ -71,3 +71,9 @@ test('ZCode preset binds the prompt value and uses plan mode', () => {
     args: ['--mode', 'plan', '--no-color'], promptMode: 'argument', promptFlag: '--prompt=',
   })
 })
+
+test('Vibe preset uses the configured approval policy and binds the prompt value', () => {
+  assert.deepEqual(cliPreset('vibe'), {
+    args: [], promptMode: 'argument', promptFlag: '--prompt=',
+  })
+})
