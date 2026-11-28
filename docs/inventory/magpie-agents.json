@@ -148,7 +148,7 @@
     },
     {
       "constructor": "commandCode",
-      "bridgeVerification": "native-mcp-registration-and-acp-init"
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker"
     },
     {
       "constructor": "fx",
