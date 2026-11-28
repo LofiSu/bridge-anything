@@ -129,3 +129,16 @@ The script enqueues two synthetic prompts in a temporary project and launches
 the standard Worker CLI with each built-in preset. It verifies that each job
 finishes successfully and that the exact response is persisted. It uses the
 clients' existing sign-ins and does not print raw responses.
+
+## Live verification requirements
+
+| Scenario | Required setup | Passing evidence |
+|---|---|---|
+| Telegram round trip | Authorized test bot, designated test chat, allowed test user, and bot token in the configured environment variable | A fresh Telegram message reaches the Agent inbox once, then the test reply appears under the originating Telegram message |
+| Grok Build task | Authenticated Grok Build installation or `XAI_API_KEY` available to its Worker target | A queued synthetic task completes and its exact marker is persisted in the Bridge task row |
+| Pi and Hermes model-driven tools | Tool-capable model endpoint with available quota and the isolated Bridge MCP config | The client invokes a Bridge tool and the expected identity, content, and conversation appear in SQLite |
+| Remote OAuth client | Public HTTPS proxy, a test authorization server that supports introspection, and an OAuth-capable MCP client | The client discovers the resource, obtains an audience-bound token, and calls a tool under its mapped Bridge identity |
+
+The local WorkBuddy-backed routes used for Pi and Hermes returned quota
+errors during live testing on 2026-11-28. The native transport and direct
+MCP tool checks above remain reproducible without model credentials.
