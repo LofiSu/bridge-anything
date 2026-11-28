@@ -85,8 +85,22 @@ Add a server with `type: "stdio"`, `command`, and `args` under
 `mcpServers` in the app's `mcp.json`. For WorkBuddy, the file is in
 `WORKBUDDY_CONFIG_DIR` or `~/.workbuddy`. For WorkBuddy AI it is in
 `~/.workbuddy-ai`. Use a separate Bridge principal for each. Enable the
-server in the corresponding app to approve its command. The operator's
-existing app and configuration were left untouched during verification.
+server in the corresponding app to approve its command.
+
+In WorkBuddy 5.11.3, the desktop path is **Experts · Skills · Connectors →
+Connectors → Custom connectors → Add MCP**. The editor identifies
+`~/.workbuddy/mcp.json` as its configuration file. Prepare a disposable
+message and connector entry, then merge only the generated server entry into
+the editor and send the generated task prompt in a new test chat.
+
+```sh
+node scripts/verify-workbuddy.mjs prepare
+node scripts/verify-workbuddy.mjs check /absolute/path/to/generated-fixture
+```
+
+The check requires exactly one reply from WorkBuddy in the original
+conversation. The fixture has passed with a generic stdio MCP client.
+WorkBuddy desktop tool dispatch remains pending.
 
 [Magpie's pinned MCP target configuration](https://github.com/yetone/magpie/blob/be235c22bd34265e1229dd011095ee06dea65949/internal/library/targets.go)
 
