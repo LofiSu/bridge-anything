@@ -5,7 +5,7 @@
 | Claude Code | `claude-code` preset | CLI 2.1.332 present. | Native stdio MCP inbox lookup and correlated reply verified against a synthetic Bridge message |
 | Codex CLI | `codex` preset | CLI 0.169.0-alpha.11.1 present. | Native stdio MCP inbox lookup and correlated reply verified in the same Claude Code to Codex conversation |
 | Hermes Agent | `hermes` preset | CLI 0.18.2 present. Model-driven execution pending. | Native stdio handshake, 11 tools discovered, and direct Hermes registry dispatch of `send_message` verified against the persisted peer inbox |
-| Pi | `pi` preset | Invocation based on upstream docs. CLI unavailable in the test environment. | MCP handshake and exchange pending |
+| Pi | `pi` preset | Pi CLI 1.7.0 installed in a temporary directory. Model-driven execution pending. | Native CLI handshake and 11 tools discovered. Pi MCP client library verified inbox lookup and a durable correlated reply |
 | Grok Build | `grok-build` preset | Invocation based on upstream headless docs. CLI unavailable in the test environment. | MCP handshake and exchange pending |
 | Grok Bot | Official Bot interface is a candidate | Platform integration pending. | Pending |
 
@@ -80,3 +80,21 @@ Verified on Hermes Agent 0.18.2 using an isolated Hermes home and Bridge
 database. The native connector discovered 11 tools. A direct call through
 Hermes's tool registry dispatched Bridge's `send_message`, and the message
 appeared in the peer inbox with Hermes recorded as the sender.
+
+
+### Pi MCP
+
+Grant a Bridge identity named `pi` access to the intended project and
+register the stdio server:
+
+```sh
+pi mcp add bridge --exposure direct -- /absolute/path/to/node /absolute/path/to/bridge-anything/src/cli.ts mcp /absolute/path/to/bridge.json pi
+pi mcp list --json
+```
+
+Pi 1.7.0 discovered all 11 tools in an isolated configuration. Using the Pi
+MCP client library distributed alongside that CLI, the verification read a
+seeded inbox message, called `reply`, and checked the persisted conversation
+ID and Pi sender. The model-driven Pi session is pending.
+
+[Pi MCP CLI reference](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/cli.md#mcp-commands)
