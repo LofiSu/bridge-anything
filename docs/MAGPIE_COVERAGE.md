@@ -734,3 +734,9 @@ model fixture:
 node scripts/verify-native-agent.mjs openclaw /absolute/path/to/openclaw
 node scripts/verify-native-agent.mjs openclaw-mcp /absolute/path/to/openclaw
 ```
+
+Set `preset: "openclaw"` on a Worker target for an isolated
+`openclaw agent exec --json` turn. Configure the intended provider in
+OpenClaw. Two sequential tasks tested in one Worker configuration had
+distinct session IDs, and the second model request did not contain the
+first task's prompt. Bridge stores the JSON envelope as the task result.
