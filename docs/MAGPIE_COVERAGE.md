@@ -67,3 +67,19 @@ server in the corresponding app to approve its command. The operator's
 existing app and configuration were left untouched during verification.
 
 [Magpie's pinned MCP target configuration](https://github.com/yetone/magpie/blob/be235c22bd34265e1229dd011095ee06dea65949/internal/library/targets.go)
+
+## Generate separate Magpie registrations
+
+Use the current CLI to produce a JSON plan for agents that Magpie's Library
+can configure:
+
+```sh
+bridge-anything magpie-plan ./bridge.json claude=claude codex=codex dsh=deepseek-harness
+```
+
+Use canonical Magpie Agent IDs and a distinct Bridge principal for each.
+The command validates the principals against the Bridge config and prints
+argument arrays. It does not run Magpie or write agent settings. Each array
+targets one Magpie agent and marks the entry local to this machine. Review
+the arguments before running a registration, then verify the connection
+in that agent.
