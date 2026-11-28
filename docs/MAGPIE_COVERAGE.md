@@ -848,3 +848,33 @@ settings API observed in 0.4.609, which may change between versions.
 
 [Alma MCP settings](https://alma.now/docs/settings/mcp) ·
 [Alma server guide](https://alma.now/docs/guide/server)
+
+
+## Muse Code
+
+Meta Muse Code 1.4.25-R9361.1 initialized Bridge over stdio and
+requested `tools/list` in a disposable Git workspace. The test used the
+official macOS arm64 binary and checked its SHA-256 against Meta's
+release manifest.
+
+Register Bridge in a trusted test project:
+
+```sh
+muse mcp add bridge --project -- /absolute/path/to/node /absolute/path/to/bridge-anything/dist/cli.js mcp /absolute/path/to/bridge.json muse
+```
+
+Grant the `muse` identity access to the project. Project-scoped connectors
+load when the workspace is trusted. For a one-time run in a disposable
+workspace, `muse exec --trust-workspace` supplies that trust for the run.
+
+The `muse-code` Worker preset uses headless `muse exec`, with shell and
+workspace write tools disabled. For an isolated model-free fixture,
+configure the command explicitly as
+`exec --provider echo --preset empty --no-foreign-personal-context --no-session-log --disable-write --disable-shell --`
+with `promptMode: "argument"`. The verified Worker run preserved a
+prompt starting with two hyphens and persisted the exact echo reply.
+Model-driven Bridge tool calls and authenticated provider runs remain
+unverified.
+
+[Muse Code documentation](https://dev.meta.ai/docs/muse-code) ·
+[Magpie's Muse Code integration](https://usemagpie.ai/docs/muse-code)

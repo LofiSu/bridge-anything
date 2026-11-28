@@ -90,3 +90,10 @@ test('JCode preset runs one quiet JSON turn with base tools disabled', () => {
     promptMode: 'argument',
   })
 })
+
+test('Muse Code preset sends one literal prompt without shell or write tools', () => {
+  assert.deepEqual(cliPreset('muse-code'), {
+    args: ['exec', '--no-foreign-personal-context', '--no-session-log', '--disable-write', '--disable-shell', '--'],
+    promptMode: 'argument',
+  })
+})
