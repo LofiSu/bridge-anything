@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import test from 'node:test'
 import { Bridge } from '../src/core/bridge.ts'
 import { receiveWebhook } from '../src/channels/webhook.ts'
@@ -20,5 +23,45 @@ test('signed webhook deliveries use a configured identity and are idempotent', (
     assert.deepEqual(bridge.inbox('agent', 'demo'), [first])
   } finally {
     bridge.close()
+  }
+})
+
+test('signed webhook replays keep the original message and reply after reopening SQLite', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'bridge-webhook-restart-'))
+  const database = join(directory, 'bridge.sqlite')
+  const grants = { hook: ['demo'], agent: ['demo'] }
+  const route = { sender: 'hook', project: 'demo', target: 'agent', secret: 'fixture-secret' }
+  const now = 1700000000
+  function receive(bridge: Bridge, text: string, timestamp: number) {
+    const body = Buffer.from(JSON.stringify({ body: text }))
+    const signature = createHmac('sha256', route.secret)
+      .update(`${timestamp}.event-restart.`).update(body).digest('hex')
+    return receiveWebhook(bridge, route, body, 'event-restart', String(timestamp), signature, timestamp)
+  }
+
+  try {
+    const first = new Bridge(database, grants)
+    const accepted = (() => {
+      try {
+        const message = receive(first, 'Build finished', now)
+        const reply = first.reply('agent', message.id, 'Acknowledged', 'reply')
+        return { message, reply }
+      } finally {
+        first.close()
+      }
+    })()
+
+    const reopened = new Bridge(database, grants)
+    try {
+      assert.deepEqual(receive(reopened, 'Build finished', now + 600), accepted.message)
+      assert.throws(() => receive(reopened, 'Different payload', now + 600), /idempotency conflict/)
+      assert.deepEqual(reopened.inbox('agent', 'demo'), [accepted.message])
+      assert.deepEqual(reopened.inbox('hook', 'demo'), [accepted.reply])
+      assert.equal(accepted.reply.conversation, accepted.message.conversation)
+    } finally {
+      reopened.close()
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
   }
 })
