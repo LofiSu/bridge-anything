@@ -1042,3 +1042,36 @@ session creation remain unverified.
 [Command Code CLI](https://commandcode.ai/docs/reference/cli) ·
 [Headless authentication](https://commandcode.ai/docs/headless) ·
 [Command Code ACP](https://commandcode.ai/docs/acp)
+
+
+## Reasonix
+
+The official Reasonix 2.61.0 CLI loaded Bridge from a project
+`.mcp.json` after explicitly approving that connector. A local streaming
+model invoked `mcp-tool:bridge/send_message` through Reasonix's
+`use_capability` tool. The message was persisted as `reasonix`,
+and the returned tool result contained its exact ID.
+
+```json
+{
+  "mcpServers": {
+    "bridge": {
+      "command": "/absolute/path/to/node",
+      "args": ["/absolute/path/to/bridge-anything/dist/cli.js", "mcp", "/absolute/path/to/bridge.json", "reasonix"]
+    }
+  }
+}
+```
+
+Grant the `reasonix` principal access to the project, then run
+`reasonix mcp enable bridge` from the project directory.
+
+The `reasonix` Worker preset uses a read-only `reasonix run` with
+plain final output. The preset completed a real Worker task using the
+official binary and a local streaming model, with a prompt starting
+with two hyphens. Allowlist the configured provider key variable and
+`HOME` in the Worker environment. Include `REASONIX_HOME`,
+`REASONIX_STATE_HOME`, and `REASONIX_CACHE_HOME` when using overrides.
+Authenticated provider execution remains unverified.
+
+[Reasonix CLI and integration guide](https://github.com/indielab/Reasonix/blob/main-v2/docs/GUIDE.md)

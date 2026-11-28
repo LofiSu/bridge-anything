@@ -144,7 +144,7 @@
     },
     {
       "constructor": "reasonix",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker"
     },
     {
       "constructor": "commandCode",
