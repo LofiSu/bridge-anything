@@ -100,7 +100,8 @@ node scripts/verify-workbuddy.mjs check /absolute/path/to/generated-fixture
 
 The check requires exactly one reply from WorkBuddy in the original
 conversation. The fixture has passed with a generic stdio MCP client.
-WorkBuddy desktop tool dispatch remains pending.
+WorkBuddy desktop 5.11.3 saved and trusted the generated connector and
+reported all 11 tools enabled. Desktop tool dispatch remains pending.
 
 [Magpie's pinned MCP target configuration](https://github.com/yetone/magpie/blob/be235c22bd34265e1229dd011095ee06dea65949/internal/library/targets.go)
 
