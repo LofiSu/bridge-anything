@@ -631,3 +631,20 @@ Native tool dispatch and authenticated task execution remain pending.
 
 [Factory Droid CLI reference](https://docs.factory.com/droid-cli/cli-reference) ·
 [Factory ACP configuration](https://docs.factory.com/ide-integrations)
+
+## GitHub Copilot CLI
+
+The official GitHub Copilot CLI 1.0.117 registered and read back the
+Bridge stdio configuration in a disposable home. Use a dedicated
+`copilot` principal with access to the intended Bridge project:
+
+```sh
+copilot mcp add bridge -- /absolute/path/to/node /absolute/path/to/bridge-anything/dist/cli.js mcp /absolute/path/to/bridge.json copilot
+copilot mcp get bridge --json
+```
+
+The command reported the user-level entry enabled and returned the
+expected executable and arguments. Native discovery, tool dispatch,
+and Worker execution remain pending.
+
+[GitHub Copilot CLI MCP configuration](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers)
