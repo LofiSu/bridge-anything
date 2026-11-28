@@ -294,10 +294,9 @@ context_window = 16000
       }),
     },
   }[agent]
-  const preset = { pi: 'pi', hermes: 'hermes', grok: 'grok-build', gemini: 'gemini', codebuddy: 'codebuddy', cline: 'cline' }[target]
+  const preset = { pi: 'pi', hermes: 'hermes', grok: 'grok-build', gemini: 'gemini', codebuddy: 'codebuddy', cline: 'cline', crush: 'crush' }[target]
   const args = { qwen: ['--acp'], dsh: ['--profile', 'acp'], 'grok-acp': ['--no-auto-update', 'agent', 'stdio'] }[target] ?? ['acp']
-  const argumentCommands = { crush: crushArgs, zcode: zcodeArgs }
-  const argumentArgs = argumentCommands[agent]
+  const argumentArgs = agent === 'zcode' ? zcodeArgs : undefined
   const timeoutMs = agent === 'hermes' ? 45000 : 18000
   const database = join(directory, 'bridge.sqlite')
   const config = join(directory, 'bridge.json')
@@ -316,6 +315,10 @@ context_window = 16000
         name: 'Fixture', type: 'completions', base_url: endpoint, api_key: 'fixture',
         models: [{ id: 'gpt-4o-mini', name: 'Fixture', context_window: 16000, default_max_tokens: 1000 }],
       } },
+      models: {
+        large: { provider: 'fixture', model: 'gpt-4o-mini' },
+        small: { provider: 'fixture', model: 'gpt-4o-mini' },
+      },
       options: { disable_metrics: true },
       ...(verifyMcp ? {
         mcp: { bridge: { type: 'stdio', command: process.execPath, args: [cli, 'mcp', config, principal] } },

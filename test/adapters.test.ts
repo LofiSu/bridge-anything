@@ -59,3 +59,9 @@ test('Kimi Code uses the current CLI single-prompt option without approval overr
     args: ['--output-format', 'text'], promptMode: 'argument', promptFlag: '--prompt=',
   })
 })
+
+test('Crush preset runs one quiet turn and protects positional prompts', () => {
+  assert.deepEqual(cliPreset('crush'), {
+    args: ['run', '--quiet', '--'], promptMode: 'argument',
+  })
+})

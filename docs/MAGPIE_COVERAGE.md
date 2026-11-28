@@ -534,6 +534,12 @@ test. The model fixture used a `completions` provider. The native
 turn exposed the Bridge tool and forwarded its result. Reopening Bridge
 confirmed one durable message from `crush` in the peer inbox.
 
+Set `preset: "crush"` on a Worker command target to run
+`crush run --quiet` with the task as a single positional argument.
+Configure the desired model and permissions in Crush before running the
+Worker. The built-in preset passed with the local fixture configured as
+both the primary and small model.
+
 A separate Worker test passed with that command's flags in `args` and
 `promptMode: "argument"`. The same test using Bridge's stdin mode
 exited with code 1. With the prompt passed as a positional argument,
