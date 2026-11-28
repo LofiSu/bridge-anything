@@ -1079,3 +1079,17 @@ After `pnpm build`, run
 both checks with an isolated Reasonix profile and a local streaming model.
 
 [Reasonix CLI and integration guide](https://github.com/indielab/Reasonix/blob/main-v2/docs/GUIDE.md)
+
+
+## Reasonix and Command Code interoperability
+
+Reasonix 2.61.0 sent a test handoff through its native MCP client.
+Command Code 1.93.5 read the persisted message through its own MCP
+client, used the returned message ID to reply, and Reasonix read the
+reply back. Both used separate Bridge principals. The test asserts
+that the two clients see the same conversation ID and that the model
+requests receive the persisted message and reply IDs.
+
+After `pnpm build`, run
+`node scripts/verify-cross-agent-mcp.mjs /absolute/path/to/reasonix /absolute/path/to/cmd`.
+The probe uses a local model fixture and temporary project configurations.
