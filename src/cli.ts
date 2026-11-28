@@ -49,7 +49,7 @@ const configSchema = z.object({
     cwd: z.string().min(1),
     timeoutMs: z.number().int().min(1).max(600_000).default(120_000),
     inheritEnv: z.array(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/)).default([]),
-    promptMode: z.enum(['stdin', 'argument']).optional(),
+    promptMode: z.enum(['stdin', 'argument', 'acp']).optional(),
   }).refine(entry => !entry.preset || (!entry.args && !entry.promptMode),
     'preset cannot be combined with args or promptMode')).default({}),
   routes: z.array(z.object({

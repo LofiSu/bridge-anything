@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { runAcpTurn } from '../adapters/acp.ts'
 import type { Task, Tasks } from './tasks.ts'
 
 export interface CommandTarget {
@@ -7,7 +8,7 @@ export interface CommandTarget {
   cwd: string
   timeoutMs: number
   env?: Record<string, string>
-  promptMode?: 'stdin' | 'argument'
+  promptMode?: 'stdin' | 'argument' | 'acp'
   promptFlag?: string
 }
 
@@ -28,6 +29,7 @@ function execute(task: Task, target: CommandTarget, isCancellationRequested: () 
     let bytes = 0
     let failure: Error | undefined
     let sentCancel = false
+    let acpResult: string | undefined
     function stop(error: Error) {
       failure ??= error
       child.kill('SIGKILL')
@@ -47,7 +49,7 @@ function execute(task: Task, target: CommandTarget, isCancellationRequested: () 
       if (bytes > maxOutput) stop(new Error('agent output limit exceeded'))
       else if (keep) output.push(chunk)
     }
-    child.stdout.on('data', chunk => collect(chunk, true))
+    if (target.promptMode !== 'acp') child.stdout.on('data', chunk => collect(chunk, true))
     child.stderr.on('data', chunk => collect(chunk, false))
     child.stdin.on('error', error => {
       if ((error as NodeJS.ErrnoException).code !== 'EPIPE') stop(error)
@@ -58,11 +60,23 @@ function execute(task: Task, target: CommandTarget, isCancellationRequested: () 
       clearTimeout(timer)
       if (sentCancel && signal === 'SIGKILL') reject(new TaskCancelled('agent process terminated'))
       else if (failure) reject(failure)
-      else if (code !== 0) reject(new Error(`agent exited with code ${code}`))
+      else if (target.promptMode === 'acp') {
+        if (acpResult === undefined) reject(new Error('ACP agent exited before completing the turn'))
+        else resolve(acpResult)
+      } else if (code !== 0) reject(new Error(`agent exited with code ${code}`))
       else resolve(Buffer.concat(output).toString('utf8'))
     })
     checkCancellation()
-    child.stdin.end(target.promptMode === 'argument' ? undefined : task.prompt)
+    if (target.promptMode === 'acp') {
+      runAcpTurn(child, target.cwd, task.prompt, maxOutput).then(result => {
+        acpResult = result
+        child.kill('SIGTERM')
+      }, error => {
+        stop(error instanceof Error ? error : new Error('ACP task failed'))
+      })
+    } else {
+      child.stdin.end(target.promptMode === 'argument' ? undefined : task.prompt)
+    }
   })
 }
 
