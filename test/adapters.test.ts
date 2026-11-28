@@ -38,3 +38,12 @@ test('CodeBuddy Code preset reads a one-shot task from stdin', () => {
     args: ['--print', '--tools', '', '--output-format', 'text'], promptMode: 'stdin',
   })
 })
+
+test('Gemini, Qwen and Goose presets send prompts over stdin', () => {
+  for (const kind of ['gemini', 'qwen'] as const) {
+    assert.deepEqual(cliPreset(kind), { args: ['--output-format', 'text'], promptMode: 'stdin' })
+  }
+  assert.deepEqual(cliPreset('goose'), {
+    args: ['run', '--quiet', '--no-session', '--instructions', '-'], promptMode: 'stdin',
+  })
+})
