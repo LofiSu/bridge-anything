@@ -187,6 +187,20 @@ the standard Worker CLI with each built-in preset. It verifies that each job
 finishes successfully and that the exact response is persisted. It uses the
 clients' existing sign-ins and does not print raw responses.
 
+### Telegram Bot API round trip
+
+Use a dedicated test Bot with no webhook or other poller, a designated test
+chat, and an authorized user in that chat. Set `BRIDGE_TELEGRAM_TEST_TOKEN`
+in the environment and run:
+
+```sh
+node scripts/verify-telegram.mjs <chat-id> <user-id>
+```
+
+Send the printed marker from the designated user within two minutes. The
+check uses a temporary SQLite database and validates the original and reply
+message IDs from the Bot API. It consumes updates on the test Bot.
+
 ## Live verification requirements
 
 | Scenario | Required setup | Passing evidence |
