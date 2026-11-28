@@ -19,10 +19,13 @@ for multiple clients would give them the same Bridge identity.
 
 - OpenCode 1.19.6 connected to Bridge over native stdio MCP in an isolated
   configuration. The `opencode` Worker preset uses `run` with one positional
-  prompt. Authenticated Worker execution remains pending.
+  prompt. The ACP Worker completed a task with a local streaming model.
+  Authenticated provider execution remains pending.
 - DeepSeek Harness 0.2.2-rc.5 ships a CLI that documents stdin in the
   headless profile. The `deepseek-harness` preset uses that entry point.
-  Native MCP initialization and tool listing passed. Live task execution stopped at the model credential check.
+  Native MCP initialization and tool listing passed. The ACP Worker completed
+  a task using a local streaming DeepSeek Messages endpoint. Live provider
+  execution remains pending.
 - WorkBuddy and WorkBuddy AI are separate Magpie entries. Magpie documents native MCP configuration for both. App-side approval and live task execution remain pending.
 - Keyorder is an explicitly requested entry. Its exact product and official
   interface have yet to be identified from the name.
@@ -55,7 +58,8 @@ Apply an explicit Cordis patch to the desired profile:
 Use `dsh --profile headless --patch ./bridge.patch.yml --dump-config` to
 check composition. The installed 0.2.2-rc.5 client sent initialization and
 `tools/list` over stdio with this patch in a temporary Harness home.
-The one-shot model run stopped at `MISSING_CREDENTIAL` for DeepSeek.
+The headless test reached the DeepSeek credential check. See the ACP
+verification below for the successful local model round trip.
 
 ## WorkBuddy and WorkBuddy AI MCP
 
@@ -186,7 +190,7 @@ node scripts/verify-native-agent.mjs opencode /absolute/path/to/opencode
 node scripts/verify-native-agent.mjs dsh /absolute/path/to/dsh
 ```
 
-DeepSeek Harness also completed the Worker round trip via `dsh --profile acp`
+DeepSeek Harness 0.2.2-rc.5 also completed the Worker round trip via `dsh --profile acp`
 using a local streaming DeepSeek Messages fixture.
 
 The fixture verifies the real binary and Bridge Worker without a live model

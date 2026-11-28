@@ -17,3 +17,14 @@ jobs:
       - run: pnpm test
       - run: pnpm build
       - run: node dist/cli.js --help
+      - name: Verify pinned Magpie coverage
+        run: |
+          set -euo pipefail
+          revision="$(node -p "require('./docs/inventory/magpie-agents.json').upstreamRevision")"
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+          source_dir="$(mktemp -d)"
+          trap 'rm -rf "$source_dir"' EXIT
+          base_url="https://raw.githubusercontent.com/yetone/magpie/$revision/internal"
+          curl --fail --silent --show-error --retry 3 "$base_url/agent/agents.go" -o "$source_dir/agents.go"
+          curl --fail --silent --show-error --retry 3 "$base_url/library/targets.go" -o "$source_dir/targets.go"
+          node scripts/check-magpie-inventory.mjs "$source_dir/agents.go" "$source_dir/targets.go"
