@@ -949,8 +949,14 @@ To repeat the server check, run `pnpm build` and start the official
 `HANA_PORT`, and a local test `HANA_TOKEN`. In the same environment run
 `node scripts/verify-hanako-mcp.mjs 29461` if using port 29461.
 The verifier exercises the 0.450.0 connector API and removes its temporary
-registration when done. Model-driven Bridge MCP dispatch remains
-unverified.
+registration when done.
+
+A separate read-only HanaAgent session used a local streaming model to
+call Bridge's `inbox_list`. The model received the exact persisted peer
+message in the tool result. The fixture enabled the connector and pinned
+the inbox tool for the HanaAgent identity. It used the connector's
+allowlist mode with `trustReadOnlyHint` enabled. Bridge advertises its
+five read-only MCP tools as such. Model-driven writes remain unverified.
 
 Bridge's HanaAgent Worker adapter completed a delegated task on the
 official 0.450.0 server with a loopback OpenAI-compatible model fixture.

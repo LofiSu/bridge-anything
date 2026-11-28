@@ -31,7 +31,13 @@ test('two MCP processes exchange messages using configured identities', async ()
   try {
     await Promise.all(clients.map(({ client, transport }) => client.connect(transport)))
     const [claude, codex] = clients.map(({ client }) => client)
-    assert.ok((await claude.listTools()).tools.some(tool => tool.name === 'send_message'))
+    const { tools } = await claude.listTools()
+    assert.ok(tools.some(tool => tool.name === 'send_message'))
+    const readers = tools.filter(tool => tool.annotations?.readOnlyHint === true)
+    assert.deepEqual(readers.map(tool => tool.name).sort(), [
+      'inbox_list', 'memory_get', 'memory_list', 'targets_list', 'task_get',
+    ])
+    assert.ok(readers.every(tool => tool.annotations?.openWorldHint === false))
     const discovery = await claude.callTool({ name: 'targets_list', arguments: { project: 'demo' } })
     assert.deepEqual(discovery.structuredContent, { targets: [
       { id: 'claude', canDelegate: false }, { id: 'codex', canDelegate: true },
