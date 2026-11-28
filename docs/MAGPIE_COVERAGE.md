@@ -158,12 +158,14 @@ authentication configured for the local endpoint. A separate run verified a
 model-requested `send_message` through native MCP, exactly one durable
 peer message, and the tool result returned to Gemini's model endpoint. Qwen Code also
 completed this MCP round trip using native deferred tool discovery and
-dispatch, with the test invocation allowing the Bridge send tool.
+dispatch, with the test invocation allowing the Bridge send tool. Goose
+1.61.1 completed the same round trip using only the Bridge stdio extension.
 
 ```sh
 node scripts/verify-native-agent.mjs gemini /absolute/path/to/gemini
 node scripts/verify-native-agent.mjs gemini-mcp /absolute/path/to/gemini
 node scripts/verify-native-agent.mjs qwen-mcp /absolute/path/to/qwen
+node scripts/verify-native-agent.mjs goose-mcp /absolute/path/to/goose
 ```
 
 - [Gemini CLI headless reference](https://geminicli.com/docs/cli/headless/)
