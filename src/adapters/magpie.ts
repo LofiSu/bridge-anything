@@ -11,7 +11,7 @@ export function planMagpieRegistrations(
   const agents = new Set<string>()
   const identities = new Set<string>()
   return mappings.map(mapping => {
-    const match = /^([a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127})=([^=]+)$/.exec(mapping)
+    const match = /^([a-zA-Z0-9][a-zA-Z0-9_.:#-]{0,127})=([^=]+)$/.exec(mapping)
     if (!match) throw new Error('invalid agent=principal mapping')
     const [, agent, principal] = match
     if (['all', 'none'].includes(agent.toLowerCase())) throw new Error('use a single Magpie agent ID')

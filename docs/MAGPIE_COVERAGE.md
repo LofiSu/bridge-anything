@@ -83,3 +83,19 @@ argument arrays. It does not run Magpie or write agent settings. Each array
 targets one Magpie agent and marks the entry local to this machine. Review
 the arguments before running a registration, then verify the connection
 in that agent.
+
+The inventory also records 43 literal Agent IDs with a direct MCP file
+mapping in the pinned Magpie Library source. This count excludes dynamic
+profiles, plugins, aliases, shared configurations and WSL targets. It
+describes configuration paths; each Agent still needs a connection check.
+The planner accepts profile IDs such as `hermes#profile-name`.
+
+## Cursor CLI
+
+Set the target's preset to `cursor` for one-shot read-only Ask-mode tasks.
+Cursor CLI version 2026.10.22-27dcf5f advertises the preset flags and
+recognized a Bridge server in a temporary project's `.cursor/mcp.json`.
+It requires per-server approval before listing the tools. The experiment
+stopped at that approval gate.
+
+[Cursor CLI and MCP documentation](https://cursor.com/docs/cli/using)

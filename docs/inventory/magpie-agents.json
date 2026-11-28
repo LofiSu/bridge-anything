@@ -390,5 +390,61 @@
   ],
   "explicitlyRequestedUnresolved": [
     "Keyorder"
-  ]
+  ],
+  "libraryMcpTargets": {
+    "source": "internal/library/targets.go",
+    "literalIds": [
+      "agy",
+      "alma",
+      "antigravity",
+      "atomcode",
+      "bub",
+      "cindy",
+      "claude",
+      "claude-desktop",
+      "cline",
+      "codebuddy",
+      "codex",
+      "commandcode",
+      "copilot",
+      "crush",
+      "cursor",
+      "deveco",
+      "devin",
+      "droid",
+      "ds-bot",
+      "dsh",
+      "gemini",
+      "goose",
+      "grok",
+      "grok-app",
+      "hermes",
+      "kigi",
+      "kimi",
+      "kiro-cli",
+      "liveagent",
+      "mimocode",
+      "mu",
+      "omo",
+      "omp",
+      "openclaw",
+      "opencode",
+      "qoder",
+      "qoder-cn",
+      "qwen",
+      "trae-cn",
+      "workbuddy",
+      "workbuddy-ai",
+      "zcode",
+      "zed"
+    ],
+    "dynamicVariants": [
+      "claude#<profile>",
+      "hermes#<profile>",
+      "omp profiles",
+      "plugin targets",
+      "WSL targets"
+    ],
+    "notes": "Static source mappings only. Magpie checks installation and format at runtime."
+  }
 }
