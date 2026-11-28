@@ -423,8 +423,10 @@ project. The standalone CLI also negotiated ACP v1 over stdio. For
 delegation, configure a Worker target with an absolute `command`,
 `args: ["acp", "serve"]`, and `promptMode: "acp"`. The tested CLI
 advertised enterprise SSO and PAT authentication and reported a missing
-TRAE token during model discovery. Native tool dispatch and authenticated
-task execution remain pending.
+TRAE token during model discovery. ACP `session/new` returned
+`Authentication required`. The read-only headless command also stopped
+at its Codebase Git authentication check. Native tool dispatch and
+authenticated task execution remain pending.
 
 [TRAE desktop MCP configuration](https://docs.trae.cn/ide_add-mcp-servers) ·
 [TRAE CLI installation and authentication](https://docs.trae.cn/cli_get-started-with-trae-cli-2)
