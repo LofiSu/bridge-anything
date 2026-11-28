@@ -10,8 +10,8 @@ import { promisify } from 'node:util'
 import { Bridge } from '../src/core/bridge.ts'
 
 const [target, binary] = process.argv.slice(2)
-if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'dsh', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy', 'codebuddy-mcp', 'cline', 'cline-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
-  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|dsh|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline|cline-mcp> <absolute-agent-bin>')
+if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'dsh', 'dsh-mcp', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy', 'codebuddy-mcp', 'cline', 'cline-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
+  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|dsh|dsh-mcp|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline|cline-mcp> <absolute-agent-bin>')
 }
 const verifyMcp = target.endsWith('-mcp')
 const agent = target.replace(/-(?:mcp|acp)$/, '')
@@ -61,15 +61,28 @@ const server = createServer(async (req, res) => {
     requests++
     promptObserved ||= body.includes(prompt)
     res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+    const request = JSON.parse(body)
+    const tool = verifyMcp && request.tools?.find(({ name }) => /send[_-]message$/.test(name))
+    if (verifyMcp) {
+      toolResultObserved ||= request.messages.some(message => Array.isArray(message.content) &&
+        message.content.some(part => part.type === 'tool_result' && part.tool_use_id === 'call_bridge_fixture'))
+    }
+    const toolCall = tool && !toolResultObserved
     const events = [
       { type: 'message_start', message: {
-        id: 'msg-fixture', type: 'message', role: 'assistant', model: JSON.parse(body).model,
+        id: 'msg-fixture', type: 'message', role: 'assistant', model: request.model,
         content: [], stop_reason: null, usage: { input_tokens: 5, output_tokens: 0 },
       } },
-      { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
-      { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'BRIDGE_ACP_OK' } },
+      { type: 'content_block_start', index: 0, content_block: toolCall
+        ? { type: 'tool_use', id: 'call_bridge_fixture', name: tool.name, input: {} }
+        : { type: 'text', text: '' } },
+      { type: 'content_block_delta', index: 0, delta: toolCall
+        ? { type: 'input_json_delta', partial_json: JSON.stringify({
+          project: 'smoke', recipient: 'peer', body: messageBody, key: 'native-fixture',
+        }) }
+        : { type: 'text_delta', text: 'BRIDGE_ACP_OK' } },
       { type: 'content_block_stop', index: 0 },
-      { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 3 } },
+      { type: 'message_delta', delta: { stop_reason: toolCall ? 'tool_use' : 'end_turn' }, usage: { output_tokens: 3 } },
       { type: 'message_stop' },
     ]
     for (const event of events) {
@@ -259,7 +272,13 @@ context_window = 16000
       hermes: ['--command', process.execPath, '--args', ...serverArgs],
       grok: ['--scope', 'user', '--', process.execPath, ...serverArgs],
     }[agent]
-    if (agent === 'cline') {
+    if (agent === 'dsh') {
+      writeFileSync(join(directory, 'bridge.patch.yml'), JSON.stringify([{ insert: [{
+        id: 'bridge-anything', name: '@deepseek-ai/dsh-mcp-client', config: {
+          serverName: 'bridge', transport: 'stdio', command: process.execPath, args: serverArgs,
+        },
+      }] }]))
+    } else if (agent === 'cline') {
       const settings = join(profile, 'data', 'settings')
       mkdirSync(settings, { recursive: true })
       writeFileSync(join(settings, 'cline_mcp_settings.json'), JSON.stringify({
@@ -302,6 +321,7 @@ context_window = 16000
     const gooseExtension = 'bridge:' + [process.execPath, ...serverArgs].map(arg => JSON.stringify(arg)).join(' ')
     const turnArgs = {
       pi: ['--print', prompt],
+      dsh: ['--profile', 'headless', '--patch', join(directory, 'bridge.patch.yml'), '-'],
       cline: ['--plan', '--', prompt],
       codebuddy: ['--print', '--output-format', 'text', '--strict-mcp-config',
         '--mcp-config', JSON.stringify({ mcpServers: { bridge: { command: process.execPath, args: serverArgs } } }),
@@ -315,7 +335,7 @@ context_window = 16000
       grok: ['--no-auto-update', '--output-format', 'plain', '--allow', 'MCPTool(bridge__send_message)', '--single=' + prompt],
     }[agent]
     const turn = run(binary, turnArgs, options)
-    turn.child.stdin.end(['qwen', 'codebuddy'].includes(agent) ? prompt : undefined)
+    turn.child.stdin.end(['qwen', 'codebuddy', 'dsh'].includes(agent) ? prompt : undefined)
     const { stdout } = await turn
     assert.ok(promptObserved, 'the agent must forward the test prompt')
     assert.ok(toolResultObserved, 'the agent must return the MCP result to the model')

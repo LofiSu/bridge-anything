@@ -60,7 +60,13 @@ Use `dsh --profile headless --patch ./bridge.patch.yml --dump-config` to
 check composition. The installed 0.2.2-rc.5 client sent initialization and
 `tools/list` over stdio with this patch in a temporary Harness home.
 The headless test reached the DeepSeek credential check. See the ACP
-verification below for the successful local model round trip.
+verification below for the successful local model round trip. In a separate
+headless test a local model requested a Bridge MCP send, the peer inbox
+received one message, and the model received the tool result.
+
+```sh
+node scripts/verify-native-agent.mjs dsh-mcp /absolute/path/to/dsh
+```
 
 ## WorkBuddy and WorkBuddy AI MCP
 
