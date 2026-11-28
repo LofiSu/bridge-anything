@@ -672,3 +672,14 @@ Reproduce both checks with the official CLI and the local fixture:
 node scripts/verify-native-agent.mjs copilot-mcp /absolute/path/to/copilot
 node scripts/verify-native-agent.mjs copilot-acp /absolute/path/to/copilot
 ```
+
+Magpie 0.1.5054 also wrote the `bridge-copilot` entry from
+`bridge-anything magpie-plan ./bridge.json copilot=copilot`. Copilot
+used that entry to send a message and to write shared project memory
+in separate runs. A second MCP principal retrieved the memory from a
+fresh Bridge process. To reproduce the native write and peer read
+with a directly registered fixture:
+
+```sh
+node scripts/verify-native-agent.mjs copilot-memory /absolute/path/to/copilot
+```

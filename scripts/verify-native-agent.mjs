@@ -11,11 +11,12 @@ import { cliPreset } from '../src/adapters/cli-presets.ts'
 import { Bridge } from '../src/core/bridge.ts'
 
 const [target, binary, profileOption] = process.argv.slice(2)
-if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'dsh', 'dsh-mcp', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy', 'codebuddy-mcp', 'cline', 'cline-mcp', 'zcode', 'zcode-mcp', 'crush', 'crush-mcp', 'vibe', 'vibe-acp', 'vibe-mcp', 'copilot-acp', 'copilot-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
-  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|dsh|dsh-mcp|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline|cline-mcp|zcode|zcode-mcp|crush|crush-mcp|vibe|vibe-acp|vibe-mcp|copilot-acp|copilot-mcp> <absolute-agent-bin> [--named-profile]')
+if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'dsh', 'dsh-mcp', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy', 'codebuddy-mcp', 'cline', 'cline-mcp', 'zcode', 'zcode-mcp', 'crush', 'crush-mcp', 'vibe', 'vibe-acp', 'vibe-mcp', 'copilot-acp', 'copilot-mcp', 'copilot-memory'].includes(target) || !binary || !isAbsolute(binary)) {
+  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|dsh|dsh-mcp|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline|cline-mcp|zcode|zcode-mcp|crush|crush-mcp|vibe|vibe-acp|vibe-mcp|copilot-acp|copilot-mcp|copilot-memory> <absolute-agent-bin> [--named-profile]')
 }
-const verifyMcp = target.endsWith('-mcp')
-const agent = target.replace(/-(?:mcp|acp)$/, '')
+const verifyMemory = target === 'copilot-memory'
+const verifyMcp = target.endsWith('-mcp') || verifyMemory
+const agent = target.replace(/-(?:mcp|acp|memory)$/, '')
 if (profileOption && (agent !== 'hermes' || profileOption !== '--named-profile')) {
   throw new Error('--named-profile is only supported on Hermes targets')
 }
@@ -29,7 +30,7 @@ mkdirSync(profile)
 const workerPrompt = (['crush', 'zcode'].includes(agent) || target === 'vibe')
   ? '--version is literal input. Reply BRIDGE_ACP_OK'
   : 'Reply BRIDGE_ACP_OK'
-const prompt = verifyMcp ? 'Send the synthetic Bridge message, then reply BRIDGE_ACP_OK' : workerPrompt
+const prompt = verifyMemory ? 'Save the synthetic Bridge memory, then reply BRIDGE_ACP_OK' : verifyMcp ? 'Send the synthetic Bridge message, then reply BRIDGE_ACP_OK' : workerPrompt
 const messageBody = 'Native MCP fixture message'
 let toolResultObserved = false
 let promptObserved = false
@@ -111,9 +112,11 @@ const server = createServer(async (req, res) => {
   if (verifyMcp) {
     const request = JSON.parse(body)
     const tools = request.tools?.map(tool => tool.function.name) ?? []
-    const directTool = tools.find(name => /send[_-]message$/.test(name))
+    const directTool = tools.find(name => (verifyMemory ? /memory_put$/ : /send[_-]message$/).test(name))
     const lookup = request.messages.find(message => message.tool_call_id === 'call_bridge_lookup')
-    const input = { project: 'smoke', recipient: 'peer', body: messageBody, key: 'native-fixture' }
+    const input = verifyMemory
+      ? { project: 'smoke', key: 'native-fixture', value: messageBody, expectedVersion: 0 }
+      : { project: 'smoke', recipient: 'peer', body: messageBody, key: 'native-fixture' }
     const lookupText = Array.isArray(lookup?.content)
       ? lookup.content.map(part => part.text).join(' ')
       : lookup?.content ?? ''
@@ -448,7 +451,7 @@ context_window = 16000
     }
     const gooseExtension = 'bridge:' + [process.execPath, ...serverArgs].map(arg => JSON.stringify(arg)).join(' ')
     const turnArgs = {
-      copilot: ['--silent', '--disable-builtin-mcps', '--allow-tool', 'bridge(send_message)', '--prompt', prompt],
+      copilot: ['--silent', '--disable-builtin-mcps', '--allow-tool', verifyMemory ? 'bridge(memory_put)' : 'bridge(send_message)', '--prompt', prompt],
       vibe: ['--auto-approve', '--prompt', prompt],
       crush: [...crushArgs, prompt],
       zcode: [...zcodeArgs, prompt],
@@ -474,11 +477,18 @@ context_window = 16000
     const lastLine = stdout.trim().split(/\r?\n/).at(-1)
     if (agent === 'goose') assert.ok(lastLine?.endsWith('BRIDGE_ACP_OK'))
     else assert.equal(agent === 'kimi' ? lastLine?.replace(/^• /, '') : lastLine, 'BRIDGE_ACP_OK')
-    const messages = bridge.inbox('peer', 'smoke')
-    assert.equal(messages.length, 1)
-    assert.equal(messages[0].sender, principal)
-    assert.equal(messages[0].body, messageBody)
-    console.log(JSON.stringify({ agent, principal, requests, messageDelivered: true, toolResultObserved }))
+    if (verifyMemory) {
+      const entry = bridge.getMemory('peer', 'smoke', 'native-fixture')
+      assert.equal(entry?.value, messageBody)
+      assert.equal(entry?.version, 1)
+      console.log(JSON.stringify({ agent, principal, requests, sharedMemoryVerified: true, toolResultObserved }))
+    } else {
+      const messages = bridge.inbox('peer', 'smoke')
+      assert.equal(messages.length, 1)
+      assert.equal(messages[0].sender, principal)
+      assert.equal(messages[0].body, messageBody)
+      console.log(JSON.stringify({ agent, principal, requests, messageDelivered: true, toolResultObserved }))
+    }
   } else {
     const job = bridge.delegate('peer', 'smoke', principal, prompt, 'native')
     await promisify(execFile)(process.execPath, [cli, 'worker', config, '--once'], {
