@@ -10,8 +10,8 @@ import { promisify } from 'node:util'
 import { Bridge } from '../src/core/bridge.ts'
 
 const [target, binary] = process.argv.slice(2)
-if (!['kimi', 'goose', 'qwen', 'opencode', 'dsh', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini'].includes(target) || !binary || !isAbsolute(binary)) {
-  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|goose|qwen|opencode|dsh|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini> <absolute-agent-bin>')
+if (!['kimi', 'goose', 'qwen', 'opencode', 'dsh', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
+  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|goose|qwen|opencode|dsh|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp> <absolute-agent-bin>')
 }
 const verifyMcp = target.endsWith('-mcp')
 const agent = target.replace(/-(?:mcp|acp)$/, '')
@@ -38,8 +38,21 @@ const server = createServer(async (req, res) => {
   if (agent === 'gemini' && req.method === 'POST' && req.url?.includes(':streamGenerateContent')) {
     requests++
     promptObserved ||= body.includes(prompt)
+    let parts = [{ text: 'BRIDGE_ACP_OK' }]
+    if (verifyMcp) {
+      const request = JSON.parse(body)
+      const tool = request.tools?.flatMap(group => group.functionDeclarations ?? [])
+        .find(({ name }) => /send[_-]message$/.test(name))
+      toolResultObserved ||= request.contents.some(content =>
+        content.parts.some(part => part.functionResponse?.name === tool?.name && part.functionResponse))
+      if (tool && !toolResultObserved) {
+        parts = [{ functionCall: { name: tool.name, args: {
+          project: 'smoke', recipient: 'peer', body: messageBody, key: 'native-fixture',
+        } } }]
+      }
+    }
     res.writeHead(200, { 'Content-Type': 'text/event-stream' }).end('data: ' + JSON.stringify({
-      candidates: [{ content: { role: 'model', parts: [{ text: 'BRIDGE_ACP_OK' }] }, finishReason: 'STOP', index: 0 }],
+      candidates: [{ content: { role: 'model', parts }, finishReason: 'STOP', index: 0 }],
       usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 3, totalTokenCount: 8 },
     }) + '\n\n')
     return
@@ -222,11 +235,21 @@ context_window = 16000
       hermes: ['--command', process.execPath, '--args', ...serverArgs],
       grok: ['--scope', 'user', '--', process.execPath, ...serverArgs],
     }[agent]
-    const register = run(binary, ['mcp', 'add', 'bridge', ...registration], options)
-    register.child.stdin.end(agent === 'hermes' ? 'y\n' : undefined)
-    await register
+    if (agent === 'gemini') {
+      writeFileSync(join(profile, '.gemini', 'settings.json'), JSON.stringify({
+        security: { auth: { selectedType: 'gemini-api-key' } },
+        mcpServers: { bridge: {
+          command: process.execPath, args: serverArgs, trust: true, includeTools: ['send_message'],
+        } },
+      }))
+    } else {
+      const register = run(binary, ['mcp', 'add', 'bridge', ...registration], options)
+      register.child.stdin.end(agent === 'hermes' ? 'y\n' : undefined)
+      await register
+    }
     const turnArgs = {
       pi: ['--print', prompt],
+      gemini: ['--output-format', 'text', '--prompt', prompt],
       hermes: ['chat', '--quiet', '--ignore-rules', '--max-turns', '3', '--query=' + prompt],
       grok: ['--no-auto-update', '--output-format', 'plain', '--allow', 'MCPTool(bridge__send_message)', '--single=' + prompt],
     }[agent]
