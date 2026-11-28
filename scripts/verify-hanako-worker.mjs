@@ -23,8 +23,10 @@ const marker = 'BRIDGE_HANAKO_' + randomUUID()
 const prompt = 'Reply with exactly ' + marker
 const inboxPrompt = 'Read the Bridge fixture inbox and report the result.'
 const inboxMarker = randomUUID()
+const replyPrompt = 'Reply to the Bridge fixture message.'
+const replyMarker = randomUUID()
 let sawPrompt = false
-let toolResult
+const toolResults = new Map()
 const model = createServer(async (req, res) => {
   if (req.method !== 'POST' || req.url !== '/v1/chat/completions') {
     res.writeHead(404).end()
@@ -36,18 +38,25 @@ const model = createServer(async (req, res) => {
   const messages = input.messages ?? []
   const isInboxTurn = messages.some(message =>
     message.role === 'user' && JSON.stringify(message.content).includes(inboxPrompt))
+  const isReplyTurn = messages.some(message =>
+    message.role === 'user' && JSON.stringify(message.content).includes(replyPrompt))
   const isWorkerTurn = messages.some(message =>
     message.role === 'user' && JSON.stringify(message.content).includes(prompt))
   sawPrompt ||= isWorkerTurn
-  const tool = input.tools?.find(entry => entry.function?.name?.endsWith('inbox_list'))
-  const returned = messages.findLast(message => message.role === 'tool' && message.tool_call_id === 'call_inbox')
-  if (returned) toolResult = returned.content
-  const call = isInboxTurn && tool && !returned
-  const content = isWorkerTurn || isInboxTurn ? marker : '{}'
+  const toolName = isInboxTurn ? 'inbox_list' : isReplyTurn ? 'reply' : undefined
+  const callId = 'call_' + toolName
+  const tool = toolName && input.tools?.find(entry => entry.function?.name === 'mcp_bridge_' + toolName)
+  const returned = messages.findLast(message => message.role === 'tool' && message.tool_call_id === callId)
+  if (returned) toolResults.set(toolName, returned.content)
+  const call = tool && !returned
+  const content = isWorkerTurn || toolName ? marker : '{}'
+  const args = isReplyTurn
+    ? { id: JSON.parse(toolResults.get('inbox_list')).messages[0].id, body: replyMarker, key: 'hana-reply' }
+    : { project: 'smoke' }
   const responseId = randomUUID()
   const response = call ? { role: 'assistant', tool_calls: [{
-    index: 0, id: 'call_inbox', type: 'function',
-    function: { name: tool.function.name, arguments: JSON.stringify({ project: 'smoke' }) },
+    index: 0, id: callId, type: 'function',
+    function: { name: tool.function.name, arguments: JSON.stringify(args) },
   }] } : { role: 'assistant', content }
   res.setHeader('content-type', 'text/event-stream')
   for (const [delta, finish_reason] of [[response, null], [{}, call ? 'tool_calls' : 'stop']]) {
@@ -110,12 +119,12 @@ try {
   const registrationResponse = await request('/api/mcp/connectors', 'POST', {
     id: 'bridge', name: 'Bridge', transport: 'stdio', enabled: true,
     command: process.execPath, args: [join(dist, 'cli.js'), 'mcp', config, 'hanako'],
-    permissionMode: 'allowlist', trustReadOnlyHint: true, pinnedTools: { inbox_list: true },
+    permissionMode: 'allowlist', trustReadOnlyHint: true, pinnedTools: { inbox_list: true, reply: true }, toolPermissions: { reply: 'allow' },
   })
   assert.ok(registrationResponse.ok, 'HanaAgent could not register the native Bridge connector')
   const registration = await registrationResponse.json()
   await configure('/api/agents/hanako/config', {
-    mcp: { connectors: { bridge: { enabled: true, tools: { inbox_list: true } } } },
+    mcp: { connectors: { bridge: { enabled: true, tools: { inbox_list: true, reply: true } } } },
   })
   const refresh = await request(`/api/mcp/connectors/${registration.connector.id}/refresh-tools`, 'POST', {})
   assert.ok(refresh.ok, 'HanaAgent did not discover the native Bridge tools')
@@ -128,41 +137,54 @@ try {
   assert.equal(result.status, 'succeeded', result.result)
   assert.equal(result.result.trim(), marker)
   assert.ok(sawPrompt, 'fixture did not receive the delegated prompt')
-  const sessionResponse = await request('/api/sessions/new-detached', 'POST', {
-    memoryEnabled: false, permissionMode: 'read_only', cwd: directory,
-  })
-  assert.ok(sessionResponse.ok)
-  const session = await sessionResponse.json()
-  assert.equal(session.permissionMode, 'read_only')
-  assert.ok(session.sessionId && session.path)
-  const socketUrl = new URL('/ws', base)
-  socketUrl.protocol = 'ws:'
-  socketUrl.searchParams.set('token', token)
-  const socket = new WebSocket(socketUrl)
-  let timer
-  try {
-    await new Promise((resolve, reject) => {
-      timer = setTimeout(() => reject(new Error('HanaAgent MCP turn timed out')), 20_000)
-      socket.addEventListener('open', () => socket.send(JSON.stringify({
-        type: 'prompt', text: inboxPrompt, sessionId: session.sessionId, sessionPath: session.path,
-      })))
-      socket.addEventListener('message', event => {
-        const message = JSON.parse(String(event.data))
-        if (message.sessionId !== session.sessionId) return
-        if (message.type === 'error') reject(new Error('HanaAgent MCP turn failed'))
-        if (message.type === 'turn_end') resolve()
-      })
-      socket.addEventListener('error', () => reject(new Error('HanaAgent MCP turn socket failed')))
+  async function runMcpTurn(text, permissionMode) {
+    const sessionResponse = await request('/api/sessions/new-detached', 'POST', {
+      memoryEnabled: false, permissionMode, cwd: directory,
     })
-  } finally {
-    clearTimeout(timer)
-    socket.close()
+    assert.ok(sessionResponse.ok)
+    const session = await sessionResponse.json()
+    assert.equal(session.permissionMode, permissionMode)
+    assert.ok(session.sessionId && session.path)
+    const socketUrl = new URL('/ws', base)
+    socketUrl.protocol = 'ws:'
+    socketUrl.searchParams.set('token', token)
+    const socket = new WebSocket(socketUrl)
+    let timer
+    try {
+      await new Promise((resolve, reject) => {
+        timer = setTimeout(() => reject(new Error('HanaAgent MCP turn timed out')), 20_000)
+        socket.addEventListener('open', () => socket.send(JSON.stringify({
+          type: 'prompt', text, sessionId: session.sessionId, sessionPath: session.path,
+        })))
+        socket.addEventListener('message', event => {
+          const message = JSON.parse(String(event.data))
+          if (message.sessionId !== session.sessionId) return
+          if (message.type === 'error') reject(new Error('HanaAgent MCP turn failed'))
+          if (message.type === 'turn_end') resolve()
+        })
+        socket.addEventListener('error', () => reject(new Error('HanaAgent MCP turn socket failed')))
+      })
+    } finally {
+      clearTimeout(timer)
+      socket.close()
+    }
   }
-  for (let attempt = 0; toolResult === undefined && attempt < 40; attempt++) await delay(100)
-  assert.equal(typeof toolResult, 'string', 'HanaAgent did not return a native MCP result to the model')
-  assert.deepEqual(JSON.parse(toolResult), { messages: [inbound], nextCursor: null })
+  async function readToolResult(name) {
+    for (let attempt = 0; !toolResults.has(name) && attempt < 40; attempt++) await delay(100)
+    assert.equal(typeof toolResults.get(name), 'string', `HanaAgent did not return ${name} to the model`)
+    return JSON.parse(toolResults.get(name))
+  }
+
+  await runMcpTurn(inboxPrompt, 'read_only')
+  assert.deepEqual(await readToolResult('inbox_list'), { messages: [inbound], nextCursor: null })
+  await runMcpTurn(replyPrompt, 'ask')
+  const reply = await readToolResult('reply')
+  assert.equal(reply.body, replyMarker)
+  assert.equal(reply.sender, 'hanako')
+  assert.equal(reply.conversation, inbound.conversation)
+  assert.deepEqual(bridge.inbox('peer', 'smoke'), [reply])
   assert.deepEqual(bridge.inbox('hanako', 'smoke'), [inbound])
-  console.log('PASS HanaAgent Worker persisted the reply and returned a native MCP inbox result to the model')
+  console.log('PASS HanaAgent Worker and model-driven MCP read and threaded reply')
 } finally {
   if (exited && hana.exitCode === null && hana.signalCode === null) {
     hana.kill('SIGTERM')

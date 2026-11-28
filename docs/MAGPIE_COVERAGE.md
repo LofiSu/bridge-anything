@@ -956,7 +956,12 @@ call Bridge's `inbox_list`. The model received the exact persisted peer
 message in the tool result. The fixture enabled the connector and pinned
 the inbox tool for the HanaAgent identity. It used the connector's
 allowlist mode with `trustReadOnlyHint` enabled. Bridge advertises its
-five read-only MCP tools as such. Model-driven writes remain unverified.
+five read-only MCP tools as such.
+
+The fixture used that returned message ID to request `reply` in a second
+session. In the disposable connector configuration, `reply` was explicitly
+allowlisted. HanaAgent returned the persisted reply to the model, and the
+peer's inbox confirmed the `hanako` sender and original conversation ID.
 
 Bridge's HanaAgent Worker adapter completed a delegated task on the
 official 0.450.0 server with a loopback OpenAI-compatible model fixture.
