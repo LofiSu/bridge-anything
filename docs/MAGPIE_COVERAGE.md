@@ -817,6 +817,12 @@ command entry and grant the `alma` identity access to the project:
 }
 ```
 
+To repeat the Worker smoke test against a disposable Alma server, run
+`node scripts/verify-alma-worker.mjs 29438` after building Bridge. The
+script allocates a loopback fixture port, registers a temporary model
+provider, and checks that the delegated prompt and returned reply match.
+It removes the provider when the check ends.
+
 The adapter accepts a local loopback endpoint only. It requests a turn
 with tools disabled and removes its temporary Alma thread after reading
 the result. If Bridge forcibly terminates the process, Alma can finish the
