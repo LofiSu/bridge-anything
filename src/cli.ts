@@ -70,10 +70,11 @@ const configSchema = z.object({
 async function main(args: string[]): Promise<void> {
   const [command, configPath, principal, ...rest] = args
   if (command === '--help' || command === undefined) {
-    console.log('Usage: bridge-anything mcp <config.json> <principal> | call <config.json> <principal> <tool> [json|-] | worker <config.json> [--once] | serve <config.json> | telegram <config.json> [--once] | audit <config.json> [after-sequence] | magpie-plan <config.json> <agent=principal>...')
+    console.log('Usage: bridge-anything mcp <config.json> <principal> | tools <config.json> <principal> | call <config.json> <principal> <tool> [json|-] | worker <config.json> [--once] | serve <config.json> | telegram <config.json> [--once] | audit <config.json> [after-sequence] | magpie-plan <config.json> <agent=principal>...')
     return
   }
   const isMcp = command === 'mcp' && !!principal
+  const isTools = command === 'tools' && !!principal
   const isCall = command === 'call' && !!principal && rest.length >= 1 && rest.length <= 2
   const isWorker = command === 'worker' && (!principal || principal === '--once')
   const isHttp = command === 'serve' && principal === undefined
@@ -87,10 +88,10 @@ async function main(args: string[]): Promise<void> {
     console.log(JSON.stringify(plan, null, 2))
     return
   }
-  if ((!isMcp && !isCall && !isWorker && !isHttp && !isTelegram && !isAudit) || !configPath || (!isCall && rest.length)) throw new Error('invalid arguments; use --help')
+  if ((!isMcp && !isTools && !isCall && !isWorker && !isHttp && !isTelegram && !isAudit) || !configPath || (!isCall && rest.length)) throw new Error('invalid arguments; use --help')
 
   const config = configSchema.parse(JSON.parse(readFileSync(configPath, 'utf8')))
-  if ((isMcp || isCall) && !Object.hasOwn(config.grants, principal)) throw new Error('unknown configured identity')
+  if ((isMcp || isTools || isCall) && !Object.hasOwn(config.grants, principal)) throw new Error('unknown configured identity')
   const base = dirname(configPath)
   const commands = new Map(Object.entries(config.commands).map(([id, entry]) => {
     const env: Record<string, string> = Object.create(null)
@@ -106,11 +107,17 @@ async function main(args: string[]): Promise<void> {
   }))
   const database = resolve(base, config.database)
   const bridge = new Bridge(database, config.grants, [...config.taskTargets, ...commands.keys()], config.routes)
-  if (isCall) {
+  if (isTools || isCall) {
     const client = new Client({ name: 'bridge-anything-cli', version: '1' })
     const server = createMcpServer(bridge, principal!)
     const [local, remote] = InMemoryTransport.createLinkedPair()
     try {
+      await server.connect(remote)
+      await client.connect(local)
+      if (isTools) {
+        console.log(JSON.stringify(await client.listTools()))
+        return
+      }
       const [name, input = '{}'] = rest
       let json = input
       if (input === '-') {
@@ -119,8 +126,6 @@ async function main(args: string[]): Promise<void> {
         for await (const chunk of process.stdin) json += chunk
       }
       const args = z.record(z.string(), z.unknown()).parse(JSON.parse(json))
-      await server.connect(remote)
-      await client.connect(local)
       const result = CallToolResultSchema.parse(await client.callTool({ name, arguments: args }))
       if (result.isError) {
         const detail = result.content.find(item => item.type === 'text')
