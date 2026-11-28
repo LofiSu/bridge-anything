@@ -29,7 +29,7 @@ test('two MCP processes exchange messages using configured identities', async ()
     }),
   }))
   try {
-    for (const { client, transport } of clients) await client.connect(transport)
+    await Promise.all(clients.map(({ client, transport }) => client.connect(transport)))
     const [claude, codex] = clients.map(({ client }) => client)
     assert.ok((await claude.listTools()).tools.some(tool => tool.name === 'send_message'))
     const discovery = await claude.callTool({ name: 'targets_list', arguments: { project: 'demo' } })

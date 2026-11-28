@@ -51,7 +51,9 @@ export class Bridge {
     }
     this.db = new DatabaseSync(path)
     try {
-      this.db.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; BEGIN IMMEDIATE')
+      this.db.exec('PRAGMA busy_timeout = 5000')
+      enableWal(this.db)
+      this.db.exec('BEGIN IMMEDIATE')
       const version = this.db.prepare('PRAGMA user_version').get()?.user_version
       if (version === 0) {
         this.db.exec(`
@@ -242,4 +244,20 @@ function validateText(value: string, maxBytes: number): void {
 
 function validatePageSize(limit: number): void {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new Error('invalid page size')
+}
+
+function enableWal(db: DatabaseSync): void {
+  const deadline = performance.now() + 5_000
+  const signal = new Int32Array(new SharedArrayBuffer(4))
+  for (;;) {
+    try {
+      db.exec('PRAGMA journal_mode = WAL')
+      return
+    } catch (error) {
+      if (!(error instanceof Error) || !('errcode' in error) || error.errcode !== 5 ||
+          performance.now() >= deadline) throw error
+      // SQLite can return SQLITE_BUSY immediately when two processes switch journal mode.
+      Atomics.wait(signal, 0, 0, 25)
+    }
+  }
 }

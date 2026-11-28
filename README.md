@@ -130,3 +130,29 @@ POST a JSON object with a string `body` to `/webhooks/<name>`. Send these header
 The server accepts timestamps within five minutes. To retry later, sign again
 with a fresh timestamp and the same delivery ID and message. Successful
 requests return HTTP 202 and the durable message ID.
+
+## Use from deepseek-super-agent
+
+Register Bridge as a stdio MCP server in `DS_AGENT_MCP_SERVERS`:
+
+```json
+[{
+  "name": "bridge",
+  "command": "/absolute/path/to/node",
+  "args": [
+    "/absolute/path/to/bridge-anything/src/cli.ts",
+    "mcp",
+    "/absolute/path/to/bridge-config.json",
+    "deepseek"
+  ]
+}]
+```
+
+Grant the `deepseek` identity access to the intended projects in Bridge.
+The downstream harness exposes tools such as `mcp__bridge__send_message`.
+With both checkouts' dependencies installed, run the offline cross-project
+contract check:
+
+```sh
+node --experimental-transform-types scripts/verify-deepseek-mcp.mjs /path/to/deepseek-super-agent
+```
