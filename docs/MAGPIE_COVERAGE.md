@@ -705,3 +705,12 @@ The probe starts the configured stdio server without a model account.
 Native dispatch in an agent turn and Worker delegation remain pending.
 
 [OpenClaw MCP registry reference](https://docs.openclaw.ai/cli/mcp/registry)
+
+With OpenClaw on PATH, Magpie 0.1.5054 wrote the native stdio entry
+from `bridge-anything magpie-plan ./bridge.json openclaw=openclaw`.
+The isolated probe compared OpenClaw's reported tools with Bridge's
+stdio tool list and found all 11.
+
+```sh
+node scripts/verify-magpie-registrations.mjs /absolute/path/to/magpie --openclaw
+```
