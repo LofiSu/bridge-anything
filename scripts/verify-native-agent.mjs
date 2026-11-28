@@ -7,14 +7,20 @@ import { tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
+import { cliPreset } from '../src/adapters/cli-presets.ts'
 import { Bridge } from '../src/core/bridge.ts'
 
-const [target, binary] = process.argv.slice(2)
+const [target, binary, profileOption] = process.argv.slice(2)
 if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'dsh', 'dsh-mcp', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy', 'codebuddy-mcp', 'cline', 'cline-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
-  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|dsh|dsh-mcp|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline|cline-mcp> <absolute-agent-bin>')
+  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|dsh|dsh-mcp|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline|cline-mcp> <absolute-agent-bin> [--named-profile]')
 }
 const verifyMcp = target.endsWith('-mcp')
 const agent = target.replace(/-(?:mcp|acp)$/, '')
+if (profileOption && (agent !== 'hermes' || profileOption !== '--named-profile')) {
+  throw new Error('--named-profile is only supported on Hermes targets')
+}
+const profileArgs = profileOption ? ['--profile', 'bridgefixture'] : []
+const principal = profileOption ? 'hermes-profile' : agent
 const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
 
 const directory = mkdtempSync(join(tmpdir(), 'bridge-native-acp-'))
@@ -160,7 +166,13 @@ max_context_size = 16000
     }))
   }
   if (agent === 'hermes') {
-    writeFileSync(join(profile, 'config.yaml'), `model:
+    if (profileOption) {
+      await promisify(execFile)(binary, ['profile', 'create', 'bridgefixture', '--no-alias', '--no-skills'], {
+        cwd: directory, env: { ...process.env, HERMES_HOME: profile }, timeout: 18000,
+      })
+    }
+    const hermesConfig = profileOption ? join(profile, 'profiles', 'bridgefixture') : profile
+    writeFileSync(join(hermesConfig, 'config.yaml'), `model:
   default: gpt-4o-mini
   provider: custom
   base_url: ${endpoint}
@@ -256,17 +268,20 @@ context_window = 16000
   const args = { qwen: ['--acp'], dsh: ['--profile', 'acp'], 'grok-acp': ['--no-auto-update', 'agent', 'stdio'] }[target] ?? ['acp']
   const database = join(directory, 'bridge.sqlite')
   const config = join(directory, 'bridge.json')
-  const grants = { peer: ['smoke'], [agent]: ['smoke'] }
-  writeFileSync(config, JSON.stringify({ database, grants, commands: { [agent]: {
+  const grants = { peer: ['smoke'], [principal]: ['smoke'] }
+  writeFileSync(config, JSON.stringify({ database, grants, commands: { [principal]: {
     command: binary, cwd: directory,
-    ...(preset ? { preset } : { args, promptMode: 'acp' }),
+    ...(profileOption ? {
+      args: [...profileArgs, ...cliPreset('hermes').args, '--query'],
+      promptMode: 'argument',
+    } : preset ? { preset } : { args, promptMode: 'acp' }),
     timeoutMs: 18000, inheritEnv: [...new Set(['HOME', 'PATH', ...Object.keys(env)])],
   } } }))
-  bridge = new Bridge(database, grants, [agent])
+  bridge = new Bridge(database, grants, [principal])
   if (verifyMcp) {
     const run = promisify(execFile)
     const options = { cwd: directory, env: { ...process.env, ...env }, timeout: 21000 }
-    const serverArgs = [cli, 'mcp', config, agent]
+    const serverArgs = [cli, 'mcp', config, principal]
     const registration = {
       pi: ['--exposure', 'direct', '--', process.execPath, ...serverArgs],
       hermes: ['--command', process.execPath, '--args', ...serverArgs],
@@ -314,7 +329,7 @@ context_window = 16000
         } },
       }))
     } else if (registration) {
-      const register = run(binary, ['mcp', 'add', 'bridge', ...registration], options)
+      const register = run(binary, [...profileArgs, 'mcp', 'add', 'bridge', ...registration], options)
       register.child.stdin.end(agent === 'hermes' ? 'y\n' : undefined)
       await register
     }
@@ -334,7 +349,7 @@ context_window = 16000
       hermes: ['chat', '--quiet', '--ignore-rules', '--max-turns', '3', '--query=' + prompt],
       grok: ['--no-auto-update', '--output-format', 'plain', '--allow', 'MCPTool(bridge__send_message)', '--single=' + prompt],
     }[agent]
-    const turn = run(binary, turnArgs, options)
+    const turn = run(binary, [...profileArgs, ...turnArgs], options)
     turn.child.stdin.end(['qwen', 'codebuddy', 'dsh'].includes(agent) ? prompt : undefined)
     const { stdout } = await turn
     assert.ok(promptObserved, 'the agent must forward the test prompt')
@@ -344,11 +359,11 @@ context_window = 16000
     else assert.equal(agent === 'kimi' ? lastLine?.replace(/^• /, '') : lastLine, 'BRIDGE_ACP_OK')
     const messages = bridge.inbox('peer', 'smoke')
     assert.equal(messages.length, 1)
-    assert.equal(messages[0].sender, agent)
+    assert.equal(messages[0].sender, principal)
     assert.equal(messages[0].body, messageBody)
-    console.log(JSON.stringify({ agent, requests, messageDelivered: true, toolResultObserved }))
+    console.log(JSON.stringify({ agent, principal, requests, messageDelivered: true, toolResultObserved }))
   } else {
-    const job = bridge.delegate('peer', 'smoke', agent, prompt, 'native')
+    const job = bridge.delegate('peer', 'smoke', principal, prompt, 'native')
     await promisify(execFile)(process.execPath, [cli, 'worker', config, '--once'], {
       env: { ...process.env, ...env }, timeout: 21000,
     })
@@ -357,7 +372,7 @@ context_window = 16000
 
     const output = finished.result?.trim()
     const answer = agent === 'hermes' ? output?.split(/\r?\n/).at(-1) : output
-    console.log(JSON.stringify({ agent, requests, status: finished.status, matched: answer === 'BRIDGE_ACP_OK' }))
+    console.log(JSON.stringify({ agent, principal, requests, status: finished.status, matched: answer === 'BRIDGE_ACP_OK' }))
     assert.ok(promptObserved, 'the native client must forward the test prompt')
     assert.equal(finished.status, 'succeeded')
     assert.equal(answer, 'BRIDGE_ACP_OK')

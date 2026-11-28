@@ -143,9 +143,15 @@ hermes --profile bridgefixture mcp test bridge-profile
 ```
 
 In this example, `profile` is a separate Bridge principal. Hermes wrote
-the connector only to the named profile's configuration. The profile
-test covers discovery. Worker and model-requested tool dispatch evidence
-for the default Hermes CLI is recorded separately.
+the connector only to the named profile's configuration. In separate local
+model fixture runs, the named profile completed a Worker task and dispatched
+`send_message` under its own Bridge principal. The peer inbox received one
+message and the tool result returned to the model.
+
+```sh
+node scripts/verify-native-agent.mjs hermes /absolute/path/to/hermes --named-profile
+node scripts/verify-native-agent.mjs hermes-mcp /absolute/path/to/hermes --named-profile
+```
 
 ## Cursor CLI
 
