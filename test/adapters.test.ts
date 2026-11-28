@@ -125,3 +125,10 @@ test('nanobot preset uses a single CLI turn and keeps option-like prompts litera
     promptFlag: '--message=',
   })
 })
+
+test('MiniMax Code preset sends prompts through stdin with smart permissions', () => {
+  assert.deepEqual(cliPreset('minimax-code'), {
+    args: ['exec', '--input', '-', '--permission', 'smart', '--output-format', 'text'],
+    promptMode: 'stdin',
+  })
+})
