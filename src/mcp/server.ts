@@ -19,6 +19,7 @@ export function createMcpServer(bridge: Bridge, principal: string): McpServer {
   const server = new McpServer({ name: 'bridge-anything', version })
 
   server.registerTool('targets_list', {
+    annotations: { readOnlyHint: true, openWorldHint: false },
     description: 'List target identities and execution capabilities visible in a project.',
     inputSchema: { project: identifier },
   }, ({ project }) => result({ targets: bridge.targets(principal, project) }))
@@ -29,6 +30,7 @@ export function createMcpServer(bridge: Bridge, principal: string): McpServer {
   }, ({ project, recipient, body, key }) => result({ ...bridge.send(principal, project, recipient, body, key) }))
 
   server.registerTool('inbox_list', {
+    annotations: { readOnlyHint: true, openWorldHint: false },
     description: 'Read unacknowledged messages for the connected identity.',
     inputSchema: { project: identifier, limit: z.number().int().min(1).max(100).optional(), cursor: identifier.optional() },
   }, ({ project, limit, cursor }) => result(bridge.inboxPage(principal, project, limit ?? 20, cursor)))
@@ -47,11 +49,13 @@ export function createMcpServer(bridge: Bridge, principal: string): McpServer {
   })
 
   server.registerTool('memory_get', {
+    annotations: { readOnlyHint: true, openWorldHint: false },
     description: 'Read a shared project memory entry by key.',
     inputSchema: { project: identifier, key: identifier },
   }, ({ project, key }) => result({ entry: bridge.getMemory(principal, project, key) ?? null }))
 
   server.registerTool('memory_list', {
+    annotations: { readOnlyHint: true, openWorldHint: false },
     description: 'List project memory entries in key order using a cursor.',
     inputSchema: { project: identifier, limit: z.number().int().min(1).max(100).optional(), cursor: identifier.optional() },
   }, ({ project, limit, cursor }) => result(bridge.memoryPage(principal, project, limit ?? 20, cursor)))
@@ -69,6 +73,7 @@ export function createMcpServer(bridge: Bridge, principal: string): McpServer {
   }, ({ project, target, prompt, key }) => result({ task: bridge.delegate(principal, project, target, prompt, key) }))
 
   server.registerTool('task_get', {
+    annotations: { readOnlyHint: true, openWorldHint: false },
     description: 'Read the status and result of a task you submitted.',
     inputSchema: { id: identifier },
   }, ({ id }) => result({ task: bridge.taskStatus(principal, id) }))

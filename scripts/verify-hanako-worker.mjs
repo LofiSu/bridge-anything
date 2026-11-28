@@ -21,7 +21,10 @@ const dist = fileURLToPath(new URL('../dist/', import.meta.url))
 const token = randomUUID()
 const marker = 'BRIDGE_HANAKO_' + randomUUID()
 const prompt = 'Reply with exactly ' + marker
+const inboxPrompt = 'Read the Bridge fixture inbox and report the result.'
+const inboxMarker = randomUUID()
 let sawPrompt = false
+let toolResult
 const model = createServer(async (req, res) => {
   if (req.method !== 'POST' || req.url !== '/v1/chat/completions') {
     res.writeHead(404).end()
@@ -29,11 +32,26 @@ const model = createServer(async (req, res) => {
   }
   const chunks = []
   for await (const chunk of req) chunks.push(chunk)
-  const matched = Buffer.concat(chunks).toString().includes(prompt)
-  sawPrompt ||= matched
+  const input = JSON.parse(Buffer.concat(chunks).toString())
+  const messages = input.messages ?? []
+  const isInboxTurn = messages.some(message =>
+    message.role === 'user' && JSON.stringify(message.content).includes(inboxPrompt))
+  const isWorkerTurn = messages.some(message =>
+    message.role === 'user' && JSON.stringify(message.content).includes(prompt))
+  sawPrompt ||= isWorkerTurn
+  const tool = input.tools?.find(entry => entry.function?.name?.endsWith('inbox_list'))
+  const returned = messages.findLast(message => message.role === 'tool' && message.tool_call_id === 'call_inbox')
+  if (returned) toolResult = returned.content
+  const call = isInboxTurn && tool && !returned
+  const content = isWorkerTurn || isInboxTurn ? marker : '{}'
+  const responseId = randomUUID()
+  const response = call ? { role: 'assistant', tool_calls: [{
+    index: 0, id: 'call_inbox', type: 'function',
+    function: { name: tool.function.name, arguments: JSON.stringify({ project: 'smoke' }) },
+  }] } : { role: 'assistant', content }
   res.setHeader('content-type', 'text/event-stream')
-  for (const [delta, finish_reason] of [[{ role: 'assistant', content: matched ? marker : '{}' }, null], [{}, 'stop']]) {
-    const event = { id: 'fixture', object: 'chat.completion.chunk', created: 1, model: 'fixture',
+  for (const [delta, finish_reason] of [[response, null], [{}, call ? 'tool_calls' : 'stop']]) {
+    const event = { id: responseId, object: 'chat.completion.chunk', created: 1, model: 'fixture',
       choices: [{ index: 0, delta, finish_reason }] }
     res.write(`data: ${JSON.stringify(event)}\n\n`)
   }
@@ -86,15 +104,65 @@ try {
     timeoutMs: 40_000, inheritEnv: ['HANA_API_URL', 'HANA_TOKEN'],
   } } }), { mode: 0o600 })
   bridge = new Bridge(database, grants, ['hanako'])
-  const task = bridge.delegate('peer', 'smoke', 'hanako', prompt, 'hanako-worker')
-  await promisify(execFile)(process.execPath, [join(dist, 'cli.js'), 'worker', config, '--once'], {
+  const inbound = bridge.send('peer', 'smoke', 'hanako', inboxMarker, 'hana-inbox')
+  await configure('/api/mcp/settings/enabled', { enabled: true })
+  await configure('/api/mcp/settings/defer', { deferEnabled: false })
+  const registrationResponse = await request('/api/mcp/connectors', 'POST', {
+    id: 'bridge', name: 'Bridge', transport: 'stdio', enabled: true,
+    command: process.execPath, args: [join(dist, 'cli.js'), 'mcp', config, 'hanako'],
+    permissionMode: 'allowlist', trustReadOnlyHint: true, pinnedTools: { inbox_list: true },
+  })
+  assert.ok(registrationResponse.ok, 'HanaAgent could not register the native Bridge connector')
+  const registration = await registrationResponse.json()
+  await configure('/api/agents/hanako/config', {
+    mcp: { connectors: { bridge: { enabled: true, tools: { inbox_list: true } } } },
+  })
+  const refresh = await request(`/api/mcp/connectors/${registration.connector.id}/refresh-tools`, 'POST', {})
+  assert.ok(refresh.ok, 'HanaAgent did not discover the native Bridge tools')
+  const runWorker = async () => promisify(execFile)(process.execPath, [join(dist, 'cli.js'), 'worker', config, '--once'], {
     env: { HANA_API_URL: base.origin, HANA_TOKEN: token }, timeout: 45_000,
   })
+  const task = bridge.delegate('peer', 'smoke', 'hanako', prompt, 'hanako-worker')
+  await runWorker()
   const result = bridge.taskStatus('peer', task.id)
   assert.equal(result.status, 'succeeded', result.result)
   assert.equal(result.result.trim(), marker)
   assert.ok(sawPrompt, 'fixture did not receive the delegated prompt')
-  console.log('PASS HanaAgent Worker delegated the prompt and persisted the streamed reply')
+  const sessionResponse = await request('/api/sessions/new-detached', 'POST', {
+    memoryEnabled: false, permissionMode: 'read_only', cwd: directory,
+  })
+  assert.ok(sessionResponse.ok)
+  const session = await sessionResponse.json()
+  assert.equal(session.permissionMode, 'read_only')
+  assert.ok(session.sessionId && session.path)
+  const socketUrl = new URL('/ws', base)
+  socketUrl.protocol = 'ws:'
+  socketUrl.searchParams.set('token', token)
+  const socket = new WebSocket(socketUrl)
+  let timer
+  try {
+    await new Promise((resolve, reject) => {
+      timer = setTimeout(() => reject(new Error('HanaAgent MCP turn timed out')), 20_000)
+      socket.addEventListener('open', () => socket.send(JSON.stringify({
+        type: 'prompt', text: inboxPrompt, sessionId: session.sessionId, sessionPath: session.path,
+      })))
+      socket.addEventListener('message', event => {
+        const message = JSON.parse(String(event.data))
+        if (message.sessionId !== session.sessionId) return
+        if (message.type === 'error') reject(new Error('HanaAgent MCP turn failed'))
+        if (message.type === 'turn_end') resolve()
+      })
+      socket.addEventListener('error', () => reject(new Error('HanaAgent MCP turn socket failed')))
+    })
+  } finally {
+    clearTimeout(timer)
+    socket.close()
+  }
+  for (let attempt = 0; toolResult === undefined && attempt < 40; attempt++) await delay(100)
+  assert.equal(typeof toolResult, 'string', 'HanaAgent did not return a native MCP result to the model')
+  assert.deepEqual(JSON.parse(toolResult), { messages: [inbound], nextCursor: null })
+  assert.deepEqual(bridge.inbox('hanako', 'smoke'), [inbound])
+  console.log('PASS HanaAgent Worker persisted the reply and returned a native MCP inbox result to the model')
 } finally {
   if (exited && hana.exitCode === null && hana.signalCode === null) {
     hana.kill('SIGTERM')
