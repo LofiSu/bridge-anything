@@ -40,8 +40,12 @@ try {
       workspaceDir: directory,
     }))
   }
+  const expectedTools = [
+    'acknowledge', 'delegate_task', 'inbox_list', 'memory_get', 'memory_list',
+    'memory_put', 'reply', 'send_message', 'targets_list', 'task_cancel', 'task_get',
+  ].map(name => mcpToolName('bridge', name)).sort()
   for (const specs of await Promise.all(clients.map(client => client.specs()))) {
-    assert.ok(specs.some(spec => spec.name === mcpToolName('bridge', 'send_message')))
+    assert.deepEqual(specs.map(spec => spec.name).sort(), expectedTools)
   }
   const [deepseek, peer] = clients
   const invoke = async (client, name, input) => {
