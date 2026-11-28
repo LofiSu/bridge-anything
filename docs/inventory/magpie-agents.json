@@ -236,7 +236,7 @@
     },
     {
       "constructor": "cline",
-      "bridgeVerification": "native-mcp-discovery"
+      "bridgeVerification": "native-mcp-discovery-and-fixture-worker"
     },
     {
       "constructor": "qoder",
