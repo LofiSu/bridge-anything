@@ -962,6 +962,12 @@ The adapter speaks to the server directly because the bundled CLI
 failed on an unresolved `shared/artifact-core/activation.cjs` dependency.
 Execution with an authenticated model provider remains unverified.
 
+After `pnpm build`, repeat the Worker test with
+`node scripts/verify-hanako-worker.mjs /absolute/path/to/hana-server 29462`,
+using an unused loopback port. The verifier starts a disposable HanaAgent
+server and model fixture, checks the delegated prompt and persisted result,
+then stops the server and removes the temporary data.
+
 Set `HANA_TOKEN` to the local server token and `HANA_API_URL` to the
 server's loopback origin if it uses a port other than 14500. Configure
 the server's default chat model, then add the following entry and grant
