@@ -168,8 +168,19 @@ authenticated POST accepts an optional JSON body and starts a run. The
 routine can read its Bridge inbox, process one message, and call `reply` on
 that message ID. Use the correlated reply in the peer inbox as completion
 evidence. An HTTP 200 from Grok Bot confirms the trigger was accepted.
-Automatic dispatch from the Bridge Worker to the routine and live connector
-verification remain pending.
+For a dedicated test project and database, set
+`BRIDGE_GROK_ROUTINE_URL` and `BRIDGE_GROK_ROUTINE_KEY` in the environment.
+Configure the routine to locate the supplied `messageId` in the supplied
+`project`, then reply to that exact message with the requested marker. Run
+the check on the host with access to the same Bridge database.
+
+```sh
+node scripts/verify-grok-bot.mjs /absolute/path/to/bridge.sqlite demo test-peer grok-bot
+```
+
+The check sends a synthetic message and waits up to two minutes for the
+correlated reply. Automatic dispatch from the Bridge Worker and live
+connector verification remain pending.
 
 - [Grok Bot custom connectors](https://docs.x.ai/grok-bot/computer-and-apps)
 - [Grok Bot routine triggers](https://docs.x.ai/grok-bot/skills-routines-and-automations)
