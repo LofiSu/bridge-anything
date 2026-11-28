@@ -929,3 +929,29 @@ SQLite database, and local streaming model endpoint.
 
 [omp MCP configuration](https://github.com/can1357/oh-my-pi/blob/v19.2.1/docs/mcp-config.md) ·
 [omp model configuration](https://github.com/can1357/oh-my-pi/blob/v19.2.1/docs/models.md)
+
+
+## OpenHanako (HanaAgent)
+
+HanaAgent 0.450.0's official macOS arm64 server archive matched the
+publisher's SHA-256. The running service loaded Bridge as a native stdio
+connector and discovered all 11 tools. A local connector call sent a
+message as `hanako`; a second call read the peer's reply and preserved
+the original conversation ID.
+
+In HanaAgent's Connectors settings, enable MCP and add a stdio server.
+Set the command to the absolute Node path and pass the absolute Bridge
+CLI path, `mcp`, the Bridge config path, and the `hanako` principal.
+Grant that principal access to the intended project.
+
+To repeat the server check, run `pnpm build` and start the official
+`hana-server` with a disposable `HANA_HOME`, a dedicated loopback
+`HANA_PORT`, and a local test `HANA_TOKEN`. In the same environment run
+`node scripts/verify-hanako-mcp.mjs 29461` if using port 29461.
+The verifier exercises the 0.450.0 connector API and removes its temporary
+registration when done. Model-driven dispatch and Worker delegation
+remain unverified. The CLI bundled in the standalone archive failed on
+an unresolved `shared/artifact-core/activation.cjs` dependency.
+
+[HanaAgent server architecture](https://github.com/liliMozi/openhanako/blob/main/README_EN.md) ·
+[HanaAgent 0.450.0 release](https://github.com/liliMozi/openhanako/releases/tag/v0.450.0)
