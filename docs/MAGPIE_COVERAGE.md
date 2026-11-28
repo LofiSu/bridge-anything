@@ -1206,3 +1206,26 @@ from `astrbot` in the peer's inbox.
 
 [AstrBot developer Chat API](https://docs.astrbot.app/dev/openapi.html) ·
 [AstrBot MCP setup](https://docs.astrbot.app/en/use/mcp.html)
+
+### Grok App
+
+Magpie's `grok-app` target refers to the community Grok App. Its independent
+mode runs Grok Build with `GROK_HOME` pointing to the app's `agent-home`
+directory. Shared mode instead uses the same home as the standalone CLI.
+
+Magpie 0.1.4174 wrote Bridge's stdio connector and `grok-app` principal
+into `$GROK_APP_HOME/agent-home/config.toml` in an isolated macOS setup.
+Separate checks executed Grok Build 1.0.92 using the same independent-home
+layout, a local Chat Completions fixture and a dedicated `grok-app`
+principal. The CLI called Bridge's native MCP tool and received the tool
+result. A Bridge Worker using the existing `grok-build` preset delegated
+a turn to that runtime and persisted the matching final reply. The Grok
+App graphical host and its custom-provider routing remain unverified.
+
+```sh
+node scripts/verify-native-agent.mjs grok-mcp /absolute/path/to/grok --grok-app
+node scripts/verify-native-agent.mjs grok /absolute/path/to/grok --grok-app
+```
+
+[Grok App provider and home configuration](https://github.com/RongleCat/grok-app/blob/main/docs/llm-wiki/providers.md) ·
+[Magpie target implementation](https://github.com/yetone/magpie/blob/6dcac2a08bef7ff03ff0c4e7876ff2b8117cf1b8/internal/agent/grokapp.go)

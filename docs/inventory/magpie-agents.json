@@ -256,7 +256,7 @@
     },
     {
       "constructor": "grokApp",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "magpie-config-and-shared-runtime-fixture"
     },
     {
       "constructor": "zcode",

@@ -12,21 +12,21 @@ import { Bridge } from '../src/core/bridge.ts'
 
 const [target, binary, profileOption] = process.argv.slice(2)
 if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'dsh', 'dsh-mcp', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy', 'codebuddy-mcp', 'cline', 'cline-mcp', 'zcode', 'zcode-mcp', 'crush', 'crush-mcp', 'vibe', 'vibe-acp', 'vibe-mcp', 'copilot-acp', 'copilot-mcp', 'copilot-memory', 'openclaw', 'openclaw-mcp', 'jcode', 'jcode-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
-  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|dsh|dsh-mcp|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline|cline-mcp|zcode|zcode-mcp|crush|crush-mcp|vibe|vibe-acp|vibe-mcp|copilot-acp|copilot-mcp|copilot-memory|openclaw|openclaw-mcp|jcode|jcode-mcp> <absolute-agent-bin> [--named-profile]')
+  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|dsh|dsh-mcp|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline|cline-mcp|zcode|zcode-mcp|crush|crush-mcp|vibe|vibe-acp|vibe-mcp|copilot-acp|copilot-mcp|copilot-memory|openclaw|openclaw-mcp|jcode|jcode-mcp> <absolute-agent-bin> [--named-profile|--grok-app]')
 }
 const verifyMemory = target === 'copilot-memory'
 const verifyMcp = target.endsWith('-mcp') || verifyMemory
 const agent = target.replace(/-(?:mcp|acp|memory)$/, '')
-if (profileOption && (agent !== 'hermes' || profileOption !== '--named-profile')) {
-  throw new Error('--named-profile is only supported on Hermes targets')
-}
-const profileArgs = profileOption ? ['--profile', 'bridgefixture'] : []
-const principal = profileOption ? 'hermes-profile' : agent
+const namedHermes = agent === 'hermes' && profileOption === '--named-profile'
+const grokApp = agent === 'grok' && profileOption === '--grok-app' && target !== 'grok-acp'
+if (profileOption && !namedHermes && !grokApp) throw new Error('invalid profile option for this target')
+const profileArgs = namedHermes ? ['--profile', 'bridgefixture'] : []
+const principal = namedHermes ? 'hermes-profile' : grokApp ? 'grok-app' : agent
 const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
 
 const directory = mkdtempSync(join(tmpdir(), 'bridge-native-acp-'))
-const profile = join(directory, 'profile')
-mkdirSync(profile)
+const profile = grokApp ? join(directory, 'grok-app', 'agent-home') : join(directory, 'profile')
+mkdirSync(profile, { recursive: true })
 const workerPrompt = target === 'copilot-acp'
   ? '--version is literal input.\n中文任务内容\nReply BRIDGE_ACP_OK'
   : (['crush', 'zcode'].includes(agent) || target === 'vibe')
@@ -215,12 +215,12 @@ max_context_size = 16000
     }))
   }
   if (agent === 'hermes') {
-    if (profileOption) {
+    if (namedHermes) {
       await promisify(execFile)(binary, ['profile', 'create', 'bridgefixture', '--no-alias', '--no-skills'], {
         cwd: directory, env: { ...process.env, HERMES_HOME: profile }, timeout: 18000,
       })
     }
-    const hermesConfig = profileOption ? join(profile, 'profiles', 'bridgefixture') : profile
+    const hermesConfig = namedHermes ? join(profile, 'profiles', 'bridgefixture') : profile
     writeFileSync(join(hermesConfig, 'config.yaml'), `model:
   default: gpt-4o-mini
   provider: custom
@@ -373,7 +373,7 @@ context_window = 16000
   const grants = { peer: ['smoke'], [principal]: ['smoke'] }
   writeFileSync(config, JSON.stringify({ database, grants, commands: { [principal]: {
     command: binary, cwd: directory,
-    ...(profileOption ? {
+    ...(namedHermes ? {
       args: [...profileArgs, ...cliPreset('hermes').args, '--query'],
       promptMode: 'argument',
     } : preset ? { preset } : { args, promptMode: 'acp' }),
