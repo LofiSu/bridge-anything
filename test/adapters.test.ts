@@ -110,3 +110,10 @@ test('Command Code preset uses non-interactive plan mode and reads the prompt fr
     promptMode: 'stdin',
   })
 })
+
+test('Reasonix preset uses one read-only print turn and a literal prompt argument', () => {
+  assert.deepEqual(cliPreset('reasonix'), {
+    args: ['run', '--print', '--permission-mode', 'read-only', '--output-format', 'text', '--'],
+    promptMode: 'argument',
+  })
+})
