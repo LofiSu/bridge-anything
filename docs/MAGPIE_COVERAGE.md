@@ -740,3 +740,38 @@ Set `preset: "openclaw"` on a Worker target for an isolated
 OpenClaw. Two sequential tasks tested in one Worker configuration had
 distinct session IDs, and the second model request did not contain the
 first task's prompt. Bridge stores the JSON envelope as the task result.
+
+## JCode
+
+The official Apple Silicon JCode 1.0.3 archive passed its published
+SHA-256 check. In a disposable home, `jcode --no-update mcp test bridge`
+connected to Bridge, listed all 11 tools, and disconnected cleanly.
+
+Add the stdio command and arguments under `mcpServers.bridge` in
+`~/.jcode/mcp.json`. Use a dedicated `jcode` principal with access to the
+intended Bridge project. The native probe did not require a model login.
+A separate `jcode run --json` turn used a named OpenAI-compatible
+loopback provider and eager MCP exposure. The model requested
+`mcp__bridge__send_message` and received the tool result. Reopening
+Bridge confirmed one durable message from `jcode` in the peer inbox.
+A separate Bridge Worker run used the named loopback provider,
+`promptMode: "argument"`, and these command arguments:
+
+```json
+["--no-update", "--quiet", "--provider-profile", "fixture", "--disable-base-tools", "run", "--json", "--"]
+```
+
+Configure the target's own provider profile before running the Worker.
+Reopening the Bridge database confirmed the task succeeded and its
+JSON result contained the expected reply in `text`. Live provider
+execution remains pending.
+
+[JCode releases](https://github.com/1jehuang/jcode/releases/tag/v1.0.3)
+
+Reproduce the JCode Worker and native MCP checks with the local model
+fixture:
+
+```sh
+node scripts/verify-native-agent.mjs jcode /absolute/path/to/jcode
+node scripts/verify-native-agent.mjs jcode-mcp /absolute/path/to/jcode
+```

@@ -216,7 +216,7 @@
     },
     {
       "constructor": "jcode",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker"
     },
     {
       "constructor": "vibe",

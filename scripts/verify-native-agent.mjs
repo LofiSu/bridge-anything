@@ -11,8 +11,8 @@ import { cliPreset } from '../src/adapters/cli-presets.ts'
 import { Bridge } from '../src/core/bridge.ts'
 
 const [target, binary, profileOption] = process.argv.slice(2)
-if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'dsh', 'dsh-mcp', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy', 'codebuddy-mcp', 'cline', 'cline-mcp', 'zcode', 'zcode-mcp', 'crush', 'crush-mcp', 'vibe', 'vibe-acp', 'vibe-mcp', 'copilot-acp', 'copilot-mcp', 'copilot-memory', 'openclaw', 'openclaw-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
-  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|dsh|dsh-mcp|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline|cline-mcp|zcode|zcode-mcp|crush|crush-mcp|vibe|vibe-acp|vibe-mcp|copilot-acp|copilot-mcp|copilot-memory|openclaw|openclaw-mcp> <absolute-agent-bin> [--named-profile]')
+if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'dsh', 'dsh-mcp', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy', 'codebuddy-mcp', 'cline', 'cline-mcp', 'zcode', 'zcode-mcp', 'crush', 'crush-mcp', 'vibe', 'vibe-acp', 'vibe-mcp', 'copilot-acp', 'copilot-mcp', 'copilot-memory', 'openclaw', 'openclaw-mcp', 'jcode', 'jcode-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
+  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|dsh|dsh-mcp|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline|cline-mcp|zcode|zcode-mcp|crush|crush-mcp|vibe|vibe-acp|vibe-mcp|copilot-acp|copilot-mcp|copilot-memory|openclaw|openclaw-mcp|jcode|jcode-mcp> <absolute-agent-bin> [--named-profile]')
 }
 const verifyMemory = target === 'copilot-memory'
 const verifyMcp = target.endsWith('-mcp') || verifyMemory
@@ -275,7 +275,13 @@ context_window = 16000
   const zcodeArgs = ['--mode', 'plan', '--no-color', '--prompt']
   const openclawConfig = join(profile, 'openclaw.json')
   const openclawArgs = ['agent', '--local', '--agent', 'main', '--json', '--timeout', '25', '--message']
+  const jcodeArgs = ['--no-update', '--quiet', '--provider-profile', 'fixture']
+  const jcodeRun = ['run', '--json', '--']
   const env = {
+    jcode: {
+      HOME: profile, XDG_CONFIG_HOME: join(profile, '.config'),
+      JCODE_NO_TELEMETRY: '1', NO_PROXY: '127.0.0.1,localhost',
+    },
     openclaw: {
       HOME: profile, OPENCLAW_STATE_DIR: profile, OPENCLAW_CONFIG_PATH: openclawConfig,
       NO_PROXY: '127.0.0.1,localhost',
@@ -370,7 +376,8 @@ context_window = 16000
     ...(profileOption ? {
       args: [...profileArgs, ...cliPreset('hermes').args, '--query'],
       promptMode: 'argument',
-    } : preset ? { preset } : { args, promptMode: 'acp' }),
+    } : preset ? { preset } : agent === 'jcode'
+      ? { args: [...jcodeArgs, '--disable-base-tools', ...jcodeRun], promptMode: 'argument' } : { args, promptMode: 'acp' }),
     timeoutMs, inheritEnv: [...new Set(['HOME', 'PATH', ...Object.keys(env)])],
   } } }))
   if (agent === 'crush') {
@@ -403,10 +410,16 @@ context_window = 16000
       } : {}),
     }))
   }
+  if (agent === 'jcode') {
+    await promisify(execFile)(binary, [
+      '--no-update', 'provider', 'add', 'fixture', '--base-url', endpoint,
+      '--model', 'gpt-4o-mini', '--no-api-key', '--set-default',
+    ], { cwd: directory, env: { PATH: process.env.PATH, ...env }, timeout: timeoutMs })
+  }
   bridge = new Bridge(database, grants, [principal])
   if (verifyMcp) {
     const run = promisify(execFile)
-    const inherited = ['copilot', 'openclaw'].includes(agent) ? { PATH: process.env.PATH } : process.env
+    const inherited = ['copilot', 'openclaw', 'jcode'].includes(agent) ? { PATH: process.env.PATH } : process.env
     const options = { cwd: directory, env: { ...inherited, ...env }, timeout: timeoutMs + 3000 }
     const serverArgs = [cli, 'mcp', config, principal]
     const registration = {
@@ -414,7 +427,13 @@ context_window = 16000
       hermes: ['--command', process.execPath, '--args', ...serverArgs],
       grok: ['--scope', 'user', '--', process.execPath, ...serverArgs],
     }[agent]
-    if (agent === 'copilot') {
+    if (agent === 'jcode') {
+      const settings = join(profile, '.jcode')
+      mkdirSync(settings, { recursive: true })
+      writeFileSync(join(settings, 'mcp.json'), JSON.stringify({
+        mcpServers: { bridge: { command: process.execPath, args: serverArgs } },
+      }))
+    } else if (agent === 'copilot') {
       await run(binary, ['mcp', 'add', 'bridge', '--', process.execPath, ...serverArgs], options)
     } else if (agent === 'vibe') {
       appendFileSync(join(profile, 'config.toml'), [
@@ -474,6 +493,7 @@ context_window = 16000
     }
     const gooseExtension = 'bridge:' + [process.execPath, ...serverArgs].map(arg => JSON.stringify(arg)).join(' ')
     const turnArgs = {
+      jcode: [...jcodeArgs, '--mcp-tools', 'eager', ...jcodeRun, prompt],
       openclaw: [...openclawArgs, prompt],
       copilot: ['--silent', '--disable-builtin-mcps', '--allow-tool', verifyMemory ? 'bridge(memory_put)' : 'bridge(send_message)', '--prompt', prompt],
       vibe: ['--auto-approve', '--prompt', prompt],
@@ -500,6 +520,7 @@ context_window = 16000
     assert.ok(toolResultObserved, 'the agent must return the MCP result to the model')
     const lastLine = stdout.trim().split(/\r?\n/).at(-1)
     if (agent === 'openclaw') assert.equal(JSON.parse(stdout).payloads[0].text, 'BRIDGE_ACP_OK')
+    else if (agent === 'jcode') assert.equal(JSON.parse(stdout).text, 'BRIDGE_ACP_OK')
     else if (agent === 'goose') assert.ok(lastLine?.endsWith('BRIDGE_ACP_OK'))
     else assert.equal(agent === 'kimi' ? lastLine?.replace(/^• /, '') : lastLine, 'BRIDGE_ACP_OK')
     if (verifyMemory) {
@@ -524,6 +545,7 @@ context_window = 16000
 
     const output = finished.result?.trim()
     const answer = agent === 'openclaw' && finished.status === 'succeeded' ? JSON.parse(output).payloads[0].text
+      : agent === 'jcode' && finished.status === 'succeeded' ? JSON.parse(output).text
       : agent === 'hermes' ? output?.split(/\r?\n/).at(-1) : output
     console.log(JSON.stringify({ agent, principal, requests, status: finished.status, matched: answer === 'BRIDGE_ACP_OK' }))
     assert.ok(promptObserved, 'the native client must forward the test prompt')
