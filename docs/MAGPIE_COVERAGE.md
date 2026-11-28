@@ -317,3 +317,21 @@ method via `acpAuthMethod`. Live authenticated ACP execution still needs a
 configured Grok account.
 
 [Grok ACP authentication reference](https://docs.x.ai/build/cli/headless-scripting#acp)
+
+## Native Magpie Library registration check
+
+```sh
+node scripts/verify-magpie-registrations.mjs /absolute/path/to/magpie
+```
+
+The check runs the installed Magpie CLI in a disposable home and reads back
+the entry for every direct mapping in the pinned inventory. It verifies the
+target ID, transport, local-only flag, and Bridge principal in the command.
+A rejected registration is reported by ID and causes a nonzero exit.
+
+Magpie 0.1.4174 stored 35 of the 43 entries with the expected settings.
+It did not recognize `bub`, `kigi`, or `trae-cn`. It reported no
+user-wide MCP location for `cindy`, `ds-bot`, `openclaw`, or `qwen`
+in the disposable home, and required an installed Kiro CLI for `kiro-cli`.
+The check validates Library registrations. Agent-side discovery and
+tool execution have separate coverage evidence.
