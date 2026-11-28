@@ -574,8 +574,9 @@ the deterministic model and test-only auto-approval, Vibe returned the
 tool result to the model. Reopening Bridge confirmed exactly one
 durable message under the `vibe` identity.
 
-A separate Bridge Worker run used `args: ["--prompt"]` and
-`promptMode: "argument"` with the isolated profile and a local
+Set `preset: "vibe"` to delegate a single task through the Vibe CLI. It
+binds the prompt to `--prompt=` and uses Vibe's configured approval policy.
+The preset passed with the isolated profile and a local
 OpenAI-compatible model fixture. The fixture returned streaming token
 usage. The Worker completed successfully, and a fresh Bridge connection
 read the expected task output. Live provider execution remains pending.
@@ -603,6 +604,7 @@ absolute path as the Worker command with `promptMode: "acp"`. Reproduce
 that path against the local fixture with:
 
 ```sh
+node scripts/verify-native-agent.mjs vibe /absolute/path/to/vibe
 node scripts/verify-native-agent.mjs vibe-acp /absolute/path/to/vibe-acp
 node scripts/verify-native-agent.mjs vibe-mcp /absolute/path/to/vibe
 ```
