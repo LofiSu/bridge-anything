@@ -170,9 +170,13 @@ qoder mcp add bridge -- /absolute/path/to/node /absolute/path/to/bridge-anything
 qoder mcp list
 ```
 
-Qoder's documented ACP entry point is also available for configuring a
-Bridge Worker target. Worker execution and model-driven MCP calls remain
-pending. Qoder CN and the requested Keyorder entry require separate evidence.
+For Worker execution, configure the Qoder binary with `args: ["--acp"]`
+and `promptMode: "acp"`. Allowlist `QODER_PERSONAL_ACCESS_TOKEN` in the
+target's `inheritEnv` for token-based authentication. The isolated Qoder
+1.1.101 probe negotiated ACP v1 and advertised `qodercli-login`. Session
+creation returned authentication required without credentials. Authenticated
+Worker execution and model-driven MCP calls remain pending. Qoder CN and
+the requested Keyorder entry require separate evidence.
 
 - [Qoder MCP configuration](https://docs.qoder.com/cli/mcp-servers)
 - [Qoder ACP documentation](https://docs.qoder.com/cli/acp)
