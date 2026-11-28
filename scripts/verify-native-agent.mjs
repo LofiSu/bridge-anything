@@ -10,8 +10,8 @@ import { promisify } from 'node:util'
 import { Bridge } from '../src/core/bridge.ts'
 
 const [target, binary] = process.argv.slice(2)
-if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'dsh', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy', 'codebuddy-mcp', 'cline'].includes(target) || !binary || !isAbsolute(binary)) {
-  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|dsh|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline> <absolute-agent-bin>')
+if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'dsh', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy', 'codebuddy-mcp', 'cline', 'cline-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
+  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|dsh|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline|cline-mcp> <absolute-agent-bin>')
 }
 const verifyMcp = target.endsWith('-mcp')
 const agent = target.replace(/-(?:mcp|acp)$/, '')
@@ -259,7 +259,13 @@ context_window = 16000
       hermes: ['--command', process.execPath, '--args', ...serverArgs],
       grok: ['--scope', 'user', '--', process.execPath, ...serverArgs],
     }[agent]
-    if (agent === 'codebuddy') {
+    if (agent === 'cline') {
+      const settings = join(profile, 'data', 'settings')
+      mkdirSync(settings, { recursive: true })
+      writeFileSync(join(settings, 'cline_mcp_settings.json'), JSON.stringify({
+        mcpServers: { bridge: { command: process.execPath, args: serverArgs, autoApprove: ['send_message'] } },
+      }))
+    } else if (agent === 'codebuddy') {
       writeFileSync(join(profile, 'settings.json'), JSON.stringify({
         permissions: { allow: ['DeferExecuteTool', 'mcp__bridge__send_message'] },
       }))
@@ -296,6 +302,7 @@ context_window = 16000
     const gooseExtension = 'bridge:' + [process.execPath, ...serverArgs].map(arg => JSON.stringify(arg)).join(' ')
     const turnArgs = {
       pi: ['--print', prompt],
+      cline: ['--plan', '--', prompt],
       codebuddy: ['--print', '--output-format', 'text', '--strict-mcp-config',
         '--mcp-config', JSON.stringify({ mcpServers: { bridge: { command: process.execPath, args: serverArgs } } }),
         '--allowedTools', 'DeferExecuteTool,mcp__bridge__send_message'],
