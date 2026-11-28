@@ -692,3 +692,45 @@ local model fixtures received their tool results. A fresh Bridge connection foun
 in the `copilot` inbox, attributed to `vibe` and carrying the original
 conversation ID. The Vibe fixture used test-only approval in a
 disposable workspace.
+
+## OpenClaw
+
+The official OpenClaw CLI 2026.9.2 discovered all 11 Bridge tools
+using `openclaw mcp probe bridge` in a disposable configuration.
+Add a server to `mcp.servers.bridge` in `openclaw.json` with
+`transport: "stdio"`, an absolute Node command, and the CLI arguments
+`mcp <bridge.json> openclaw` after the path to Bridge's CLI script.
+Grant `openclaw` access to the intended project in Bridge.
+The probe starts the configured stdio server without a model account.
+An embedded `openclaw agent --local` turn also dispatched
+`bridge__send_message` with a loopback OpenAI-compatible fixture and
+that tool alone in the configured allowlist. The model received the
+tool result, and reopening Bridge confirmed one durable message from
+`openclaw`.
+
+A separate Worker run used `promptMode: "argument"` and the arguments
+`["agent", "--local", "--agent", "main", "--json", "--message"]`. It
+completed with the same loopback provider. Reopening the Bridge database
+confirmed that the persisted task succeeded and its JSON result contained
+the expected reply in `payloads[0].text`. Use an explicit `--session-key`
+before `--message` if the target should use a particular OpenClaw session.
+Live model execution remains pending.
+
+[OpenClaw MCP registry reference](https://docs.openclaw.ai/cli/mcp/registry)
+
+With OpenClaw on PATH, Magpie 0.1.5054 wrote the native stdio entry
+from `bridge-anything magpie-plan ./bridge.json openclaw=openclaw`.
+The isolated probe compared OpenClaw's reported tools with Bridge's
+stdio tool list and found all 11.
+
+```sh
+node scripts/verify-magpie-registrations.mjs /absolute/path/to/magpie --openclaw
+```
+
+Run the isolated OpenClaw Worker and message checks against the local
+model fixture:
+
+```sh
+node scripts/verify-native-agent.mjs openclaw /absolute/path/to/openclaw
+node scripts/verify-native-agent.mjs openclaw-mcp /absolute/path/to/openclaw
+```
