@@ -180,7 +180,7 @@
     },
     {
       "constructor": "muse",
-      "bridgeVerification": "native-mcp-discovery-and-echo-worker"
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker"
     },
     {
       "constructor": "empryo",
