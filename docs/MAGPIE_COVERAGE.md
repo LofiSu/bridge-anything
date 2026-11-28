@@ -791,9 +791,36 @@ script exercises the preset with the isolated fixture provider.
 The server and CLI bundled with Alma 0.4.609 loaded Bridge over stdio.
 An explicit Alma CLI tool invocation sent a message with principal `alma`
 to a test peer. A subsequent Alma CLI invocation read the peer reply with
-the original conversation ID. Model-driven tool use and Worker execution
-remain unverified. In an initial local-model Worker feasibility probe,
-`alma run` returned no text and did not contact the fixture endpoint.
+the original conversation ID. Model-driven Bridge tool use remains unverified.
+
+The packaged Alma 0.4.609 CLI can exit without emitting text even though
+Alma stored the assistant response. Bridge's Alma Worker adapter uses the
+local Alma turn endpoint and reads the stored assistant text after the turn
+ends. The Worker completed a delegated task using Alma 0.4.609 and a local
+OpenAI-compatible streaming model fixture. Execution against a live model
+provider remains unverified.
+
+To configure the Worker, set `ALMA_MODEL` to `provider-id:model`.
+`ALMA_API_URL` defaults to `http://127.0.0.1:23001`. Use the following
+command entry and grant the `alma` identity access to the project:
+
+```json
+{
+  "commands": {
+    "alma": {
+      "command": "/absolute/path/to/node",
+      "args": ["/absolute/path/to/bridge-anything/dist/adapters/alma-worker.js"],
+      "cwd": ".",
+      "inheritEnv": ["ALMA_API_URL", "ALMA_MODEL"]
+    }
+  }
+}
+```
+
+The adapter accepts a local loopback endpoint only. It requests a turn
+with tools disabled and removes its temporary Alma thread after reading
+the result. If Bridge forcibly terminates the process, Alma can finish the
+turn independently and leave the thread behind.
 
 For manual setup, add a command in Alma's **MCP Settings → Installed**.
 Set the command to the absolute Node path and pass the absolute Bridge
