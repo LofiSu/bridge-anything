@@ -521,3 +521,31 @@ and authenticated task execution remain pending. This verifies the Magpie
 
 [Antigravity MCP documentation](https://antigravity.google/docs/cli/mcp/) ·
 [Antigravity CLI changelog](https://antigravity.google/docs/changelog)
+
+## Crush
+
+The official macOS arm64 Crush 0.104.0 release, verified against its
+published SHA-256, dispatched Bridge's `send_message` from a disposable
+workspace. Configure the Bridge stdio command in `crush.json` under
+`mcp.bridge`, use a dedicated `crush` principal, and allow
+`mcp_bridge_send_message` in `permissions.allowed_tools` for the smoke
+test. The model fixture used a `completions` provider. The native
+`crush run --quiet --model fixture/fixture-model --small-model fixture/fixture-model`
+turn exposed the Bridge tool and forwarded its result. Reopening Bridge
+confirmed one durable message from `crush` in the peer inbox.
+
+A separate Worker test passed with that command's flags in `args` and
+`promptMode: "argument"`. The same test using Bridge's stdin mode
+exited with code 1. With the prompt passed as a positional argument,
+`worker --once` completed and a fresh Bridge connection read the
+expected output from the succeeded task. Live model-provider execution
+remains pending.
+
+[Crush configuration reference](https://github.com/charmbracelet/crush/blob/main/docs/config/README.md)
+
+Reproduce the Crush Worker and MCP checks with the installed binary:
+
+```sh
+node scripts/verify-native-agent.mjs crush /absolute/path/to/crush
+node scripts/verify-native-agent.mjs crush-mcp /absolute/path/to/crush
+```
