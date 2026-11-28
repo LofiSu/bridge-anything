@@ -1026,6 +1026,11 @@ selected its disposable BYOK model with `--local-only --model`, provided
 a synthetic credential for the CLI startup check, and pointed all
 configured endpoints at loopback.
 
+After `pnpm build`, reproduce both checks on macOS or Linux with
+`node scripts/verify-command-code.mjs /absolute/path/to/cmd`. The probe
+creates a disposable Git project, user configuration, and streaming
+model, then verifies the exact message ID and the Worker result.
+
 The `command-code` Worker preset uses an ephemeral non-interactive plan
 session and passes the prompt on stdin. Configure Command Code's model
 and authentication first. For key-based authentication, include
