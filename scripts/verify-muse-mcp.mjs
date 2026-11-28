@@ -24,14 +24,19 @@ const config = join(directory, 'bridge.json')
 const grants = { muse: ['smoke'], peer: ['smoke'] }
 const outgoing = { project: 'smoke', recipient: 'peer', body: randomUUID(), key: 'muse-fixture' }
 const model = 'muse-spark-1.2'
-const call = {
-  id: 'fc_bridge', type: 'function_call', call_id: 'call_bridge',
-  name: 'mcp__bridge.send_message', arguments: JSON.stringify(outgoing), status: 'completed',
+const replyBody = randomUUID()
+function toolCall(name, args) {
+  return {
+    id: 'fc_' + name, type: 'function_call', call_id: 'call_' + name,
+    name: 'mcp__bridge.' + name, arguments: JSON.stringify(args), status: 'completed',
+  }
 }
+const sendCall = toolCall('send_message', outgoing)
+const inboxCall = toolCall('inbox_list', { project: 'smoke' })
+let replyCall
 const part = { type: 'output_text', text: 'MUSE_FIXTURE_DONE', annotations: [] }
 const message = { id: 'msg_bridge', type: 'message', role: 'assistant', status: 'completed', content: [part] }
-let toolOutput
-let servedCall = false
+const toolOutputs = new Map()
 
 const fixture = createServer(async (req, res) => {
   if (req.method === 'GET' && req.url === '/muse-code/models') {
@@ -51,19 +56,19 @@ const fixture = createServer(async (req, res) => {
   const chunks = []
   for await (const chunk of req) chunks.push(chunk)
   const request = JSON.parse(Buffer.concat(chunks).toString())
-  const result = request.input?.find(entry => entry.type === 'function_call_output' && entry.call_id === call.call_id)
-  const hasTool = request.tools?.some(tool =>
-    tool.type === 'namespace' && tool.name === 'mcp__bridge' && tool.tools.some(item => item.name === 'send_message'))
-  if (!hasTool) {
-    res.writeHead(400).end('Bridge send_message was absent from the model request')
+  for (const entry of request.input ?? []) {
+    if (entry.type === 'function_call_output') toolOutputs.set(entry.call_id, entry.output)
+  }
+  const namespace = request.tools?.find(tool => tool.type === 'namespace' && tool.name === 'mcp__bridge')
+  if (!['send_message', 'inbox_list', 'reply'].every(name => namespace?.tools.some(tool => tool.name === name))) {
+    res.writeHead(400).end('Required Bridge tools were absent from the model request')
     return
   }
-  if (result) toolOutput = result.output
-  else servedCall = true
 
-  const item = result ? message : call
+  const call = [sendCall, inboxCall, replyCall].find(step => !toolOutputs.has(step.call_id))
+  const item = call ?? message
   const response = {
-    id: result ? 'resp_final' : 'resp_tool', object: 'response', created_at: 1, model,
+    id: 'resp_' + item.id, object: 'response', created_at: 1, model,
     status: 'completed', usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
   }
   let sequence = 0
@@ -71,9 +76,9 @@ const fixture = createServer(async (req, res) => {
   res.setHeader('content-type', 'text/event-stream')
   event('response.created', { response: { ...response, status: 'in_progress', output: [] } })
   event('response.output_item.added', {
-    output_index: 0, item: { ...item, status: 'in_progress', ...(result ? { content: [] } : { arguments: '' }) },
+    output_index: 0, item: { ...item, status: 'in_progress', ...(call ? { arguments: '' } : { content: [] }) },
   })
-  if (result) {
+  if (!call) {
     const location = { item_id: message.id, output_index: 0, content_index: 0 }
     event('response.content_part.added', { ...location, part: { ...part, text: '' } })
     event('response.output_text.delta', { ...location, delta: part.text, logprobs: [] })
@@ -101,6 +106,9 @@ try {
     endpoint_transport: { base_url: `http://127.0.0.1:${fixture.address().port}/v1`, auth: 'none' },
   }))
   writeFileSync(config, JSON.stringify({ database, grants }), { mode: 0o600 })
+  bridge = new Bridge(database, grants)
+  const inbound = bridge.send('peer', 'smoke', 'muse', 'Please reply to this fixture', 'peer-fixture')
+  replyCall = toolCall('reply', { id: inbound.id, body: replyBody, key: 'muse-reply' })
   const options = {
     cwd: workspace, timeout: 35_000,
     env: { PATH: process.env.PATH, XDG_CONFIG_HOME: join(directory, 'config'),
@@ -110,16 +118,19 @@ try {
   const completed = await run(muse, ['exec', '--preset', 'empty', '--max-model-steps', '4',
     '--trust-workspace', '--approval-mode', 'never', '--disable-write', '--disable-shell',
     '--disable-web-tools', '--disable-reminders', '--no-session-log', '--no-foreign-personal-context', '--',
-    'Use Bridge MCP to send the fixture message.'], options)
+    'Use Bridge MCP to send a message and reply to the waiting fixture.'], options)
   assert.equal(completed.stdout.trim(), part.text)
-  assert.ok(servedCall, 'Muse did not expose the Bridge tool to the model')
-  bridge = new Bridge(database, grants)
   const inbox = bridge.inbox('peer', 'smoke')
-  assert.equal(inbox.length, 1)
-  assert.equal(inbox[0].sender, 'muse')
-  assert.equal(inbox[0].body, outgoing.body)
-  assert.ok(JSON.stringify(toolOutput)?.includes(inbox[0].id), 'Muse did not return the stored message ID to the model')
-  console.log('PASS Muse Code dispatched native Bridge MCP and returned the persisted message ID')
+  assert.equal(inbox.length, 2)
+  const sent = inbox.find(entry => entry.body === outgoing.body)
+  const reply = inbox.find(entry => entry.body === replyBody)
+  assert.equal(sent?.sender, 'muse')
+  assert.equal(reply?.sender, 'muse')
+  assert.equal(reply.conversation, inbound.conversation)
+  for (const [call, id] of [[sendCall, sent.id], [inboxCall, inbound.id], [replyCall, reply.id]]) {
+    assert.ok(JSON.stringify(toolOutputs.get(call.call_id))?.includes(id), `Missing persisted ID in ${call.name} output`)
+  }
+  console.log('PASS Muse Code sent, read and replied through native MCP with persisted message IDs')
 } finally {
   fixture.close()
   fixture.closeAllConnections()
