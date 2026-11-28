@@ -1,6 +1,6 @@
 {
   "name": "bridge-anything",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
@@ -9,7 +9,9 @@
   },
   "scripts": {
     "test": "node --test test/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "pnpm build"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
@@ -19,5 +21,12 @@
     "@types/node": "22.20.5",
     "typescript": "5.9.3"
   },
-  "packageManager": "pnpm@9.15.9"
+  "packageManager": "pnpm@9.15.9",
+  "bin": {
+    "bridge-anything": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "docs"
+  ]
 }
