@@ -4,7 +4,7 @@
 |---|---|---|---|
 | Claude Code | `claude-code` preset | CLI 2.1.332 verified through the Worker, including persisted task result. | Native stdio MCP inbox lookup and correlated reply verified against a synthetic Bridge message |
 | Codex CLI | `codex` preset | CLI 0.169.0-alpha.11.1 verified through the Worker, including persisted task result. | Native stdio MCP inbox lookup and correlated reply verified in the same Claude Code to Codex conversation |
-| Hermes Agent | `hermes` preset | Hermes 0.18.2 completed a Worker task using a local streaming model fixture. | Native stdio handshake, 11 tools discovered, and direct Hermes registry dispatch of `send_message` verified against the persisted peer inbox |
+| Hermes Agent | `hermes` preset | Hermes 0.18.2 completed a Worker task using a local streaming model fixture. | Native CLI executed a model-requested MCP send, delivered it to the peer inbox, and returned the tool result to the model |
 | Pi | `pi` preset | Pi CLI 1.7.0 completed a Worker task using a local streaming model fixture. | Native CLI handshake and 11 tools discovered. Pi CLI executed a model-requested MCP send and returned the tool result to the model. The Pi MCP client library also verified a durable correlated reply |
 | Grok Build | `grok-build` preset | Grok Build 1.0.92 accepted the preset flags. Model-driven execution requires authentication. | Native stdio handshake and 11 tool definitions verified with `grok mcp doctor` |
 | Grok Bot | Official Bot interface is a candidate | Platform integration pending. | Pending |
@@ -86,6 +86,7 @@ Worker when isolating Hermes from your everyday configuration.
 
 ```sh
 node scripts/verify-native-agent.mjs hermes /absolute/path/to/hermes
+node scripts/verify-native-agent.mjs hermes-mcp /absolute/path/to/hermes
 ```
 
 
@@ -157,7 +158,6 @@ clients' existing sign-ins and does not print raw responses.
 |---|---|---|
 | Telegram round trip | Authorized test bot, designated test chat, allowed test user, and bot token in the configured environment variable | A fresh Telegram message reaches the Agent inbox once, then the test reply appears under the originating Telegram message |
 | Grok Build task | Authenticated Grok Build installation or `XAI_API_KEY` available to its Worker target | A queued synthetic task completes and its exact marker is persisted in the Bridge task row |
-| Hermes model-driven tools | Tool-capable model endpoint with available quota and the isolated Bridge MCP config | The client invokes a Bridge tool and the expected identity, content, and conversation appear in SQLite |
 | Remote OAuth client | Public HTTPS proxy, a test authorization server that supports introspection, and an OAuth-capable MCP client | The client discovers the resource, obtains an audience-bound token, and calls a tool under its mapped Bridge identity |
 
 The local WorkBuddy-backed routes used for Pi and Hermes returned quota
