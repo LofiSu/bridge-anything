@@ -11,8 +11,8 @@ import { cliPreset } from '../src/adapters/cli-presets.ts'
 import { Bridge } from '../src/core/bridge.ts'
 
 const [target, binary, profileOption] = process.argv.slice(2)
-if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'dsh', 'dsh-mcp', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy', 'codebuddy-mcp', 'cline', 'cline-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
-  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|dsh|dsh-mcp|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline|cline-mcp> <absolute-agent-bin> [--named-profile]')
+if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'dsh', 'dsh-mcp', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy', 'codebuddy-mcp', 'cline', 'cline-mcp', 'zcode', 'zcode-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
+  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|dsh|dsh-mcp|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline|cline-mcp|zcode|zcode-mcp> <absolute-agent-bin> [--named-profile]')
 }
 const verifyMcp = target.endsWith('-mcp')
 const agent = target.replace(/-(?:mcp|acp)$/, '')
@@ -203,7 +203,32 @@ context_window = 16000
       cwd: directory, env: { ...process.env, HOME: profile, CLINE_DIR: profile }, timeout: 18000,
     })
   }
+  const zcodeConfig = join(profile, '.zcode', 'cli')
+  const zcodeProvider = join(profile, 'fixture-provider.json')
+  if (agent === 'zcode') {
+    mkdirSync(zcodeConfig, { recursive: true })
+    writeFileSync(zcodeProvider, JSON.stringify({
+      schemaVersion: 1,
+      config: {
+        providerConfigRules: { providerRules: [{
+          providerId: 'fixture', providerName: 'Fixture', config: {
+            group: 'standard-personal', access: { type: 'api-key', apiKey: 'fixture' },
+            api: { type: 'openai-chat-completions', baseUrl: endpoint },
+            personalModelIds: ['gpt-4o-mini'],
+          },
+        }] },
+        modelConfigRules: { providerModelRules: [], manualProviderModelRules: [] },
+        defaultModelSelection: { providerId: 'fixture', modelId: 'gpt-4o-mini' },
+      },
+    }))
+  }
+  const zcodeArgs = ['--mode', 'plan', '--no-color', '--prompt']
   const env = {
+    zcode: {
+      HOME: profile, ZCODE_DATA_BASE_DIR: join(profile, '.zcode'),
+      ZCODE_PERSONAL_PROVIDER_CONFIG_FILE: zcodeProvider,
+      ZCODE_LOG_DIR: join(profile, 'logs'),
+    },
     cline: { HOME: profile, CLINE_DIR: profile, NO_PROXY: '127.0.0.1,localhost' },
     codebuddy: {
       HOME: profile,
@@ -275,7 +300,7 @@ context_window = 16000
     ...(profileOption ? {
       args: [...profileArgs, ...cliPreset('hermes').args, '--query'],
       promptMode: 'argument',
-    } : preset ? { preset } : { args, promptMode: 'acp' }),
+    } : preset ? { preset } : agent === 'zcode' ? { args: zcodeArgs, promptMode: 'argument' } : { args, promptMode: 'acp' }),
     timeoutMs, inheritEnv: [...new Set(['HOME', 'PATH', ...Object.keys(env)])],
   } } }))
   bridge = new Bridge(database, grants, [principal])
@@ -288,7 +313,12 @@ context_window = 16000
       hermes: ['--command', process.execPath, '--args', ...serverArgs],
       grok: ['--scope', 'user', '--', process.execPath, ...serverArgs],
     }[agent]
-    if (agent === 'dsh') {
+    if (agent === 'zcode') {
+      writeFileSync(join(zcodeConfig, 'config.json'), JSON.stringify({
+        features: { mcp: true, subagent: false, memory: false, skill: false },
+        mcp: { servers: { bridge: { type: 'stdio', command: process.execPath, args: serverArgs } } },
+      }))
+    } else if (agent === 'dsh') {
       writeFileSync(join(directory, 'bridge.patch.yml'), JSON.stringify([{ insert: [{
         id: 'bridge-anything', name: '@deepseek-ai/dsh-mcp-client', config: {
           serverName: 'bridge', transport: 'stdio', command: process.execPath, args: serverArgs,
@@ -336,6 +366,7 @@ context_window = 16000
     }
     const gooseExtension = 'bridge:' + [process.execPath, ...serverArgs].map(arg => JSON.stringify(arg)).join(' ')
     const turnArgs = {
+      zcode: [...zcodeArgs, prompt],
       pi: ['--print', prompt],
       dsh: ['--profile', 'headless', '--patch', join(directory, 'bridge.patch.yml'), '-'],
       cline: ['--plan', '--', prompt],

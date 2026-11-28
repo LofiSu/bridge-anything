@@ -463,3 +463,10 @@ remains pending.
 
 [ZCode MCP configuration](https://zcode.z.ai/en/docs/mcp-services) ·
 [ZCode CLI provider configuration](https://github.com/zai-org/ZCode/blob/main/apps/zcode-cli/docs/usage/03-config.md)
+
+Reproduce the Worker and MCP checks with an installed ZCode CLI:
+
+```sh
+node scripts/verify-native-agent.mjs zcode /absolute/path/to/zcode
+node scripts/verify-native-agent.mjs zcode-mcp /absolute/path/to/zcode
+```
