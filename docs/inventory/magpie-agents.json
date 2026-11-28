@@ -360,7 +360,7 @@
     },
     {
       "constructor": "alma",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-mcp-cli-round-trip"
     },
     {
       "constructor": "shelley",
