@@ -1,0 +1,89 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { isAbsolute, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
+
+const [magpie] = process.argv.slice(2)
+if (!magpie || !isAbsolute(magpie)) {
+  throw new Error('Usage: node scripts/verify-magpie-registrations.mjs <absolute-magpie-bin>')
+}
+const inventory = JSON.parse(readFileSync(new URL('../docs/inventory/magpie-agents.json', import.meta.url), 'utf8'))
+const agents = inventory.libraryMcpTargets.literalIds
+const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
+const home = mkdtempSync(join(tmpdir(), 'bridge-magpie-registrations-'))
+const config = join(home, 'bridge.json')
+try {
+  const env = {
+    HOME: home, XDG_CONFIG_HOME: home, XDG_DATA_HOME: home, XDG_STATE_HOME: home, PATH: process.env.PATH,
+  }
+  const run = (...args) => execFileSync(magpie, args, { cwd: home, env, encoding: 'utf8', timeout: 15_000, stdio: ['ignore', 'pipe', 'pipe'] })
+  const grants = Object.fromEntries(agents.map(agent => [agent, ['smoke']]))
+  writeFileSync(config, JSON.stringify({ database: 'bridge.sqlite', grants }))
+  const plan = JSON.parse(execFileSync(process.execPath, [
+    cli, 'magpie-plan', config, ...agents.map(agent => agent + '=' + agent),
+  ], { encoding: 'utf8', timeout: 15_000 }))
+  assert.equal(plan.length, agents.length)
+  const registeredAgents = []
+  const unavailable = []
+  for (const { agent, argv } of plan) {
+    try {
+      run(...argv.slice(1))
+    } catch (error) {
+      const stderr = error.stderr ?? ''
+      if (stderr.includes('unknown agent "' + agent + '"')) unavailable.push({ agent, reason: 'unknown agent' })
+      else if (stderr.includes('has no user-wide place for MCP servers')) unavailable.push({ agent, reason: 'no user-wide MCP mapping' })
+      else if (stderr.includes("isn't installed here")) unavailable.push({ agent, reason: 'client not installed' })
+      else throw error
+      continue
+    }
+    const registered = JSON.parse(run('library', 'mcp', 'show', argv[4]))
+    assert.deepEqual(registered.agents, [agent])
+    assert.equal(registered.transport, 'stdio')
+    assert.equal(registered.local, true)
+    assert.equal(registered.command, process.execPath)
+    assert.deepEqual(registered.args, [cli, 'mcp', config, agent])
+    registeredAgents.push(agent)
+  }
+  const peers = [['claude', '.claude.json'], ['workbuddy', '.workbuddy/mcp.json']]
+  let routedReply = false
+  if (peers.every(([agent]) => registeredAgents.includes(agent))) {
+    const clients = []
+    try {
+      for (const [agent, file] of peers) {
+        const settings = JSON.parse(readFileSync(join(home, file), 'utf8'))
+        const entry = settings.mcpServers['bridge-' + agent]
+        assert.equal(entry.command, process.execPath)
+        assert.deepEqual(entry.args, [cli, 'mcp', config, agent])
+        const client = new Client({ name: 'magpie-config-probe', version: '1' })
+        clients.push(client)
+        await client.connect(new StdioClientTransport({ command: entry.command, args: entry.args }))
+      }
+      const [claude, workbuddy] = clients
+      const sent = await claude.callTool({ name: 'send_message', arguments: {
+        project: 'smoke', recipient: 'workbuddy', body: 'Magpie registration smoke', key: 'request',
+      } })
+      assert.equal(sent.isError, undefined)
+      const request = sent.structuredContent
+      assert.equal(request.sender, 'claude')
+      const reply = await workbuddy.callTool({ name: 'reply', arguments: {
+        id: request.id, body: 'Magpie reply smoke', key: 'reply',
+      } })
+      assert.equal(reply.isError, undefined)
+      assert.equal(reply.structuredContent.sender, 'workbuddy')
+      assert.equal(reply.structuredContent.conversation, request.conversation)
+      routedReply = true
+    } finally {
+      await Promise.allSettled(clients.map(client => client.close()))
+    }
+  }
+  console.log(JSON.stringify({
+    version: run('--version').trim(), registrations: registeredAgents, unavailable, routedReply,
+  }))
+  if (unavailable.length) process.exitCode = 1
+} finally {
+  rmSync(home, { recursive: true, force: true })
+}
