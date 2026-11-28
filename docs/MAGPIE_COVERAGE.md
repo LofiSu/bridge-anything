@@ -1134,3 +1134,24 @@ Run `pnpm build` followed by
 `node scripts/verify-nanobot.mjs /absolute/path/to/nanobot` to repeat the check.
 
 [Upstream configuration](https://github.com/HKUDS/nanobot/blob/v0.4.2/docs/configuration.md)
+
+### Claude Desktop
+
+Bridge uses a separate `claude-desktop` principal for the desktop app.
+Magpie 0.1.4174 wrote the connector to the official Claude Desktop config
+path in an isolated macOS home. The verifier launched both connectors
+from their generated files using MCP SDK clients. A message from
+`claude-desktop` and the `workbuddy` reply retained their identities and
+conversation ID. Model-driven Claude Desktop calls are still pending.
+
+```sh
+node scripts/verify-magpie-registrations.mjs /absolute/path/to/magpie --claude-desktop
+```
+
+For manual setup, add a stdio server in `claude_desktop_config.json` with
+the absolute Node executable as its command and the absolute Bridge CLI
+path followed by `mcp`, the absolute Bridge config path, and
+`claude-desktop` as arguments. Grant that principal access to the project
+and restart Claude Desktop to load the connector.
+
+[Claude Desktop configuration in the MCP SDK documentation](https://py.sdk.modelcontextprotocol.io/get-started/real-host/)
