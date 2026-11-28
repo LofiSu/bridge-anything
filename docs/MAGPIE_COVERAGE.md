@@ -775,3 +775,8 @@ fixture:
 node scripts/verify-native-agent.mjs jcode /absolute/path/to/jcode
 node scripts/verify-native-agent.mjs jcode-mcp /absolute/path/to/jcode
 ```
+
+Set `preset: "jcode"` on a Worker target to use JCode's default configured
+provider in a quiet single turn. The preset disables built-in tools and
+automatic updates and stores the JSON result. The native verification
+script exercises the preset with the isolated fixture provider.
