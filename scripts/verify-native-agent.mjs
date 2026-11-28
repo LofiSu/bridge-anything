@@ -10,8 +10,8 @@ import { promisify } from 'node:util'
 import { Bridge } from '../src/core/bridge.ts'
 
 const [target, binary] = process.argv.slice(2)
-if (!['kimi', 'goose', 'qwen', 'qwen-mcp', 'opencode', 'dsh', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
-  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|goose|qwen|qwen-mcp|opencode|dsh|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp> <absolute-agent-bin>')
+if (!['kimi', 'goose', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'dsh', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
+  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|goose|qwen|qwen-mcp|opencode|opencode-mcp|dsh|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp> <absolute-agent-bin>')
 }
 const verifyMcp = target.endsWith('-mcp')
 const agent = target.replace(/-(?:mcp|acp)$/, '')
@@ -240,7 +240,13 @@ context_window = 16000
       hermes: ['--command', process.execPath, '--args', ...serverArgs],
       grok: ['--scope', 'user', '--', process.execPath, ...serverArgs],
     }[agent]
-    if (agent === 'gemini') {
+    if (agent === 'opencode') {
+      options.env.OPENCODE_CONFIG_CONTENT = JSON.stringify({
+        ...JSON.parse(env.OPENCODE_CONFIG_CONTENT),
+        mcp: { bridge: { type: 'local', command: [process.execPath, ...serverArgs] } },
+        permission: { '*': 'deny', 'bridge_send_message': 'allow' },
+      })
+    } else if (agent === 'gemini') {
       writeFileSync(join(profile, '.gemini', 'settings.json'), JSON.stringify({
         security: { auth: { selectedType: 'gemini-api-key' } },
         mcpServers: { bridge: {
@@ -262,6 +268,7 @@ context_window = 16000
     }
     const turnArgs = {
       pi: ['--print', prompt],
+      opencode: ['run', prompt],
       qwen: ['--output-format', 'text', '--allowed-mcp-server-names=bridge', '--allowed-tools=mcp__bridge__send_message'],
       gemini: ['--output-format', 'text', '--prompt', prompt],
       hermes: ['chat', '--quiet', '--ignore-rules', '--max-turns', '3', '--query=' + prompt],

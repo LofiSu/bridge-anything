@@ -19,7 +19,8 @@ for multiple clients would give them the same Bridge identity.
 
 - OpenCode 1.19.6 connected to Bridge over native stdio MCP in an isolated
   configuration. The `opencode` Worker preset uses `run` with one positional
-  prompt. The ACP Worker completed a task with a local streaming model.
+  prompt. The ACP Worker completed a task with a local streaming model, and
+  OpenCode executed a model-requested Bridge MCP send with durable delivery.
   Authenticated provider execution remains pending.
 - DeepSeek Harness 0.2.2-rc.5 ships a CLI that documents stdin in the
   headless profile. The `deepseek-harness` preset uses that entry point.
@@ -199,6 +200,7 @@ node scripts/verify-native-agent.mjs kimi /absolute/path/to/kimi
 node scripts/verify-native-agent.mjs goose /absolute/path/to/goose
 node scripts/verify-native-agent.mjs qwen /absolute/path/to/qwen
 node scripts/verify-native-agent.mjs opencode /absolute/path/to/opencode
+node scripts/verify-native-agent.mjs opencode-mcp /absolute/path/to/opencode
 node scripts/verify-native-agent.mjs dsh /absolute/path/to/dsh
 ```
 
