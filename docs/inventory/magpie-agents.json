@@ -228,7 +228,7 @@
     },
     {
       "constructor": "miniMax",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker"
     },
     {
       "constructor": "droid",

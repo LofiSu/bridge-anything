@@ -1312,3 +1312,36 @@ The Worker creates a fresh session per task.
 
 [OpenChamber server setup](https://github.com/openchamber/openchamber/blob/main/packages/docs/content/docs/opencode-server.mdx) ·
 [OpenCode MCP setup](https://opencode.ai/docs/mcp-servers/)
+
+### MiniMax Code
+
+Add a Bridge stdio server to the project's `.mcp.json` and grant the
+`minimax-code` principal access to the Bridge project.
+
+```json
+{
+  "mcpServers": {
+    "bridge": {
+      "command": "/absolute/path/to/node",
+      "args": ["/absolute/path/to/bridge-anything/dist/cli.js", "mcp", "/absolute/path/to/bridge.json", "minimax-code"]
+    }
+  }
+}
+```
+
+For a Bridge Worker, use the `minimax-code` preset with the installed
+`mcode` executable. It sends the prompt over stdin and retains MiniMax
+Code's smart permission policy. Configure a model in MiniMax Code and
+include its required profile and provider variables in `inheritEnv`.
+To use ACP instead, configure the same executable with `args: ["acp"]`
+and `promptMode: "acp"`.
+
+Verified with the official `@minimax-ai/code` 0.8.0 terminal package and
+a local OpenAI-compatible scripted model. A delegated CLI task called
+Bridge's native `send_message` as `minimax-code`. The model received
+the same message ID that appeared in the peer's inbox, and Bridge
+persisted the task's final reply. A separate delegated turn through
+`mcode acp` also completed. MiniMax Code Desktop and the hosted model
+service remain unverified.
+
+[MiniMax Code CLI, MCP and ACP documentation](https://github.com/MiniMax-AI/minimax-code)
