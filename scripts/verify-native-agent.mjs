@@ -9,16 +9,20 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { Bridge } from '../src/core/bridge.ts'
 
-const [agent, binary] = process.argv.slice(2)
-if (!['kimi', 'goose', 'qwen', 'opencode', 'dsh', 'pi'].includes(agent) || !binary || !isAbsolute(binary)) {
-  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|goose|qwen|opencode|dsh|pi> <absolute-agent-bin>')
+const [target, binary] = process.argv.slice(2)
+if (!['kimi', 'goose', 'qwen', 'opencode', 'dsh', 'pi', 'pi-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
+  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|goose|qwen|opencode|dsh|pi|pi-mcp> <absolute-agent-bin>')
 }
+const verifyPiMcp = target === 'pi-mcp'
+const agent = verifyPiMcp ? 'pi' : target
 const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
 
 const directory = mkdtempSync(join(tmpdir(), 'bridge-native-acp-'))
 const profile = join(directory, 'profile')
 mkdirSync(profile)
-const prompt = 'Reply BRIDGE_ACP_OK'
+const prompt = verifyPiMcp ? 'Send the synthetic Bridge message, then reply BRIDGE_ACP_OK' : 'Reply BRIDGE_ACP_OK'
+const messageBody = 'Pi MCP fixture message'
+let toolResultObserved = false
 let promptObserved = false
 let requests = 0
 const server = createServer(async (req, res) => {
@@ -59,7 +63,21 @@ const server = createServer(async (req, res) => {
   requests++
   promptObserved ||= body.includes(prompt)
   res.writeHead(200, { 'Content-Type': 'text/event-stream' })
-  for (const [delta, finish_reason] of [[{ role: 'assistant', content: 'BRIDGE_ACP_OK' }, null], [{}, 'stop']]) {
+  let chunks = [[{ role: 'assistant', content: 'BRIDGE_ACP_OK' }, null], [{}, 'stop']]
+  if (verifyPiMcp) {
+    const request = JSON.parse(body)
+    const tool = request.tools?.find(({ function: fn }) => fn.name.endsWith('send_message'))
+    toolResultObserved ||= request.messages.some(message => message.role === 'tool' && message.tool_call_id === 'call_bridge_fixture')
+    if (!toolResultObserved && tool) {
+      chunks = [[{ role: 'assistant', tool_calls: [{
+        index: 0, id: 'call_bridge_fixture', type: 'function',
+        function: { name: tool.function.name, arguments: JSON.stringify({
+          project: 'smoke', recipient: 'peer', body: messageBody, key: 'pi-fixture',
+        }) },
+      }] }, null], [{}, 'tool_calls']]
+    }
+  }
+  for (const [delta, finish_reason] of chunks) {
     res.write('data: ' + JSON.stringify({
       id: 'chatcmpl-fixture', object: 'chat.completion.chunk', created: 1700000000, model: 'gpt-4o-mini',
       choices: [{ index: 0, delta, finish_reason }],
@@ -142,17 +160,35 @@ max_context_size = 16000
     timeoutMs: 18000, inheritEnv: [...new Set(['HOME', 'PATH', ...Object.keys(env)])],
   } } }))
   bridge = new Bridge(database, grants, [agent])
-  const job = bridge.delegate('peer', 'smoke', agent, prompt, 'native')
-  await promisify(execFile)(process.execPath, [cli, 'worker', config, '--once'], {
-    env: { ...process.env, ...env }, timeout: 21000,
-  })
-  const finished = bridge.taskStatus('peer', job.id)
-  if (finished.status !== 'succeeded') console.error(finished.result)
+  if (verifyPiMcp) {
+    const run = promisify(execFile)
+    const options = { cwd: directory, env: { ...process.env, ...env }, timeout: 21000 }
+    await run(binary, ['mcp', 'add', 'bridge', '--exposure', 'direct', '--',
+      process.execPath, cli, 'mcp', config, agent], options)
+    const turn = run(binary, ['--print', prompt], options)
+    turn.child.stdin.end()
+    const { stdout } = await turn
+    assert.ok(promptObserved, 'Pi must forward the test prompt')
+    assert.ok(toolResultObserved, 'Pi must return the MCP result to the model')
+    assert.equal(stdout.trim().split('\n').at(-1), 'BRIDGE_ACP_OK')
+    const messages = bridge.inbox('peer', 'smoke')
+    assert.equal(messages.length, 1)
+    assert.equal(messages[0].sender, 'pi')
+    assert.equal(messages[0].body, messageBody)
+    console.log(JSON.stringify({ agent, requests, messageDelivered: true, toolResultObserved }))
+  } else {
+    const job = bridge.delegate('peer', 'smoke', agent, prompt, 'native')
+    await promisify(execFile)(process.execPath, [cli, 'worker', config, '--once'], {
+      env: { ...process.env, ...env }, timeout: 21000,
+    })
+    const finished = bridge.taskStatus('peer', job.id)
+    if (finished.status !== 'succeeded') console.error(finished.result)
 
-  console.log(JSON.stringify({ agent, requests, status: finished.status, matched: finished.result?.trim() === 'BRIDGE_ACP_OK' }))
-  assert.ok(promptObserved, 'the native client must forward the test prompt')
-  assert.equal(finished.status, 'succeeded')
-  assert.equal(finished.result?.trim(), 'BRIDGE_ACP_OK')
+    console.log(JSON.stringify({ agent, requests, status: finished.status, matched: finished.result?.trim() === 'BRIDGE_ACP_OK' }))
+    assert.ok(promptObserved, 'the native client must forward the test prompt')
+    assert.equal(finished.status, 'succeeded')
+    assert.equal(finished.result?.trim(), 'BRIDGE_ACP_OK')
+  }
 } finally {
   bridge?.close()
   server.close()
