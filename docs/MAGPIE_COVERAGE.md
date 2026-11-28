@@ -402,3 +402,31 @@ With the SHA-256-verified Kiro CLI 3.7.1 temporarily added to PATH,
 Magpie 0.1.5054 registered 42 of 43 targets in the same batch, including
 `kiro-cli`. The Claude to WorkBuddy reply still passed. The only
 remaining registration was `trae-cn`, reported as client not installed.
+
+## TRAE CN and TRAE CLI
+
+TRAE CN desktop accepts custom MCP servers through **Settings → MCP**,
+including a project-scoped entry in `.trae/mcp.json` when project MCP is
+enabled. The native desktop registration still needs a TRAE CN installation.
+
+TRAE CLI 0.217.0 was tested using the official macOS arm64 offline bundle
+in a disposable home. Its native MCP commands stored and read back an
+enabled stdio entry with its own Bridge principal:
+
+```sh
+traecli mcp add bridge -- /absolute/path/to/node /absolute/path/to/bridge-anything/dist/cli.js mcp /absolute/path/to/bridge.json trae-cli
+traecli mcp get bridge --json
+```
+
+The Bridge config must grant the `trae-cli` principal access to the
+project. The standalone CLI also negotiated ACP v1 over stdio. For
+delegation, configure a Worker target with an absolute `command`,
+`args: ["acp", "serve"]`, and `promptMode: "acp"`. The tested CLI
+advertised enterprise SSO and PAT authentication and reported a missing
+TRAE token during model discovery. ACP `session/new` returned
+`Authentication required`. The read-only headless command also stopped
+at its Codebase Git authentication check. Native tool dispatch and
+authenticated task execution remain pending.
+
+[TRAE desktop MCP configuration](https://docs.trae.cn/ide_add-mcp-servers) ·
+[TRAE CLI installation and authentication](https://docs.trae.cn/cli_get-started-with-trae-cli-2)
