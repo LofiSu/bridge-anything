@@ -389,3 +389,11 @@ An authenticated Worker target can use `args: ["acp"]` and
 `promptMode: "acp"`. Task execution remains pending.
 
 [Official Kiro CLI installation](https://kiro.dev/docs/getting-started/installation/) · [Kiro ACP documentation](https://kiro.dev/docs/cli/acp/)
+
+Magpie [0.1.5054](https://github.com/yetone/magpie/releases/tag/v0.1.5054)
+registered 41 of 43 targets using the official macOS arm64 CLI after
+checking the binary against the published SHA-256. Relative to 0.1.4174
+without Kiro on PATH, this version also registered `bub`, `cindy`,
+`ds-bot`, `kigi`, `openclaw`, and `qwen`. The CLI reported that
+`kiro-cli` and `trae-cn` were unavailable in the isolated environment.
+The Claude to WorkBuddy routed reply passed again.
