@@ -2,15 +2,26 @@ import { createInterface } from 'node:readline'
 
 const sessionId = 'bridge-fixture'
 let promptRequest
+const requiresAuth = process.argv.includes('--requires-auth')
+let authenticated = false
 const send = message => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n')
 for await (const line of createInterface({ input: process.stdin })) {
   const message = JSON.parse(line)
   switch (message.method) {
     case 'initialize':
-      send({ id: message.id, result: { protocolVersion: 1, agentCapabilities: {} } })
+      send({ id: message.id, result: { protocolVersion: 1, agentCapabilities: {},
+        authMethods: requiresAuth ? [{ id: 'fixture_auth', name: 'Fixture authentication' }] : [],
+      } })
+      break
+    case 'authenticate':
+      authenticated = message.params.methodId === 'fixture_auth' && message.params._meta?.headless === true
+      send(authenticated ? { id: message.id, result: {} } :
+        { id: message.id, error: { code: -32602, message: 'invalid fixture authentication' } })
       break
     case 'session/new':
-      send({ id: message.id, result: { sessionId } })
+      send(requiresAuth && !authenticated
+        ? { id: message.id, error: { code: -32603, message: 'fixture authentication required' } }
+        : { id: message.id, result: { sessionId } })
       break
     case 'session/prompt':
       promptRequest = message

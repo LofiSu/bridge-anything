@@ -123,3 +123,27 @@ test('ACP Worker uses the queue cancellation lifecycle while waiting on a peer',
     bridge.close()
   }
 })
+
+test('ACP authenticates only with the explicitly configured advertised method', async () => {
+  const bridge = new Bridge(':memory:', { alice: ['demo'], fixture: ['demo'] }, ['fixture'])
+  try {
+    const target = {
+      command: process.execPath, args: ['test/fixtures/acp-agent.mjs', '--requires-auth'],
+      cwd: process.cwd(), timeoutMs: 2000, promptMode: 'acp' as const,
+    }
+    for (const method of ['not-offered', 'fixture_auth']) {
+      const task = bridge.delegate('alice', 'demo', 'fixture', 'Authenticated ACP response', method)
+      await runNext(bridge.tasks, new Map([['fixture', { ...target, acpAuthMethod: method }]]))
+      const completed = bridge.taskStatus('alice', task.id)
+      if (method === 'fixture_auth') {
+        assert.equal(completed.status, 'succeeded')
+        assert.equal(completed.result, 'Authenticated ACP response')
+      } else {
+        assert.equal(completed.status, 'failed')
+        assert.match(completed.result ?? '', /not advertised/)
+      }
+    }
+  } finally {
+    bridge.close()
+  }
+})

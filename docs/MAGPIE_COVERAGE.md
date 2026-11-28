@@ -175,3 +175,11 @@ node scripts/verify-native-acp.mjs goose /absolute/path/to/goose
 The fixture verifies the real binary and Bridge Worker without a live model
 account. Each additional ACP implementation needs its own interoperability
 evidence.
+
+Grok Build 1.0.92 starts ACP v1 with `grok agent stdio`. The unauthenticated
+binary advertised `grok.com` during the isolated initialization probe.
+A Grok target that requires ACP authentication can select an advertised
+method via `acpAuthMethod`. Live authenticated ACP execution still needs a
+configured Grok account.
+
+[Grok ACP authentication reference](https://docs.x.ai/build/cli/headless-scripting#acp)

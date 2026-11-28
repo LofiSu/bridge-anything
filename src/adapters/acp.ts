@@ -3,7 +3,7 @@ import { Readable, Writable } from 'node:stream'
 import { client, methods, ndJsonStream, PROTOCOL_VERSION } from '@agentclientprotocol/sdk'
 
 export async function runAcpTurn(
-  child: ChildProcessWithoutNullStreams, cwd: string, prompt: string, maxOutput: number,
+  child: ChildProcessWithoutNullStreams, cwd: string, prompt: string, maxOutput: number, authMethod?: string,
 ): Promise<string> {
   const output: string[] = []
   let sessionId: string | undefined
@@ -33,6 +33,12 @@ export async function runAcpTurn(
         clientInfo: { name: 'bridge-anything', version: '1' },
       })
       if (initialized.protocolVersion !== PROTOCOL_VERSION) throw new Error('unsupported ACP protocol version')
+      if (authMethod !== undefined) {
+        if (!initialized.authMethods?.some(method => method.id === authMethod)) {
+          throw new Error('configured ACP authentication method is not advertised')
+        }
+        await ctx.request(methods.agent.authenticate, { methodId: authMethod, _meta: { headless: true } })
+      }
       const session = await ctx.request(methods.agent.session.new, { cwd, mcpServers: [] })
       sessionId = session.sessionId
       const result = await ctx.request(methods.agent.session.prompt, {
