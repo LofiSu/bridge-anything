@@ -6,7 +6,7 @@
 | Codex CLI | `codex` preset | CLI 0.169.0-alpha.11.1 verified through the Worker, including persisted task result. | Native stdio MCP inbox lookup and correlated reply verified in the same Claude Code to Codex conversation |
 | Hermes Agent | `hermes` preset | Hermes 0.18.2 completed a Worker task using a local streaming model fixture. | Native CLI executed a model-requested MCP send, delivered it to the peer inbox, and returned the tool result to the model |
 | Pi | `pi` preset | Pi CLI 1.7.0 completed a Worker task using a local streaming model fixture. | Native CLI handshake and 11 tools discovered. Pi CLI executed a model-requested MCP send and returned the tool result to the model. The Pi MCP client library also verified a durable correlated reply |
-| Grok Build | `grok-build` preset | Grok Build 1.0.92 accepted the preset flags. Model-driven execution requires authentication. | Native stdio handshake and 11 tool definitions verified with `grok mcp doctor` |
+| Grok Build | `grok-build` preset | Grok Build 1.0.92 completed Worker tasks through both the preset and ACP with a local streaming model fixture. | Native stdio handshake and 11 tool definitions verified with `grok mcp doctor` |
 | Grok Bot | Official Bot interface is a candidate | Platform integration pending. | Pending |
 
 Smoke attempts used a temporary working directory and requested a short fixed
@@ -134,7 +134,17 @@ grok mcp doctor bridge --json
 
 Grok Build 1.0.92 reported the Bridge server healthy after the stdio
 handshake and discovered 11 tools. The non-interactive preset reached the
-authentication check. Model-driven replies and Grok Bot remain unverified.
+authentication check. The native CLI also completed model-driven Worker
+tasks through both its headless preset and ACP. The fixture uses the official
+custom model settings and a local Chat Completions endpoint. Live xAI
+inference, model-driven MCP calls, and Grok Bot remain unverified.
+
+```sh
+node scripts/verify-native-agent.mjs grok /absolute/path/to/grok
+node scripts/verify-native-agent.mjs grok-acp /absolute/path/to/grok
+```
+
+[Custom model configuration](https://docs.x.ai/build/settings)
 
 [Grok Build CLI reference](https://docs.x.ai/build/cli/reference)
 

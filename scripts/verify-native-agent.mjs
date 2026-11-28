@@ -10,11 +10,11 @@ import { promisify } from 'node:util'
 import { Bridge } from '../src/core/bridge.ts'
 
 const [target, binary] = process.argv.slice(2)
-if (!['kimi', 'goose', 'qwen', 'opencode', 'dsh', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
-  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|goose|qwen|opencode|dsh|pi|pi-mcp|hermes|hermes-mcp> <absolute-agent-bin>')
+if (!['kimi', 'goose', 'qwen', 'opencode', 'dsh', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp'].includes(target) || !binary || !isAbsolute(binary)) {
+  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|goose|qwen|opencode|dsh|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp> <absolute-agent-bin>')
 }
 const verifyMcp = target.endsWith('-mcp')
-const agent = target.replace(/-mcp$/, '')
+const agent = target.replace(/-(?:mcp|acp)$/, '')
 const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
 
 const directory = mkdtempSync(join(tmpdir(), 'bridge-native-acp-'))
@@ -116,7 +116,19 @@ max_context_size = 16000
   api_key: fixture
 `)
   }
+  if (agent === 'grok') {
+    writeFileSync(join(profile, 'config.toml'), `[models]
+default = "fixture"
+[model.fixture]
+model = "gpt-4o-mini"
+base_url = "${endpoint}"
+api_key = "fixture"
+api_backend = "chat_completions"
+context_window = 16000
+`)
+  }
   const env = {
+    grok: { HOME: profile, GROK_HOME: profile, NO_PROXY: '127.0.0.1,localhost' },
     hermes: { HERMES_HOME: profile, NO_PROXY: '127.0.0.1,localhost' },
     pi: { HOME: profile, PI_CODING_AGENT_DIR: profile },
     kimi: { KIMI_CODE_HOME: profile, KIMI_CLI_NO_AUTO_UPDATE: '1' },
@@ -159,13 +171,14 @@ max_context_size = 16000
       }),
     },
   }[agent]
-  const args = { qwen: ['--acp'], dsh: ['--profile', 'acp'] }[agent] ?? ['acp']
+  const preset = { pi: 'pi', hermes: 'hermes', grok: 'grok-build' }[target]
+  const args = { qwen: ['--acp'], dsh: ['--profile', 'acp'], 'grok-acp': ['--no-auto-update', 'agent', 'stdio'] }[target] ?? ['acp']
   const database = join(directory, 'bridge.sqlite')
   const config = join(directory, 'bridge.json')
   const grants = { peer: ['smoke'], [agent]: ['smoke'] }
   writeFileSync(config, JSON.stringify({ database, grants, commands: { [agent]: {
     command: binary, cwd: directory,
-    ...(['pi', 'hermes'].includes(agent) ? { preset: agent } : { args, promptMode: 'acp' }),
+    ...(preset ? { preset } : { args, promptMode: 'acp' }),
     timeoutMs: 18000, inheritEnv: [...new Set(['HOME', 'PATH', ...Object.keys(env)])],
   } } }))
   bridge = new Bridge(database, grants, [agent])
