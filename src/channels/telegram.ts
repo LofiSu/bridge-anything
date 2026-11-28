@@ -55,6 +55,14 @@ export class TelegramChannel {
   }
 
   async tick(): Promise<void> {
+    try {
+      await this.importUpdates()
+    } finally {
+      await this.deliverReplies()
+    }
+  }
+
+  private async importUpdates(): Promise<void> {
     const { chatId, userIds, identity, project, target } = this.config
     const prefix = `telegram:${chatId}:`
     const updates = z.array(z.object({ update_id: z.number().int().nonnegative() }).passthrough())
@@ -68,7 +76,11 @@ export class TelegramChannel {
       }
       this.offset = Math.max(this.offset, update.update_id + 1)
     }
+  }
 
+  private async deliverReplies(): Promise<void> {
+    const { chatId, identity, project } = this.config
+    const prefix = `telegram:${chatId}:`
     let cursor: string | null = null
     do {
       const page = this.bridge.inboxPage(identity, project, 20, cursor)

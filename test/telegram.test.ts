@@ -42,8 +42,12 @@ test('Telegram retries an undelivered reply after reopening the database', async
   const config = { chatId: 42, userIds: [4], identity: 'telegram', project: 'demo', target: 'agent' }
   const update = { update_id: 1, message: { message_id: 7, chat: { id: 42 }, from: { id: 4 }, text: 'Question' } }
   const attempts: Record<string, unknown>[] = []
+  let pollingFailed = false
   const call = async (method: string, body: Record<string, unknown>) => {
-    if (method === 'getUpdates') return body.offset === 0 ? [update] : []
+    if (method === 'getUpdates') {
+      if (pollingFailed) throw new Error('temporary polling failure')
+      return body.offset === 0 ? [update] : []
+    }
     assert.equal(method, 'sendMessage')
     attempts.push(body)
     if (attempts.length === 1) throw new Error('temporary delivery failure')
@@ -65,7 +69,10 @@ test('Telegram retries an undelivered reply after reopening the database', async
     const reopened = new Bridge(database, grants)
     try {
       const channel = new TelegramChannel(reopened, config, call)
-      await channel.tick()
+      pollingFailed = true
+      await assert.rejects(channel.tick(), /temporary polling failure/)
+      assert.equal(reopened.inbox('telegram', 'demo').some(message => message.id === replyId), false)
+      pollingFailed = false
       await channel.tick()
       assert.equal(reopened.inbox('agent', 'demo').length, 1)
       assert.equal(reopened.inbox('telegram', 'demo').some(message => message.id === replyId), false)
