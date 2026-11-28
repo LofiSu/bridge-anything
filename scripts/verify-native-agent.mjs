@@ -359,7 +359,7 @@ context_window = 16000
       }),
     },
   }[agent]
-  const preset = { pi: 'pi', hermes: 'hermes', grok: 'grok-build', gemini: 'gemini', codebuddy: 'codebuddy', cline: 'cline', crush: 'crush', zcode: 'zcode', vibe: 'vibe' }[target]
+  const preset = { pi: 'pi', hermes: 'hermes', grok: 'grok-build', gemini: 'gemini', codebuddy: 'codebuddy', cline: 'cline', crush: 'crush', zcode: 'zcode', vibe: 'vibe', openclaw: 'openclaw' }[target]
   const args = { 'copilot-acp': ['--acp', '--disable-builtin-mcps'], 'vibe-acp': [], qwen: ['--acp'], dsh: ['--profile', 'acp'], 'grok-acp': ['--no-auto-update', 'agent', 'stdio'] }[target] ?? ['acp']
   const timeoutMs = agent === 'hermes' || agent === 'openclaw' ? 45000 : 18000
   const database = join(directory, 'bridge.sqlite')
@@ -370,8 +370,7 @@ context_window = 16000
     ...(profileOption ? {
       args: [...profileArgs, ...cliPreset('hermes').args, '--query'],
       promptMode: 'argument',
-    } : preset ? { preset } : agent === 'openclaw'
-      ? { args: openclawArgs, promptMode: 'argument' } : { args, promptMode: 'acp' }),
+    } : preset ? { preset } : { args, promptMode: 'acp' }),
     timeoutMs, inheritEnv: [...new Set(['HOME', 'PATH', ...Object.keys(env)])],
   } } }))
   if (agent === 'crush') {

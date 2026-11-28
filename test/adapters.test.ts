@@ -77,3 +77,9 @@ test('Vibe preset uses the configured approval policy and binds the prompt value
     args: [], promptMode: 'argument', promptFlag: '--prompt=',
   })
 })
+
+test('OpenClaw preset runs an isolated turn with a JSON result', () => {
+  assert.deepEqual(cliPreset('openclaw'), {
+    args: ['agent', 'exec', '--json', '--'], promptMode: 'argument',
+  })
+})
