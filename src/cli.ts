@@ -53,14 +53,15 @@ const configSchema = z.object({
 async function main(args: string[]): Promise<void> {
   const [command, configPath, principal, ...rest] = args
   if (command === '--help' || command === undefined) {
-    console.log('Usage: bridge-anything mcp <config.json> <principal> | worker <config.json> [--once] | serve <config.json> | telegram <config.json> [--once]')
+    console.log('Usage: bridge-anything mcp <config.json> <principal> | worker <config.json> [--once] | serve <config.json> | telegram <config.json> [--once] | audit <config.json> [after-sequence]')
     return
   }
   const isMcp = command === 'mcp' && !!principal
   const isWorker = command === 'worker' && (!principal || principal === '--once')
   const isHttp = command === 'serve' && principal === undefined
   const isTelegram = command === 'telegram' && (!principal || principal === '--once')
-  if ((!isMcp && !isWorker && !isHttp && !isTelegram) || !configPath || rest.length) throw new Error('invalid arguments; use --help')
+  const isAudit = command === 'audit' && (principal === undefined || /^\d+$/.test(principal))
+  if ((!isMcp && !isWorker && !isHttp && !isTelegram && !isAudit) || !configPath || rest.length) throw new Error('invalid arguments; use --help')
 
   const config = configSchema.parse(JSON.parse(readFileSync(configPath, 'utf8')))
   if (isMcp && !Object.hasOwn(config.grants, principal)) throw new Error('unknown configured identity')
@@ -79,6 +80,14 @@ async function main(args: string[]): Promise<void> {
   }))
   const database = resolve(base, config.database)
   const bridge = new Bridge(database, config.grants, [...config.taskTargets, ...commands.keys()], config.routes)
+  if (isAudit) {
+    try {
+      console.log(JSON.stringify(bridge.audit(100, Number(principal ?? 0)), null, 2))
+    } finally {
+      bridge.close()
+    }
+    return
+  }
   if (isWorker) {
     let release: (() => void) | undefined
     try {

@@ -199,3 +199,13 @@ Telegram replies are limited to 4096 characters.
 
 The Telegram Bot API fixture verifies the round trip without external
 credentials. Live bot validation requires an authorized bot and test chat.
+
+## Inspect the local audit trail
+
+Run `bridge-anything audit ./config.json` as the operator to read the first
+100 audit records. Pass the last `sequence` as the optional third argument
+to continue reading. The audit logs persist message mutations, task transitions,
+and memory writes in the same SQLite transactions as their effects. It records
+identity, project, object ID, timestamp, and outcome. Message bodies, task
+prompts and results, and memory values are excluded. Audit access is local
+and requires the same filesystem privileges as operating the Bridge database.

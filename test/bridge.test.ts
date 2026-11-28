@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import { DatabaseSync } from 'node:sqlite'
 import { Bridge } from '../src/core/bridge.ts'
 
 const grants = { claude: ['demo'], codex: ['demo'], outsider: ['other'] }
@@ -94,5 +95,65 @@ test('pages unread messages and shared memories within a project', () => {
     assert.throws(() => bridge.memoryPage('outsider', 'demo', 1, memory.nextCursor), /forbidden/)
   } finally {
     bridge.close()
+  }
+})
+
+test('audits durable mutations once without recording content', () => {
+  const bridge = new Bridge(':memory:', grants, ['codex'])
+  try {
+    const message = bridge.send('claude', 'demo', 'codex', 'private body', 'send')
+    bridge.send('claude', 'demo', 'codex', 'private body', 'send')
+    bridge.acknowledge('codex', message.id)
+    bridge.acknowledge('codex', message.id)
+    const task = bridge.delegate('claude', 'demo', 'codex', 'private prompt', 'task')
+    bridge.tasks.claim(['codex'])
+    bridge.tasks.finish(task.id, 'succeeded', 'private result')
+    bridge.putMemory('codex', 'demo', 'decision', 'private memory', 0)
+    const events = bridge.audit(20)
+    assert.deepEqual(events.map(event => [event.actor, event.operation, event.outcome]), [
+      ['claude', 'message.send', 'stored'],
+      ['codex', 'message.acknowledge', 'acknowledged'],
+      ['claude', 'task.enqueue', 'queued'],
+      ['worker', 'task.transition', 'running'],
+      ['worker', 'task.transition', 'succeeded'],
+      ['codex', 'memory.put', 'stored'],
+    ])
+    assert.equal(events[0].objectId, message.id)
+    assert.equal(events[2].objectId, task.id)
+    assert.ok(!JSON.stringify(events).includes('private'))
+    assert.deepEqual(bridge.audit(1, events[0].sequence), [events[1]])
+  } finally {
+    bridge.close()
+  }
+})
+
+
+test('upgrades a version-one database and preserves its inbox', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'bridge-audit-migration-'))
+  const database = join(directory, 'bridge.sqlite')
+  try {
+    const initial = new Bridge(database, grants)
+    const message = initial.send('claude', 'demo', 'codex', 'Existing', 'old')
+    initial.close()
+    const legacy = new DatabaseSync(database)
+    for (const { name } of legacy.prepare(
+      "SELECT name FROM sqlite_schema WHERE type = 'trigger' AND name LIKE 'audit_%'",
+    ).all()) {
+      assert.match(String(name), /^audit_[a-z_]+$/)
+      legacy.exec(`DROP TRIGGER ${name}`)
+    }
+    legacy.exec('DROP TABLE audit; PRAGMA user_version = 1')
+    legacy.close()
+    const upgraded = new Bridge(database, grants)
+    try {
+      assert.deepEqual(upgraded.inbox('codex', 'demo'), [message])
+      assert.deepEqual(upgraded.audit(100), [])
+      upgraded.acknowledge('codex', message.id)
+      assert.equal(upgraded.audit(100)[0].objectId, message.id)
+    } finally {
+      upgraded.close()
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
   }
 })
