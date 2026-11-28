@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { execFile } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 import { Bridge } from '../src/core/bridge.ts'
 import { TelegramChannel } from '../src/channels/telegram.ts'
 
@@ -79,6 +82,57 @@ test('Telegram retries an undelivered reply after reopening the database', async
       assert.deepEqual(attempts, Array.from({ length: 2 }, () => ({
         chat_id: 42, text: 'Answer', reply_parameters: { message_id: 7 },
       })))
+    } finally {
+      reopened.close()
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+
+test('Telegram CLI finishes and acknowledges an active reply on SIGTERM', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'bridge-telegram-shutdown-'))
+  const database = join(directory, 'bridge.sqlite')
+  const config = join(directory, 'bridge.json')
+  const fixture = join(directory, 'telegram-fetch.mjs')
+  const grants = { telegram: ['demo'], agent: ['demo'] }
+  try {
+    writeFileSync(config, JSON.stringify({ database, grants, telegram: {
+      chatId: 42, userIds: [4], identity: 'telegram', project: 'demo', target: 'agent', tokenEnv: 'TEST_TELEGRAM_TOKEN',
+    } }))
+    const bridge = new Bridge(database, grants)
+    try {
+      const message = bridge.send('telegram', 'demo', 'agent', 'Question', 'telegram:42:7:1')
+      bridge.reply('agent', message.id, 'Answer', 'reply')
+    } finally {
+      bridge.close()
+    }
+    writeFileSync(fixture, `
+      import assert from 'node:assert/strict'
+      let polls = 0
+      globalThis.fetch = async (url, request) => {
+        if (url.endsWith('/getUpdates')) {
+          assert.equal(++polls, 1)
+          return Response.json({ ok: true, result: [] })
+        }
+        assert.ok(url.endsWith('/sendMessage'))
+        assert.deepEqual(JSON.parse(request.body), {
+          chat_id: 42, text: 'Answer', reply_parameters: { message_id: 7 },
+        })
+        process.kill(process.pid, 'SIGTERM')
+        await new Promise(resolve => setTimeout(resolve, 30))
+        return Response.json({ ok: true, result: { message_id: 8 } })
+      }
+    `)
+    const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
+    const result = await promisify(execFile)(process.execPath, ['--import', fixture, cli, 'telegram', config], {
+      env: { TEST_TELEGRAM_TOKEN: '123:fixture' }, timeout: 5000, killSignal: 'SIGKILL',
+    })
+    assert.doesNotMatch(result.stderr, /polling or delivery failed/)
+    const reopened = new Bridge(database, grants)
+    try {
+      assert.deepEqual(reopened.inbox('telegram', 'demo'), [])
     } finally {
       reopened.close()
     }

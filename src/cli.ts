@@ -149,15 +149,33 @@ async function main(args: string[]): Promise<void> {
         throw new Error('invalid Telegram target')
       }
       const channel = new TelegramChannel(bridge, settings, telegramBotApi(token))
-      do {
+      if (principal === '--once') {
+        await channel.tick()
+      } else {
+        const controller = new AbortController()
+        const stop = () => controller.abort()
+        process.once('SIGINT', stop)
+        process.once('SIGTERM', stop)
         try {
-          await channel.tick()
-        } catch (error) {
-          if (principal === '--once') throw error
-          console.error('Telegram polling or delivery failed. Retrying.')
+          while (!controller.signal.aborted) {
+            try {
+              await channel.tick()
+            } catch {
+              console.error('Telegram polling or delivery failed. Retrying.')
+            }
+            if (!controller.signal.aborted) {
+              try {
+                await delay(1000, undefined, { signal: controller.signal })
+              } catch (error) {
+                if (!controller.signal.aborted) throw error
+              }
+            }
+          }
+        } finally {
+          process.off('SIGINT', stop)
+          process.off('SIGTERM', stop)
         }
-        if (principal !== '--once') await delay(1000)
-      } while (principal !== '--once')
+      }
     } finally {
       bridge.close()
     }

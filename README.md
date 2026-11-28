@@ -181,6 +181,7 @@ node --experimental-transform-types scripts/verify-deepseek-mcp.mjs /path/to/dee
 ## Telegram channel
 
 Run one polling process per bot, with webhook delivery disabled for that bot.
+On SIGINT or SIGTERM, the polling process finishes its current poll and reply delivery before closing SQLite.
 Add a dedicated Bridge identity and grant it access to the intended project.
 Keep this identity reserved for the Telegram process.
 
