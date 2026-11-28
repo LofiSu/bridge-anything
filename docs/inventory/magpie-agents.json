@@ -132,7 +132,7 @@
     },
     {
       "constructor": "crush",
-      "bridgeVerification": "native-mcp-dispatch"
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker"
     },
     {
       "constructor": "dsh",

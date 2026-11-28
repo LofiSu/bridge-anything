@@ -534,6 +534,11 @@ test. The model fixture used a `completions` provider. The native
 turn exposed the Bridge tool and forwarded its result. Reopening Bridge
 confirmed one durable message from `crush` in the peer inbox.
 
-Worker delegation and live model-provider execution remain pending.
+A separate Worker test passed with that command's flags in `args` and
+`promptMode: "argument"`. The same test using Bridge's stdin mode
+exited with code 1. With the prompt passed as a positional argument,
+`worker --once` completed and a fresh Bridge connection read the
+expected output from the succeeded task. Live model-provider execution
+remains pending.
 
 [Crush configuration reference](https://github.com/charmbracelet/crush/blob/main/docs/config/README.md)
