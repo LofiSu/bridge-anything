@@ -20,7 +20,7 @@
     },
     {
       "constructor": "gemini",
-      "bridgeVerification": "native-mcp-discovery"
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker"
     },
     {
       "constructor": "agy",

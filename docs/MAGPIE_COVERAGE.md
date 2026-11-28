@@ -150,8 +150,17 @@ required trusted-folder configuration for the fixture. Qwen required
 approval of the specific Bridge registration. Goose 1.61.1 ran the stdin
 preset and completed MCP initialization and tool listing using a temporary
 `GOOSE_PATH_ROOT` and an explicit stdio extension. Its model endpoint was
-intentionally unavailable in that check. Model-driven execution remains
-unverified for these presets.
+intentionally unavailable in that check. Gemini CLI subsequently completed a
+Worker task through its stdin preset using a local Gemini streaming endpoint.
+The fixture uses a disposable workspace with explicit trust and API-key
+authentication configured for the local endpoint. A separate run verified a
+model-requested `send_message` through native MCP, exactly one durable
+peer message, and the tool result returned to Gemini's model endpoint.
+
+```sh
+node scripts/verify-native-agent.mjs gemini /absolute/path/to/gemini
+node scripts/verify-native-agent.mjs gemini-mcp /absolute/path/to/gemini
+```
 
 - [Gemini CLI headless reference](https://geminicli.com/docs/cli/headless/)
 - [Qwen Code headless reference](https://qwenlm.github.io/qwen-code-docs/en/users/features/headless/)
