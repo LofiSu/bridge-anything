@@ -163,12 +163,13 @@ behavior to the CLI's configuration and adds no approval override.
 
 Targets with a native ACP stdio entry point can declare `promptMode: "acp"`
 and their documented start arguments. The adapter uses ACP v1 and the
-official TypeScript SDK. For Kimi Code 2.8.1, a real ACP session accepted
-the Worker task and returned the expected durable result using a deterministic
-HTTP model fixture. Reproduce with:
+official TypeScript SDK. Kimi Code 2.8.1 and Goose 1.61.1 each accepted
+a Worker task through a real ACP session and returned the expected durable
+result using a deterministic HTTP model fixture. Reproduce with:
 
 ```sh
-node scripts/verify-kimi-acp.mjs /absolute/path/to/kimi
+node scripts/verify-native-acp.mjs kimi /absolute/path/to/kimi
+node scripts/verify-native-acp.mjs goose /absolute/path/to/goose
 ```
 
 The fixture verifies the real binary and Bridge Worker without a live model

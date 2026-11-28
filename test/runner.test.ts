@@ -107,3 +107,19 @@ test('ACP worker runs a native protocol turn and declines client permission requ
     bridge.close()
   }
 })
+
+test('ACP Worker uses the queue cancellation lifecycle while waiting on a peer', async () => {
+  const bridge = new Bridge(':memory:', { alice: ['demo'], fixture: ['demo'] }, ['fixture'])
+  try {
+    const task = bridge.delegate('alice', 'demo', 'fixture', 'No response', 'acp-cancel')
+    const execution = runNext(bridge.tasks, new Map([['fixture', {
+      command: process.execPath, args: ['-e', 'process.stdin.resume()'], cwd: process.cwd(),
+      timeoutMs: 2000, promptMode: 'acp',
+    }]]))
+    assert.equal(bridge.cancelTask('alice', task.id).cancelRequested, true)
+    await execution
+    assert.equal(bridge.taskStatus('alice', task.id).status, 'cancelled')
+  } finally {
+    bridge.close()
+  }
+})
