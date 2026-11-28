@@ -581,3 +581,11 @@ usage. The Worker completed successfully, and a fresh Bridge connection
 read the expected task output. Live provider execution remains pending.
 
 [Mistral Vibe documentation](https://github.com/mistralai/mistral-vibe)
+
+The official `vibe-acp` binary also completed a delegated turn. Use its
+absolute path as the Worker command with `promptMode: "acp"`. Reproduce
+that path against the local fixture with:
+
+```sh
+node scripts/verify-native-agent.mjs vibe-acp /absolute/path/to/vibe-acp
+```

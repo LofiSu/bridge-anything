@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
@@ -11,8 +11,8 @@ import { cliPreset } from '../src/adapters/cli-presets.ts'
 import { Bridge } from '../src/core/bridge.ts'
 
 const [target, binary, profileOption] = process.argv.slice(2)
-if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'dsh', 'dsh-mcp', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy', 'codebuddy-mcp', 'cline', 'cline-mcp', 'zcode', 'zcode-mcp', 'crush', 'crush-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
-  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|dsh|dsh-mcp|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline|cline-mcp|zcode|zcode-mcp|crush|crush-mcp> <absolute-agent-bin> [--named-profile]')
+if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'dsh', 'dsh-mcp', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy', 'codebuddy-mcp', 'cline', 'cline-mcp', 'zcode', 'zcode-mcp', 'crush', 'crush-mcp', 'vibe-acp'].includes(target) || !binary || !isAbsolute(binary)) {
+  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|dsh|dsh-mcp|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline|cline-mcp|zcode|zcode-mcp|crush|crush-mcp|vibe-acp> <absolute-agent-bin> [--named-profile]')
 }
 const verifyMcp = target.endsWith('-mcp')
 const agent = target.replace(/-(?:mcp|acp)$/, '')
@@ -143,6 +143,12 @@ const server = createServer(async (req, res) => {
       choices: [{ index: 0, delta, finish_reason }],
     }) + '\n\n')
   }
+  if (agent === 'vibe') {
+    res.write('data: ' + JSON.stringify({
+      id: 'chatcmpl-fixture', object: 'chat.completion.chunk', created: 1700000000, model: 'gpt-4o-mini',
+      choices: [], usage: { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8 },
+    }) + '\n\n')
+  }
   res.end('data: [DONE]\n\n')
 })
 let bridge
@@ -150,6 +156,20 @@ try {
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const endpoint = 'http://127.0.0.1:' + server.address().port + '/v1'
+  if (agent === 'vibe') writeFileSync(join(profile, 'config.toml'), `active_model = "fixture"
+enable_telemetry = false
+
+[[providers]]
+name = "fixture"
+api_base = "${endpoint}"
+api_style = "openai"
+backend = "generic"
+
+[[models]]
+name = "gpt-4o-mini"
+provider = "fixture"
+alias = "fixture"
+`)
   if (agent === 'kimi') writeFileSync(join(profile, 'config.toml'), `default_model = "bridge-fixture"
 [providers.fixture]
 type = "openai"
@@ -228,6 +248,10 @@ context_window = 16000
   const crushArgs = ['run', '--quiet', '--model', 'fixture/gpt-4o-mini', '--small-model', 'fixture/gpt-4o-mini']
   const zcodeArgs = ['--mode', 'plan', '--no-color', '--prompt']
   const env = {
+    vibe: {
+      HOME: profile, VIBE_HOME: profile, NO_PROXY: '127.0.0.1,localhost',
+      PYTHON_KEYRING_BACKEND: 'keyring.backends.null.Keyring',
+    },
     crush: {
       HOME: profile, XDG_CONFIG_HOME: join(profile, 'config'), XDG_DATA_HOME: join(profile, 'data'),
       XDG_CACHE_HOME: join(profile, 'cache'), TMPDIR: profile,
@@ -298,7 +322,7 @@ context_window = 16000
     },
   }[agent]
   const preset = { pi: 'pi', hermes: 'hermes', grok: 'grok-build', gemini: 'gemini', codebuddy: 'codebuddy', cline: 'cline', crush: 'crush', zcode: 'zcode' }[target]
-  const args = { qwen: ['--acp'], dsh: ['--profile', 'acp'], 'grok-acp': ['--no-auto-update', 'agent', 'stdio'] }[target] ?? ['acp']
+  const args = { 'vibe-acp': [], qwen: ['--acp'], dsh: ['--profile', 'acp'], 'grok-acp': ['--no-auto-update', 'agent', 'stdio'] }[target] ?? ['acp']
   const timeoutMs = agent === 'hermes' ? 45000 : 18000
   const database = join(directory, 'bridge.sqlite')
   const config = join(directory, 'bridge.json')
@@ -438,5 +462,11 @@ context_window = 16000
 } finally {
   bridge?.close()
   server.close()
+  if (agent === 'vibe') {
+    // Vibe makes its extracted plugin directories read-only.
+    for (const entry of readdirSync(directory, { recursive: true, withFileTypes: true })) {
+      if (entry.isDirectory()) chmodSync(join(entry.parentPath, entry.name), 0o700)
+    }
+  }
   rmSync(directory, { recursive: true, force: true })
 }
