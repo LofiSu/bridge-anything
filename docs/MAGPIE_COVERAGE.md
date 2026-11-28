@@ -132,7 +132,26 @@ The inventory also records 43 literal Agent IDs with a direct MCP file
 mapping in the pinned Magpie Library source. This count excludes dynamic
 profiles, plugins, aliases, shared configurations and WSL targets. It
 describes configuration paths; each Agent still needs a connection check.
-The planner accepts profile IDs such as `hermes#profile-name`.
+The planner accepts profile IDs such as `hermes#profile-name`. Magpie
+0.1.4174 accepted the default Hermes target but rejected a named Hermes
+profile created in the same isolated home. Hermes 0.18.2 registered the
+named profile directly and discovered all 11 tools:
+
+```sh
+hermes --profile bridgefixture mcp add bridge-profile --command /absolute/path/to/node --args /absolute/path/to/bridge-anything/src/cli.ts mcp /absolute/path/to/bridge.json profile
+hermes --profile bridgefixture mcp test bridge-profile
+```
+
+In this example, `profile` is a separate Bridge principal. Hermes wrote
+the connector only to the named profile's configuration. In separate local
+model fixture runs, the named profile completed a Worker task and dispatched
+`send_message` under its own Bridge principal. The peer inbox received one
+message and the tool result returned to the model.
+
+```sh
+node scripts/verify-native-agent.mjs hermes /absolute/path/to/hermes --named-profile
+node scripts/verify-native-agent.mjs hermes-mcp /absolute/path/to/hermes --named-profile
+```
 
 ## Cursor CLI
 
