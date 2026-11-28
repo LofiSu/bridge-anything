@@ -2,7 +2,7 @@
 
 A self-hosted bridge for agent communication, task delegation, and shared project memory.
 
-The current development build exposes a local MCP server for messaging and project memory. See [the technical design](docs/TECHNICAL_DESIGN.md) for the full roadmap.
+The preview includes a local MCP server, a task Worker, and an Agent coverage matrix with verification results. See [the technical design](docs/TECHNICAL_DESIGN.md) and [Magpie coverage](docs/MAGPIE_COVERAGE.md).
 
 ## Install the release CLI
 
@@ -10,7 +10,7 @@ Download the `bridge-anything-<version>.tgz` asset from [GitHub Releases](https:
 With Node.js 22.18 or newer, install it into a local project:
 
 ```sh
-npm install ./bridge-anything-0.5.0.tgz
+npm install ./bridge-anything-0.6.0.tgz
 npx bridge-anything --help
 ```
 
