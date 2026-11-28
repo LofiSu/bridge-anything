@@ -27,9 +27,11 @@ const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
 const directory = mkdtempSync(join(tmpdir(), 'bridge-native-acp-'))
 const profile = join(directory, 'profile')
 mkdirSync(profile)
-const workerPrompt = (['crush', 'zcode'].includes(agent) || target === 'vibe')
-  ? '--version is literal input. Reply BRIDGE_ACP_OK'
-  : 'Reply BRIDGE_ACP_OK'
+const workerPrompt = target === 'copilot-acp'
+  ? '--version is literal input.\n中文任务内容\nReply BRIDGE_ACP_OK'
+  : (['crush', 'zcode'].includes(agent) || target === 'vibe')
+    ? '--version is literal input. Reply BRIDGE_ACP_OK'
+    : 'Reply BRIDGE_ACP_OK'
 const prompt = verifyMemory ? 'Save the synthetic Bridge memory, then reply BRIDGE_ACP_OK' : verifyMcp ? 'Send the synthetic Bridge message, then reply BRIDGE_ACP_OK' : workerPrompt
 const messageBody = 'Native MCP fixture message'
 let toolResultObserved = false
@@ -106,7 +108,7 @@ const server = createServer(async (req, res) => {
     return
   }
   requests++
-  promptObserved ||= body.includes(prompt)
+  promptObserved ||= body.includes(JSON.stringify(prompt).slice(1, -1))
   res.writeHead(200, { 'Content-Type': 'text/event-stream' })
   let chunks = [[{ role: 'assistant', content: 'BRIDGE_ACP_OK' }, null], [{}, 'stop']]
   if (verifyMcp) {
