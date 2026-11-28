@@ -4,7 +4,7 @@
 |---|---|---|---|
 | Claude Code | `claude-code` preset | CLI 2.1.332 present. | Native stdio MCP inbox lookup and correlated reply verified against a synthetic Bridge message |
 | Codex CLI | `codex` preset | CLI 0.169.0-alpha.11.1 present. | Native stdio MCP inbox lookup and correlated reply verified in the same Claude Code to Codex conversation |
-| Hermes Agent | `hermes` preset | CLI 0.18.2 present. Smoke attempt exited 1 without the expected response. | MCP handshake and exchange pending |
+| Hermes Agent | `hermes` preset | CLI 0.18.2 present. Model-driven execution pending. | Native stdio handshake, 11 tools discovered, and direct Hermes registry dispatch of `send_message` verified against the persisted peer inbox |
 | Pi | `pi` preset | Invocation based on upstream docs. CLI unavailable in the test environment. | MCP handshake and exchange pending |
 | Grok Build | `grok-build` preset | Invocation based on upstream headless docs. CLI unavailable in the test environment. | MCP handshake and exchange pending |
 | Grok Bot | Official Bot interface is a candidate | Platform integration pending. | Pending |
@@ -64,3 +64,19 @@ the clients' raw output. The test explicitly allows only the temporary server's
 `inbox_list` and `reply` tools in Codex. It uses the client's read-only
 workspace sandbox and ephemeral mode. Use `BRIDGE_CLAUDE_BIN` or `BRIDGE_CODEX_BIN` to
 specify the installed executable.
+
+
+### Hermes MCP
+
+Use the Hermes native stdio connector with a Bridge configuration that grants
+the `hermes` identity access to your project:
+
+```sh
+hermes mcp add bridge --command /absolute/path/to/node --args /absolute/path/to/bridge-anything/src/cli.ts mcp /absolute/path/to/bridge.json hermes
+hermes mcp test bridge
+```
+
+Verified on Hermes Agent 0.18.2 using an isolated Hermes home and Bridge
+database. The native connector discovered 11 tools. A direct call through
+Hermes's tool registry dispatched Bridge's `send_message`, and the message
+appeared in the peer inbox with Hermes recorded as the sender.
