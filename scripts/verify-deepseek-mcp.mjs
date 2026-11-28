@@ -5,12 +5,12 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-const downstream = process.argv[2]
-if (!downstream) throw new Error('Usage: node --experimental-transform-types scripts/verify-deepseek-mcp.mjs <deepseek-super-agent checkout>')
+const [downstream, installedCli] = process.argv.slice(2)
+if (!downstream) throw new Error('Usage: node --experimental-transform-types scripts/verify-deepseek-mcp.mjs <deepseek-super-agent checkout> [installed CLI JavaScript entrypoint]')
 const source = pathToFileURL(resolve(downstream, 'src/harness/mcp.ts'))
 const { McpToolSource, mcpToolName } = await import(source.href)
 const { parseMcpServers } = await import(new URL('./mcp-config.ts', source).href)
-const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
+const cli = installedCli ? resolve(installedCli) : fileURLToPath(new URL('../src/cli.ts', import.meta.url))
 
 const directory = mkdtempSync(join(tmpdir(), 'bridge-downstream-'))
 const clients = []

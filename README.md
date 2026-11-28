@@ -171,6 +171,13 @@ contract check:
 node --experimental-transform-types scripts/verify-deepseek-mcp.mjs /path/to/deepseek-super-agent
 ```
 
+To verify an installed release, append the installed package's
+`dist/cli.js` path as the second argument:
+
+```sh
+node --experimental-transform-types scripts/verify-deepseek-mcp.mjs /path/to/deepseek-super-agent /path/to/node_modules/bridge-anything/dist/cli.js
+```
+
 ## Telegram channel
 
 Run one polling process per bot, with webhook delivery disabled for that bot.
