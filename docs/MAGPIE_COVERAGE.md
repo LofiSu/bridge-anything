@@ -411,6 +411,10 @@ for nine rows. For the other 33, Magpie returned success with
 unconfirmed. In a separate clean-home check, Magpie accepted the
 `workbuddy-ai` Library row while its expected MCP file was absent.
 The `workbuddy` file was present and the Claude to WorkBuddy SDK reply passed.
+Running `magpie library sync` in an isolated home without WorkBuddy AI
+installed did not create its file, even after creating `~/.workbuddy-ai`.
+Use the manual MCP setup above when Magpie cannot apply the Library
+entry. Check the file or the app's connector list after applying it.
 
 ## TRAE CN and TRAE CLI
 
