@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
+import { migrateAudit, readAudit } from './audit.ts'
 import { Tasks } from '../tasks/tasks.ts'
 
 interface Route {
@@ -70,15 +71,21 @@ export class Bridge {
           );
           PRAGMA user_version = 1;
         `)
-      } else if (version !== 1) {
+      } else if (version !== 1 && version !== 2) {
         throw new Error('unsupported database version')
       }
       this.tasks = new Tasks(this.db)
+      if (version !== 2) migrateAudit(this.db)
       this.db.exec('COMMIT')
     } catch (error) {
       this.db.close()
       throw error
     }
+  }
+
+  audit(limit: number, after = 0) {
+    validatePageSize(limit)
+    return readAudit(this.db, limit, after)
   }
 
   close(): void {
