@@ -138,7 +138,15 @@ codebuddy mcp list
 ```
 
 The installed CodeBuddy Code CLI and WorkBuddy desktop are separate coverage
-entries. Model-driven execution for CodeBuddy Code remains pending.
+entries. CodeBuddy Code 2.187.0 also completed a Worker task with the
+official third-party model environment settings and a local streaming
+Messages fixture.
+
+```sh
+node scripts/verify-native-agent.mjs codebuddy /absolute/path/to/codebuddy
+```
+
+[CodeBuddy model environment settings](https://www.codebuddy.ai/docs/cli/env-vars)
 
 [CodeBuddy Code CLI reference](https://www.codebuddy.ai/docs/cli/cli-reference)
 
