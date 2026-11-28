@@ -22,10 +22,8 @@ for multiple clients would give them the same Bridge identity.
   prompt. Authenticated Worker execution remains pending.
 - DeepSeek Harness 0.2.2-rc.5 ships a CLI that documents stdin in the
   headless profile. The `deepseek-harness` preset uses that entry point.
-  Live task execution and MCP registration remain pending.
-- WorkBuddy and WorkBuddy AI are separate Magpie entries. Their model
-  integration is documented. Bridge task and message paths need their own
-  interface verification.
+  Native MCP initialization and tool listing passed. Live task execution stopped at the model credential check.
+- WorkBuddy and WorkBuddy AI are separate Magpie entries. Magpie documents native MCP configuration for both. App-side approval and live task execution remain pending.
 - Keyorder is an explicitly requested entry. Its exact product and official
   interface have yet to be identified from the name.
 
@@ -33,3 +31,39 @@ for multiple clients would give them the same Bridge identity.
 [OpenCode MCP documentation](https://opencode.ai/docs/mcp-servers/) ·
 [DeepSeek Harness CLI reference](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/cli/reference/README.md) ·
 [Magpie WorkBuddy guide](https://usemagpie.ai/docs/workbuddy)
+
+
+## DeepSeek Harness MCP
+
+Apply an explicit Cordis patch to the desired profile:
+
+```yaml
+- insert:
+    - id: bridge-anything
+      name: "@deepseek-ai/dsh-mcp-client"
+      config:
+        serverName: bridge
+        transport: stdio
+        command: /absolute/path/to/node
+        args:
+          - /absolute/path/to/bridge-anything/src/cli.ts
+          - mcp
+          - /absolute/path/to/bridge.json
+          - deepseek-harness
+```
+
+Use `dsh --profile headless --patch ./bridge.patch.yml --dump-config` to
+check composition. The installed 0.2.2-rc.5 client sent initialization and
+`tools/list` over stdio with this patch in a temporary Harness home.
+The one-shot model run stopped at `MISSING_CREDENTIAL` for DeepSeek.
+
+## WorkBuddy and WorkBuddy AI MCP
+
+Add a server with `type: "stdio"`, `command`, and `args` under
+`mcpServers` in the app's `mcp.json`. For WorkBuddy, the file is in
+`WORKBUDDY_CONFIG_DIR` or `~/.workbuddy`. For WorkBuddy AI it is in
+`~/.workbuddy-ai`. Use a separate Bridge principal for each. Enable the
+server in the corresponding app to approve its command. The operator's
+existing app and configuration were left untouched during verification.
+
+[Magpie's pinned MCP target configuration](https://github.com/yetone/magpie/blob/be235c22bd34265e1229dd011095ee06dea65949/internal/library/targets.go)

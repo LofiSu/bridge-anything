@@ -136,7 +136,7 @@
     },
     {
       "constructor": "dsh",
-      "bridgeVerification": "headless-preset-cli-contract"
+      "bridgeVerification": "native-mcp-discovery"
     },
     {
       "constructor": "dsbot",
@@ -264,11 +264,11 @@
     },
     {
       "constructor": "workbuddy",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "upstream-mcp-configuration"
     },
     {
       "constructor": "workbuddyAI",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "upstream-mcp-configuration"
     },
     {
       "constructor": "codebuddy",
