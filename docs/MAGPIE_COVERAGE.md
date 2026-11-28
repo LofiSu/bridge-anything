@@ -27,7 +27,11 @@ for multiple clients would give them the same Bridge identity.
   Native MCP initialization and tool listing passed. The ACP Worker completed
   a task using a local streaming DeepSeek Messages endpoint. Live provider
   execution remains pending.
-- WorkBuddy and WorkBuddy AI are separate Magpie entries. Magpie documents native MCP configuration for both. App-side approval and live task execution remain pending.
+- WorkBuddy desktop 5.11.3 trusted the native MCP connector and executed
+  a model-driven reply that appeared in the peer inbox. WorkBuddy AI has a
+  separate Magpie entry and a documented MCP configuration. Its native
+  round trip remains unverified. Worker delegation remains unverified for
+  both editions. See [the WorkBuddy test and setup](#workbuddy-and-workbuddy-ai-mcp).
 - Keyorder is an explicitly requested entry. Its exact product and official
   interface have yet to be identified from the name.
 
