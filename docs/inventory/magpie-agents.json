@@ -172,7 +172,7 @@
     },
     {
       "constructor": "kimi",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-mcp-discovery"
     },
     {
       "constructor": "qwen",
@@ -236,7 +236,7 @@
     },
     {
       "constructor": "cline",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-mcp-discovery"
     },
     {
       "constructor": "qoder",

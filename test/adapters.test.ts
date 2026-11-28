@@ -47,3 +47,13 @@ test('Gemini, Qwen and Goose presets send prompts over stdin', () => {
     args: ['run', '--quiet', '--no-session', '--instructions', '-'], promptMode: 'stdin',
   })
 })
+
+test('Cline preset uses plan mode and one positional task', () => {
+  assert.deepEqual(cliPreset('cline'), { args: ['--plan', '--'], promptMode: 'argument' })
+})
+
+test('Kimi Code uses the current CLI single-prompt option without approval overrides', () => {
+  assert.deepEqual(cliPreset('kimi'), {
+    args: ['--output-format', 'text'], promptMode: 'argument', promptFlag: '--prompt=',
+  })
+})

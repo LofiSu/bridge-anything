@@ -141,3 +141,20 @@ unverified for these presets.
 - [Gemini CLI headless reference](https://geminicli.com/docs/cli/headless/)
 - [Qwen Code headless reference](https://qwenlm.github.io/qwen-code-docs/en/users/features/headless/)
 - [Goose stdin and CLI execution reference](https://github.com/aaif-goose/goose/blob/main/documentation/docs/guides/running-tasks.md)
+
+## Cline CLI and Kimi Code
+
+The `cline` Worker preset uses Cline's plan mode. Cline 3.0.76 completed
+the native MCP handshake and tool listing before the provider rejected the
+unauthenticated fixture request. The test used a temporary `CLINE_DIR` and
+its `data/settings/cline_mcp_settings.json`.
+
+The `kimi` Worker preset uses Kimi Code 2.x's one-shot `--prompt` interface.
+The official 2.8.1 binary completed MCP initialization and sent
+`tools/list` from a temporary `KIMI_CODE_HOME` containing `mcp.json`. The
+test used a model endpoint on an unavailable loopback port. Kimi 2.8.1
+rejects combining `--plan` and `--prompt`. Its preset leaves approval
+behavior to the CLI's configuration and adds no approval override.
+
+- [Cline CLI overview](https://github.com/cline/cline/blob/main/docs/usage/cli-overview.mdx)
+- [Kimi Code 2.x MCP configuration](https://moonshotai.github.io/kimi-code/en/customization/mcp)
