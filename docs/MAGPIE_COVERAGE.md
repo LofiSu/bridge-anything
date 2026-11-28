@@ -648,7 +648,13 @@ expected executable and arguments. With a loopback OpenAI-compatible
 BYOK model and permission limited to `bridge(send_message)`, a native
 Copilot turn exposed and called `bridge-send_message`. The model received
 its tool result. Reopening the Bridge database confirmed one durable
-message from `copilot` in the peer inbox. Worker and live model execution
-remain pending.
+message from `copilot` in the peer inbox.
+
+A separate Worker task completed through Copilot's `--acp` mode without
+GitHub login, using the local BYOK model. Configure a Worker target with
+`args: ["--acp", "--disable-builtin-mcps"]`, `promptMode: "acp"`, and the
+approved provider environment. A fresh Bridge connection read the
+expected output from the succeeded task. Live model execution remains
+pending.
 
 [GitHub Copilot CLI MCP configuration](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers)

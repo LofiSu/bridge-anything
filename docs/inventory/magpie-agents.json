@@ -128,7 +128,7 @@
     },
     {
       "constructor": "copilot",
-      "bridgeVerification": "native-mcp-dispatch"
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker"
     },
     {
       "constructor": "crush",
