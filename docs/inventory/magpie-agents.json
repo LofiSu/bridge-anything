@@ -40,7 +40,7 @@
     },
     {
       "constructor": "openChamber",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker"
     },
     {
       "constructor": "mimocode",
