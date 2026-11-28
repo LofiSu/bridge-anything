@@ -26,7 +26,10 @@ const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
 const directory = mkdtempSync(join(tmpdir(), 'bridge-native-acp-'))
 const profile = join(directory, 'profile')
 mkdirSync(profile)
-const prompt = verifyMcp ? 'Send the synthetic Bridge message, then reply BRIDGE_ACP_OK' : 'Reply BRIDGE_ACP_OK'
+const workerPrompt = ['crush', 'zcode'].includes(agent)
+  ? '--version is literal input. Reply BRIDGE_ACP_OK'
+  : 'Reply BRIDGE_ACP_OK'
+const prompt = verifyMcp ? 'Send the synthetic Bridge message, then reply BRIDGE_ACP_OK' : workerPrompt
 const messageBody = 'Native MCP fixture message'
 let toolResultObserved = false
 let promptObserved = false
