@@ -2,7 +2,7 @@
 
 The [inventory](inventory/magpie-agents.json) tracks all 95 statically
 registered built-in constructors from Magpie commit
-[`be235c2`](https://github.com/yetone/magpie/blob/be235c22bd34265e1229dd011095ee06dea65949/internal/agent/agents.go).
+[`bf21177`](https://github.com/yetone/magpie/blob/bf211773e8f3aaa3bd8865a9863d54df4c8dab0c/internal/agent/agents.go).
 Magpie can add profile variants and plugin agents at runtime. Those entries
 must be inventoried where installed; each registered Bridge identity still
 gets its own connection. The inventory is a coverage checklist.
@@ -106,7 +106,7 @@ reported all 11 tools enabled. A live desktop task then called Bridge's
 with the same conversation ID and the marker sent in the desktop prompt.
 Worker delegation to WorkBuddy desktop remains pending.
 
-[Magpie's pinned MCP target configuration](https://github.com/yetone/magpie/blob/be235c22bd34265e1229dd011095ee06dea65949/internal/library/targets.go)
+[Magpie's pinned MCP target configuration](https://github.com/yetone/magpie/blob/bf211773e8f3aaa3bd8865a9863d54df4c8dab0c/internal/library/targets.go)
 
 ## Generate separate Magpie registrations
 
