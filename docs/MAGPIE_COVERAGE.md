@@ -445,8 +445,15 @@ local OpenAI Chat Completions fixture and ran a single `--mode plan
 The fixture saw `mcp__bridge__send_message` in the advertised tools,
 requested it, and received the tool result on the next model request.
 A fresh Bridge connection read exactly one durable message from
-`zcode` in the peer inbox. Worker delegation and execution against a
-live model provider remain pending.
+`zcode` in the peer inbox.
+
+A separate Worker run used the same local model fixture and a command
+target with `promptMode: "argument"`. Its argument list ended in
+`"--mode", "plan", "--no-color", "--prompt"` so Bridge could append the
+task prompt as one argument. After `worker --once`, reopening the database
+returned a succeeded task with the expected output. The Worker test
+disabled MCP to isolate task execution. Live model-provider execution
+remains pending.
 
 [ZCode MCP configuration](https://zcode.z.ai/en/docs/mcp-services) ·
 [ZCode CLI provider configuration](https://github.com/zai-org/ZCode/blob/main/apps/zcode-cli/docs/usage/03-config.md)
