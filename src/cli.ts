@@ -4,6 +4,7 @@ import { dirname, isAbsolute, resolve } from 'node:path'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
 import { cliKinds, cliPreset } from './adapters/cli-presets.ts'
+import { TelegramChannel, telegramBotApi } from './channels/telegram.ts'
 import { Bridge } from './core/bridge.ts'
 import { startHttp } from './mcp/http.ts'
 import { createMcpServer } from './mcp/server.ts'
@@ -14,6 +15,14 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 const configSchema = z.object({
   database: z.string().min(1),
+  telegram: z.object({
+    tokenEnv: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/),
+    chatId: z.number().int(),
+    userIds: z.array(z.number().int().positive()).min(1),
+    identity: z.string().min(1),
+    project: z.string().min(1),
+    target: z.string().min(1),
+  }).optional(),
   http: z.object({
     port: z.number().int().min(1).max(65535),
     webhooks: z.record(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), z.object({
@@ -44,13 +53,14 @@ const configSchema = z.object({
 async function main(args: string[]): Promise<void> {
   const [command, configPath, principal, ...rest] = args
   if (command === '--help' || command === undefined) {
-    console.log('Usage: bridge-anything mcp <config.json> <principal> | worker <config.json> [--once] | serve <config.json>')
+    console.log('Usage: bridge-anything mcp <config.json> <principal> | worker <config.json> [--once] | serve <config.json> | telegram <config.json> [--once]')
     return
   }
   const isMcp = command === 'mcp' && !!principal
   const isWorker = command === 'worker' && (!principal || principal === '--once')
   const isHttp = command === 'serve' && principal === undefined
-  if ((!isMcp && !isWorker && !isHttp) || !configPath || rest.length) throw new Error('invalid arguments; use --help')
+  const isTelegram = command === 'telegram' && (!principal || principal === '--once')
+  if ((!isMcp && !isWorker && !isHttp && !isTelegram) || !configPath || rest.length) throw new Error('invalid arguments; use --help')
 
   const config = configSchema.parse(JSON.parse(readFileSync(configPath, 'utf8')))
   if (isMcp && !Object.hasOwn(config.grants, principal)) throw new Error('unknown configured identity')
@@ -94,6 +104,31 @@ async function main(args: string[]): Promise<void> {
       } finally {
         release?.()
       }
+    }
+    return
+  }
+  if (isTelegram) {
+    try {
+      const settings = config.telegram
+      if (!settings) throw new Error('Telegram configuration is required')
+      const token = process.env[settings.tokenEnv]
+      if (!token || !/^\d+:[A-Za-z0-9_-]+$/.test(token)) throw new Error('invalid Telegram bot token')
+      const targets = bridge.targets(settings.identity, settings.project)
+      if (!targets.some(target => target.id === settings.target) || settings.target === settings.identity) {
+        throw new Error('invalid Telegram target')
+      }
+      const channel = new TelegramChannel(bridge, settings, telegramBotApi(token))
+      do {
+        try {
+          await channel.tick()
+        } catch (error) {
+          if (principal === '--once') throw error
+          console.error('Telegram polling or delivery failed. Retrying.')
+        }
+        if (principal !== '--once') await delay(1000)
+      } while (principal !== '--once')
+    } finally {
+      bridge.close()
     }
     return
   }
