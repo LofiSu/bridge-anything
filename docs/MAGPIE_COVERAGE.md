@@ -397,3 +397,8 @@ without Kiro on PATH, this version also registered `bub`, `cindy`,
 `ds-bot`, `kigi`, `openclaw`, and `qwen`. The CLI reported that
 `kiro-cli` and `trae-cn` were unavailable in the isolated environment.
 The Claude to WorkBuddy routed reply passed again.
+
+With the SHA-256-verified Kiro CLI 3.7.1 temporarily added to PATH,
+Magpie 0.1.5054 registered 42 of 43 targets in the same batch, including
+`kiro-cli`. The Claude to WorkBuddy reply still passed. The only
+remaining registration was `trae-cn`, reported as client not installed.
