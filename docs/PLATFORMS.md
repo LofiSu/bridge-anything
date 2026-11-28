@@ -2,8 +2,8 @@
 
 | Target | One-shot invocation | Verification on 2026-11-28 | Native messaging |
 |---|---|---|---|
-| Claude Code | `claude-code` preset | CLI 2.1.332 present. | Native stdio MCP inbox lookup and correlated reply verified against a synthetic Bridge message |
-| Codex CLI | `codex` preset | CLI 0.169.0-alpha.11.1 present. | Native stdio MCP inbox lookup and correlated reply verified in the same Claude Code to Codex conversation |
+| Claude Code | `claude-code` preset | CLI 2.1.332 verified through the Worker, including persisted task result. | Native stdio MCP inbox lookup and correlated reply verified against a synthetic Bridge message |
+| Codex CLI | `codex` preset | CLI 0.169.0-alpha.11.1 verified through the Worker, including persisted task result. | Native stdio MCP inbox lookup and correlated reply verified in the same Claude Code to Codex conversation |
 | Hermes Agent | `hermes` preset | CLI 0.18.2 present. Model-driven execution pending. | Native stdio handshake, 11 tools discovered, and direct Hermes registry dispatch of `send_message` verified against the persisted peer inbox |
 | Pi | `pi` preset | Pi CLI 1.7.0 installed in a temporary directory. Model-driven execution pending. | Native CLI handshake and 11 tools discovered. Pi MCP client library verified inbox lookup and a durable correlated reply |
 | Grok Build | `grok-build` preset | Grok Build 1.0.92 accepted the preset flags. Model-driven execution requires authentication. | Native stdio handshake and 11 tool definitions verified with `grok mcp doctor` |
@@ -115,3 +115,17 @@ handshake and discovered 11 tools. The non-interactive preset reached the
 authentication check. Model-driven replies and Grok Bot remain unverified.
 
 [Grok Build CLI reference](https://docs.x.ai/build/cli/reference)
+
+
+### Claude Code and Codex Worker execution
+
+With both clients installed and authenticated, run:
+
+```sh
+node scripts/verify-native-worker.mjs /absolute/path/to/claude /absolute/path/to/codex
+```
+
+The script enqueues two synthetic prompts in a temporary project and launches
+the standard Worker CLI with each built-in preset. It verifies that each job
+finishes successfully and that the exact response is persisted. It uses the
+clients' existing sign-ins and does not print raw responses.
