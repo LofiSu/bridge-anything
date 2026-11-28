@@ -95,11 +95,13 @@ the editor and send the generated task prompt in a new test chat.
 
 ```sh
 node scripts/verify-workbuddy.mjs prepare
+node scripts/verify-workbuddy.mjs prepare workbuddy-ai
 node scripts/verify-workbuddy.mjs check /absolute/path/to/generated-fixture
 ```
 
-The check requires exactly one reply from WorkBuddy in the original
-conversation. The fixture has passed with a generic stdio MCP client.
+Choose one prepare command for the edition you are testing. The check
+requires exactly one reply from that edition in the original conversation.
+Both fixture identities passed with a generic stdio MCP client.
 WorkBuddy desktop 5.11.3 saved and trusted the generated connector and
 reported all 11 tools enabled. A live desktop task then called Bridge's
 `reply` tool. The peer inbox contained one reply attributed to WorkBuddy,
