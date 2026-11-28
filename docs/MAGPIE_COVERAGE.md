@@ -118,6 +118,10 @@ bridge-anything magpie-plan ./bridge.json claude=claude codex=codex dsh=deepseek
 ```
 
 Use canonical Magpie Agent IDs and a distinct Bridge principal for each.
+Magpie 0.1.4174 resolves `cursor-agent` and `Cursor` to the same
+`cursor` target. Use `cursor` once for that client. The planner rejects
+case-only duplicates for plain IDs. Use canonical IDs when entering aliases
+or profile mappings.
 The command validates the principals against the Bridge config and prints
 argument arrays. It does not run Magpie or write agent settings. Each array
 targets one Magpie agent and marks the entry local to this machine. Review

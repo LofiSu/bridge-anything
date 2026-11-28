@@ -25,6 +25,7 @@ test('Magpie plan emits separate local registrations without opening SQLite', ()
     assert.equal(profile.argv[5], 'agents=hermes#profile-name')
     assert.match(profile.argv[4], /^bridge-[a-f0-9]{24}$/)
     assert.throws(() => call('claude=alice', 'codex=alice'), /duplicate/)
+    assert.throws(() => call('cursor=alice', 'Cursor=bob'), /duplicate/)
     assert.throws(() => call('claude=unknown'), /unknown configured identity/)
     assert.equal(existsSync(join(dir, 'bridge.sqlite')), false)
   } finally {
