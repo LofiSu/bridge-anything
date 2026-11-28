@@ -1345,3 +1345,44 @@ persisted the task's final reply. A separate delegated turn through
 service remain unverified.
 
 [MiniMax Code CLI, MCP and ACP documentation](https://github.com/MiniMax-AI/minimax-code)
+
+### QwenPaw
+
+In **Settings → MCP** on the QwenPaw Console, add an enabled stdio
+client. Use the absolute Node executable as its command and pass the
+following argument array. Grant the `qwenpaw` principal access to the
+Bridge project. QwenPaw applies its own tool approval policy.
+
+```json
+["/absolute/path/to/bridge-anything/dist/cli.js", "mcp", "/absolute/path/to/bridge.json", "qwenpaw"]
+```
+
+Run a QwenPaw server with the Console channel and a working chat model.
+Set `QWENPAW_API_URL` to the server's origin, which defaults to
+`http://127.0.0.1:8088`. Set `QWENPAW_API_TOKEN` when the server requires
+Bearer authentication. Add the target under Bridge's `commands`.
+
+```json
+{
+  "qwenpaw": {
+    "command": "/absolute/path/to/node",
+    "args": ["/absolute/path/to/bridge-anything/dist/adapters/qwenpaw-worker.js"],
+    "cwd": "/absolute/path/to/worker-directory",
+    "timeoutMs": 95000,
+    "inheritEnv": ["QWENPAW_API_URL", "QWENPAW_API_TOKEN"]
+  }
+}
+```
+
+The Worker submits each turn to the Console background-task API with a
+fresh session and an 80-second server deadline. A Bridge cancellation stops
+polling. The server can continue processing until its deadline.
+
+Verified with the official QwenPaw 2.3.0.post1 server and a local
+OpenAI-compatible scripted model. Bridge delegated a task and persisted
+the final assistant text. QwenPaw's native MCP client sent a message
+as `qwenpaw` and returned the persisted ID. The test explicitly approved
+the Bridge MCP call using QwenPaw's own approval interface.
+
+[QwenPaw Console](https://github.com/agentscope-ai/QwenPaw/blob/main/website/public/docs/console.en.md) ·
+[QwenPaw Console task API](https://github.com/agentscope-ai/QwenPaw/blob/main/src/qwenpaw/app/routers/console.py)
