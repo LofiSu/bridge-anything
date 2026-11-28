@@ -566,9 +566,13 @@ Vibe 3.1.5 discovered Bridge's stdio MCP tools in an isolated
 `VIBE_HOME`. Add a `[[mcp_servers]]` entry to `config.toml` with
 `name = "bridge"`, `transport = "stdio"`, and the Bridge command and
 arguments for a dedicated `vibe` identity. Vibe cached the descriptor
-for `send_message`. Its model request exposed a tool discovery function
-instead of listing the Bridge message tool directly. Native dispatch
-remains pending.
+for `send_message`. The local model fixture used Vibe's tool discovery
+to resolve `mcp_bridge.send_message` and dispatched it through the
+built-in TypeScript tool runner. Vibe's default headless policy denied
+the call because it required approval. In a disposable workspace with
+the deterministic model and test-only auto-approval, Vibe returned the
+tool result to the model. Reopening Bridge confirmed exactly one
+durable message under the `vibe` identity.
 
 A separate Bridge Worker run used `args: ["--prompt"]` and
 `promptMode: "argument"` with the isolated profile and a local
