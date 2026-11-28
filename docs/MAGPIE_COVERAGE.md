@@ -1083,10 +1083,12 @@ both checks with an isolated Reasonix profile and a local streaming model.
 
 ## Reasonix and Command Code interoperability
 
-Reasonix 2.61.0 sent a test handoff through its native MCP client.
-Command Code 1.93.5 read the persisted message through its own MCP
-client, used the returned message ID to reply, and Reasonix read the
-reply back. Both used separate Bridge principals. The test asserts
+Reasonix 2.61.0 wrote a shared project memory entry and sent a test
+handoff through its native MCP client. Command Code 1.93.5 read the
+persisted message and memory entry through its own MCP client. The test
+checks the memory value, author, and version returned to the model.
+Command Code then used the returned message ID to reply, and Reasonix
+read the reply back. Both used separate Bridge principals. The test asserts
 that the two clients see the same conversation ID and that the model
 requests receive the persisted message and reply IDs.
 
