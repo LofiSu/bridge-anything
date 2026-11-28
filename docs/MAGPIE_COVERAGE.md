@@ -754,6 +754,16 @@ A separate `jcode run --json` turn used a named OpenAI-compatible
 loopback provider and eager MCP exposure. The model requested
 `mcp__bridge__send_message` and received the tool result. Reopening
 Bridge confirmed one durable message from `jcode` in the peer inbox.
-Worker delegation and live provider execution remain pending.
+A separate Bridge Worker run used the named loopback provider,
+`promptMode: "argument"`, and these command arguments:
+
+```json
+["--no-update", "--quiet", "--provider-profile", "fixture", "--disable-base-tools", "run", "--json", "--"]
+```
+
+Configure the target's own provider profile before running the Worker.
+Reopening the Bridge database confirmed the task succeeded and its
+JSON result contained the expected reply in `text`. Live provider
+execution remains pending.
 
 [JCode releases](https://github.com/1jehuang/jcode/releases/tag/v1.0.3)
