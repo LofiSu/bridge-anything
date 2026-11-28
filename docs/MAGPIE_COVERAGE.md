@@ -1092,6 +1092,11 @@ read the reply back. Both used separate Bridge principals. The test asserts
 that the two clients see the same conversation ID and that the model
 requests receive the persisted message and reply IDs.
 
+In the same test, Reasonix queued a task through `delegate_task`.
+Bridge's Worker ran the configured Command Code target against the local
+model. Reasonix then used the task ID returned at submission to retrieve
+the persisted result through `task_get`.
+
 After `pnpm build`, run
 `node scripts/verify-cross-agent-mcp.mjs /absolute/path/to/reasonix /absolute/path/to/cmd`.
 The probe uses a local model fixture and temporary project configurations.
