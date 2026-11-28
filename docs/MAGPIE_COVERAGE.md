@@ -182,7 +182,14 @@ The official 2.8.1 binary completed MCP initialization and sent
 `tools/list` from a temporary `KIMI_CODE_HOME` containing `mcp.json`. The
 test used a model endpoint on an unavailable loopback port. Kimi 2.8.1
 rejects combining `--plan` and `--prompt`. Its preset leaves approval
-behavior to the CLI's configuration and adds no approval override.
+behavior to the CLI's configuration and adds no approval override. The real
+CLI also executed a model-requested Bridge MCP send against a local model
+fixture. The peer received exactly one Kimi message, and the tool result
+reached the model.
+
+```sh
+node scripts/verify-native-agent.mjs kimi-mcp /absolute/path/to/kimi
+```
 
 - [Cline CLI overview](https://github.com/cline/cline/blob/main/docs/usage/cli-overview.mdx)
 - [Kimi Code 2.x MCP configuration](https://moonshotai.github.io/kimi-code/en/customization/mcp)
