@@ -10,8 +10,8 @@ import { promisify } from 'node:util'
 import { Bridge } from '../src/core/bridge.ts'
 
 const [target, binary] = process.argv.slice(2)
-if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'dsh', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
-  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|dsh|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp> <absolute-agent-bin>')
+if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'dsh', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy'].includes(target) || !binary || !isAbsolute(binary)) {
+  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|dsh|pi|pi-mcp|hermes|hermes-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy> <absolute-agent-bin>')
 }
 const verifyMcp = target.endsWith('-mcp')
 const agent = target.replace(/-(?:mcp|acp)$/, '')
@@ -57,7 +57,7 @@ const server = createServer(async (req, res) => {
     }) + '\n\n')
     return
   }
-  if (agent === 'dsh' && req.method === 'POST' && req.url?.endsWith('/messages')) {
+  if (['dsh', 'codebuddy'].includes(agent) && req.method === 'POST' && req.url?.endsWith('/messages')) {
     requests++
     promptObserved ||= body.includes(prompt)
     res.writeHead(200, { 'Content-Type': 'text/event-stream' })
@@ -169,6 +169,14 @@ context_window = 16000
 `)
   }
   const env = {
+    codebuddy: {
+      HOME: profile,
+      CODEBUDDY_CONFIG_DIR: profile,
+      CODEBUDDY_API_KEY: 'fixture',
+      CODEBUDDY_MODEL: 'gpt-4o-mini',
+      CODEBUDDY_BASE_URL: new URL(endpoint).origin,
+      NO_PROXY: '127.0.0.1,localhost',
+    },
     gemini: {
       HOME: profile,
       GEMINI_CLI_HOME: profile,
@@ -220,7 +228,7 @@ context_window = 16000
       }),
     },
   }[agent]
-  const preset = { pi: 'pi', hermes: 'hermes', grok: 'grok-build', gemini: 'gemini' }[target]
+  const preset = { pi: 'pi', hermes: 'hermes', grok: 'grok-build', gemini: 'gemini', codebuddy: 'codebuddy' }[target]
   const args = { qwen: ['--acp'], dsh: ['--profile', 'acp'], 'grok-acp': ['--no-auto-update', 'agent', 'stdio'] }[target] ?? ['acp']
   const database = join(directory, 'bridge.sqlite')
   const config = join(directory, 'bridge.json')
