@@ -29,9 +29,11 @@ try {
   assert.equal(plan.length, agents.length)
   const registeredAgents = []
   const unavailable = []
+  const unconfirmedApplications = []
   for (const { agent, argv } of plan) {
+    let output
     try {
-      run(...argv.slice(1))
+      output = run(...argv.slice(1))
     } catch (error) {
       const stderr = error.stderr ?? ''
       if (stderr.includes('unknown agent "' + agent + '"')) unavailable.push({ agent, reason: 'unknown agent' })
@@ -47,6 +49,9 @@ try {
     assert.equal(registered.command, process.execPath)
     assert.deepEqual(registered.args, [cli, 'mcp', config, agent])
     registeredAgents.push(agent)
+    if (!output.split(/\r?\n/).some(line => line.includes('written into '))) {
+      unconfirmedApplications.push({ agent, result: output.trim().split(/\r?\n/, 1)[0] })
+    }
   }
   const peers = [['claude', '.claude.json'], ['workbuddy', '.workbuddy/mcp.json']]
   let routedReply = false
@@ -81,9 +86,9 @@ try {
     }
   }
   console.log(JSON.stringify({
-    version: run('--version').trim(), registrations: registeredAgents, unavailable, routedReply,
+    version: run('--version').trim(), registrations: registeredAgents, unavailable, unconfirmedApplications, routedReply,
   }))
-  if (unavailable.length) process.exitCode = 1
+  if (unavailable.length || unconfirmedApplications.length) process.exitCode = 1
 } finally {
   rmSync(home, { recursive: true, force: true })
 }

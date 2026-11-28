@@ -403,6 +403,19 @@ Magpie 0.1.5054 registered 42 of 43 targets in the same batch, including
 `kiro-cli`. The Claude to WorkBuddy reply still passed. The only
 remaining registration was `trae-cn`, reported as client not installed.
 
+The 42 registrations count Library rows read back from Magpie. A fresh
+0.1.5054 run with Kiro and Antigravity CLI on PATH showed explicit writes
+for nine rows. For the other 33, Magpie returned success with
+`every agent already has it`. The probe now reports these under
+`unconfirmedApplications` and exits nonzero when any application remains
+unconfirmed. In a separate clean-home check, Magpie accepted the
+`workbuddy-ai` Library row while its expected MCP file was absent.
+The `workbuddy` file was present and the Claude to WorkBuddy SDK reply passed.
+Running `magpie library sync` in an isolated home without WorkBuddy AI
+installed did not create its file, even after creating `~/.workbuddy-ai`.
+Use the manual MCP setup above when Magpie cannot apply the Library
+entry. Check the file or the app's connector list after applying it.
+
 ## TRAE CN and TRAE CLI
 
 TRAE CN desktop accepts custom MCP servers through **Settings → MCP**,
