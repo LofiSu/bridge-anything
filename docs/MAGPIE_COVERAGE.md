@@ -767,3 +767,11 @@ JSON result contained the expected reply in `text`. Live provider
 execution remains pending.
 
 [JCode releases](https://github.com/1jehuang/jcode/releases/tag/v1.0.3)
+
+Reproduce the JCode Worker and native MCP checks with the local model
+fixture:
+
+```sh
+node scripts/verify-native-agent.mjs jcode /absolute/path/to/jcode
+node scripts/verify-native-agent.mjs jcode-mcp /absolute/path/to/jcode
+```
