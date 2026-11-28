@@ -740,3 +740,17 @@ Set `preset: "openclaw"` on a Worker target for an isolated
 OpenClaw. Two sequential tasks tested in one Worker configuration had
 distinct session IDs, and the second model request did not contain the
 first task's prompt. Bridge stores the JSON envelope as the task result.
+
+## JCode
+
+The official Apple Silicon JCode 1.0.3 archive passed its published
+SHA-256 check. In a disposable home, `jcode --no-update mcp test bridge`
+connected to Bridge, listed all 11 tools, and disconnected cleanly.
+
+Add the stdio command and arguments under `mcpServers.bridge` in
+`~/.jcode/mcp.json`. Use a dedicated `jcode` principal with access to the
+intended Bridge project. The native probe did not require a model login.
+Tool dispatch, Worker delegation, and live provider execution remain
+pending.
+
+[JCode releases](https://github.com/1jehuang/jcode/releases/tag/v1.0.3)

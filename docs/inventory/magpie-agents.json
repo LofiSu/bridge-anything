@@ -216,7 +216,7 @@
     },
     {
       "constructor": "jcode",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-mcp-discovery"
     },
     {
       "constructor": "vibe",
