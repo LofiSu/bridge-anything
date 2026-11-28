@@ -623,6 +623,13 @@ official Droid binary on PATH when applying the plan. The native
 same clean home, `droid exec --list-tools` listed all 11 Bridge tools
 without signing in.
 
+With `droid` on PATH, reproduce this check by comparing Droid's reported
+tools with the same Bridge server's stdio tool list:
+
+```sh
+node scripts/verify-magpie-registrations.mjs /absolute/path/to/magpie --droid
+```
+
 For delegation, `droid exec --output-format acp` negotiated ACP v1.
 Use those arguments and `promptMode: "acp"` on a Worker target. Droid
 advertised device pairing and Factory API key authentication, then
