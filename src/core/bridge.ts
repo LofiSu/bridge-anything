@@ -197,6 +197,15 @@ export class Bridge {
     )
   }
 
+  conversationOriginKey(principal: string, replyId: string): string | undefined {
+    const reply = this.receive(principal, replyId)
+    const origin = this.db.prepare(`
+      SELECT request_key FROM messages
+      WHERE conversation = ? AND sender = ? AND project = ? AND operation = 'send'
+    `).get(reply.conversation, principal, reply.project)
+    return typeof origin?.request_key === 'string' ? origin.request_key : undefined
+  }
+
   acknowledge(principal: string, id: string): void {
     this.receive(principal, id)
     this.db.prepare('UPDATE messages SET acknowledged = 1 WHERE id = ?').run(id)

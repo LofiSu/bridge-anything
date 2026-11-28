@@ -156,3 +156,32 @@ contract check:
 ```sh
 node --experimental-transform-types scripts/verify-deepseek-mcp.mjs /path/to/deepseek-super-agent
 ```
+
+## Telegram channel
+
+Run one polling process per bot, with webhook delivery disabled for that bot.
+Add a dedicated Bridge identity and grant it access to the intended project.
+Keep this identity reserved for the Telegram process.
+
+```json
+{
+  "telegram": {
+    "tokenEnv": "TELEGRAM_BOT_TOKEN",
+    "chatId": -123456789,
+    "userIds": [12345678],
+    "identity": "telegram",
+    "project": "demo",
+    "target": "codex"
+  }
+}
+```
+
+Run `node src/cli.ts telegram ./config.json`. Text from the configured chat
+and allowed user IDs is delivered to the target inbox. When the target uses
+`reply`, Bridge replies to the original Telegram message. Incoming updates
+are deduplicated. Outgoing delivery uses at-least-once semantics, so if Telegram
+accepts a reply before Bridge can acknowledge it locally, it can be repeated.
+Telegram replies are limited to 4096 characters.
+
+The Telegram Bot API fixture verifies the round trip without external
+credentials. Live bot validation requires an authorized bot and test chat.
