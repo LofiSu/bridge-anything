@@ -159,6 +159,24 @@ node scripts/verify-native-agent.mjs codebuddy-mcp /absolute/path/to/codebuddy
 
 [CodeBuddy Code CLI reference](https://www.codebuddy.ai/docs/cli/cli-reference)
 
+## Qoder CLI
+
+Qoder CLI 1.1.101 connected to Bridge stdio MCP in a disposable user
+directory. The Bridge process observed `initialize`,
+`notifications/initialized`, and `ping` from the native client.
+
+```sh
+qoder mcp add bridge -- /absolute/path/to/node /absolute/path/to/bridge-anything/src/cli.ts mcp /absolute/path/to/bridge.json qoder
+qoder mcp list
+```
+
+Qoder's documented ACP entry point is also available for configuring a
+Bridge Worker target. Worker execution and model-driven MCP calls remain
+pending. Qoder CN and the requested Keyorder entry require separate evidence.
+
+- [Qoder MCP configuration](https://docs.qoder.com/cli/mcp-servers)
+- [Qoder ACP documentation](https://docs.qoder.com/cli/acp)
+
 ## Gemini CLI, Qwen Code, and Goose
 
 The `gemini`, `qwen`, and `goose` Worker presets pass one prompt over

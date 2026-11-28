@@ -240,7 +240,7 @@
     },
     {
       "constructor": "qoder",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-mcp-discovery"
     },
     {
       "constructor": "qoderCN",
