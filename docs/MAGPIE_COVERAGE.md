@@ -949,9 +949,36 @@ To repeat the server check, run `pnpm build` and start the official
 `HANA_PORT`, and a local test `HANA_TOKEN`. In the same environment run
 `node scripts/verify-hanako-mcp.mjs 29461` if using port 29461.
 The verifier exercises the 0.450.0 connector API and removes its temporary
-registration when done. Model-driven dispatch and Worker delegation
-remain unverified. The CLI bundled in the standalone archive failed on
-an unresolved `shared/artifact-core/activation.cjs` dependency.
+registration when done. Model-driven Bridge MCP dispatch remains
+unverified.
+
+Bridge's HanaAgent Worker adapter completed a delegated task on the
+official 0.450.0 server with a loopback OpenAI-compatible model fixture.
+It creates a detached read-only session, waits for the matching session's
+turn to finish, and streams the assistant text back to the Worker.
+HanaAgent retains the detached session for inspection. If the Worker
+is forcibly stopped, the HanaAgent server may continue the turn.
+The adapter speaks to the server directly because the bundled CLI
+failed on an unresolved `shared/artifact-core/activation.cjs` dependency.
+Execution with an authenticated model provider remains unverified.
+
+Set `HANA_TOKEN` to the local server token and `HANA_API_URL` to the
+server's loopback origin if it uses a port other than 14500. Configure
+the server's default chat model, then add the following entry and grant
+the `hanako` identity access to the intended project:
+
+```json
+{
+  "commands": {
+    "hanako": {
+      "command": "/absolute/path/to/node",
+      "args": ["/absolute/path/to/bridge-anything/dist/adapters/hanako-worker.js"],
+      "cwd": ".",
+      "inheritEnv": ["HANA_API_URL", "HANA_TOKEN"]
+    }
+  }
+}
+```
 
 [HanaAgent server architecture](https://github.com/liliMozi/openhanako/blob/main/README_EN.md) ·
 [HanaAgent 0.450.0 release](https://github.com/liliMozi/openhanako/releases/tag/v0.450.0)
