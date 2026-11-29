@@ -1,5 +1,5 @@
 {
-  "upstreamRevision": "8137fd64c5bdc043539d8120b8773de0113f1d04",
+  "upstreamRevision": "95fe12464144898126db2056c5ad7963696ef122",
   "registrySymbol": "onMachineAll",
   "builtins": [
     {
@@ -192,7 +192,7 @@
     },
     {
       "constructor": "miniq",
-      "bridgeVerification": "cli-contract-fixture-native-pending"
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker"
     },
     {
       "constructor": "paimon",
@@ -292,7 +292,7 @@
     },
     {
       "constructor": "openBot",
-      "bridgeVerification": "upstream-mcp-configuration"
+      "bridgeVerification": "native-mcp-gateway-dispatch-and-fixture-worker"
     },
     {
       "constructor": "craftAgents",
@@ -332,7 +332,7 @@
     },
     {
       "constructor": "openMausBot",
-      "bridgeVerification": "native-fixture-worker"
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker"
     },
     {
       "constructor": "avibe",
