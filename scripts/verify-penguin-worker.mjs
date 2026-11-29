@@ -10,7 +10,8 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { Bridge } from '../dist/core/bridge.js'
 
-const [binary] = process.argv.slice(2)
+const [binary, option] = process.argv.slice(2)
+const probeDispatch = option === '--probe-dispatch'
 assert.ok(binary && isAbsolute(binary), 'Pass the absolute Penguin executable path')
 const dir = mkdtempSync(join(tmpdir(), 'bridge-penguin-'))
 const workspace = join(dir, 'workspace')
@@ -122,23 +123,25 @@ max_tokens = 1000
     assert.ok(discovery.tools?.includes('mcp__bridge__' + tool), JSON.stringify(discovery))
   }
   console.log('PASS Native Penguin discovered Bridge message tools')
-  const saved = await fetch(agentConfig, {
-    method: 'PUT',
-    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
-    body: JSON.stringify({ config: { mcpServers: [entry] } }),
-    signal: AbortSignal.timeout(15_000),
-  })
-  assert.ok(saved.ok, 'Penguin connector registration returned HTTP ' + saved.status)
-  const delegated = bridge.delegate('peer', 'smoke', 'penguin', 'Send one Bridge message', 'native-mcp')
-  await promisify(execFile)(process.execPath, [cli, 'worker', config, '--once'],
-    { cwd: workspace, env, timeout: 65_000 })
-  assert.equal(bridge.taskStatus('peer', delegated.id).status, 'succeeded')
-  const inbox = bridge.inbox('peer', 'smoke')
-  assert.equal(inbox.length, 1, receipt)
-  assert.equal(inbox[0].sender, 'penguin')
-  assert.equal(inbox[0].body, 'Penguin native MCP delivery')
-  assert.ok(receipt?.includes(inbox[0].id), 'Penguin model must receive the persisted message ID')
-  console.log('PASS Native Penguin dispatched a Bridge message and received its persisted receipt')
+  if (probeDispatch) {
+    const saved = await fetch(agentConfig, {
+      method: 'PUT',
+      headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      body: JSON.stringify({ config: { mcpServers: [entry] } }),
+      signal: AbortSignal.timeout(15_000),
+    })
+    assert.ok(saved.ok, 'Penguin connector registration returned HTTP ' + saved.status)
+    const delegated = bridge.delegate('peer', 'smoke', 'penguin', 'Send one Bridge message', 'native-mcp')
+    await promisify(execFile)(process.execPath, [cli, 'worker', config, '--once'],
+      { cwd: workspace, env, timeout: 65_000 })
+    assert.equal(bridge.taskStatus('peer', delegated.id).status, 'succeeded')
+    const inbox = bridge.inbox('peer', 'smoke')
+    assert.equal(inbox.length, 1, receipt)
+    assert.equal(inbox[0].sender, 'penguin')
+    assert.equal(inbox[0].body, 'Penguin native MCP delivery')
+    assert.ok(receipt?.includes(inbox[0].id), 'Penguin model must receive the persisted message ID')
+    console.log('PASS Native Penguin dispatched a Bridge message and received its persisted receipt')
+  }
 } finally {
   server?.kill()
   await closed?.catch(() => {})

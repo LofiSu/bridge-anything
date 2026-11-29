@@ -3037,8 +3037,18 @@ Linux CI ran the official 0.2.18 server and CLI with an isolated project
 and a loopback Responses model. Bridge received the reply and recovered
 it after reopening SQLite. The adapter saves a successful result only
 after a completed CLI receipt. After a soft timeout, the original task
-may still be running in Penguin. Native MCP message calls and hosted
-model execution remain unverified.
+may still be running in Penguin.
+
+The native Agent config API discovered Bridge's `send_message`,
+`inbox_list`, and `reply` over stdio. A saved connector was also offered
+to the model and invoked in a real Penguin session. Bridge rejected
+the invocation because required arguments were missing in both the
+Responses and Chat Completions fixtures. Successful message delivery
+and hosted model execution remain unverified. The strict dispatch probe
+is available through workflow dispatch.
+
+[Native MCP discovery](https://github.com/LofiSu/bridge-anything/actions/runs/46279654588) ·
+[Dispatch probe result](https://github.com/LofiSu/bridge-anything/actions/runs/46280583214)
 
 [Penguin CLI documentation](https://penguin.ooo/docs/quickstart-cli/) ·
 [Native Worker acceptance](https://github.com/LofiSu/bridge-anything/actions/runs/46278834911)

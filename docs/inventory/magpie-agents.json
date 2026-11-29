@@ -64,7 +64,7 @@
     },
     {
       "constructor": "penguin",
-      "bridgeVerification": "native-fixture-worker"
+      "bridgeVerification": "native-mcp-discovery-and-fixture-worker"
     },
     {
       "constructor": "aside",
