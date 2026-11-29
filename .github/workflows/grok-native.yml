@@ -1,0 +1,29 @@
+name: Native Grok Build
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/grok-native.yml'
+      - 'scripts/verify-native-agent.mjs'
+      - 'src/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  interoperability:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: |
+          grok="$RUNNER_TEMP/grok"
+          curl -fsSL --retry 3 https://x.ai/cli/grok-1.0.92-linux-x86_64 -o "$grok"
+          chmod 755 "$grok"
+          "$grok" --version | grep -F '1.0.92'
+          node scripts/verify-native-agent.mjs grok "$grok"
+          node scripts/verify-native-agent.mjs grok-mcp "$grok"

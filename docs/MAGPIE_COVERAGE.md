@@ -387,6 +387,12 @@ The fixture verifies the real binary and Bridge Worker without a live model
 account. Each additional ACP implementation needs its own interoperability
 evidence.
 
+Linux CI runs the pinned Grok Build 1.0.92 binary with a loopback model.
+It verifies that the Bridge Worker stores the expected task reply and
+that Grok sends a Bridge MCP message and receives its tool result.
+
+[Native Grok Build Linux acceptance](https://github.com/LofiSu/bridge-anything/actions/runs/46293360406)
+
 Grok Build 1.0.92 starts ACP v1 with `grok agent stdio`. The unauthenticated
 binary advertised `grok.com` during the isolated initialization probe.
 A Grok target that requires ACP authentication can select an advertised
