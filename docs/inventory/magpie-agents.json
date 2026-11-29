@@ -340,7 +340,7 @@
     },
     {
       "constructor": "kun",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-mcp-discovery-and-fixture-worker"
     },
     {
       "constructor": "nowledgeMem",
