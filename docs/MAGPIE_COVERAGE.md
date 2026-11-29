@@ -2995,9 +2995,21 @@ The preset uses Paimon's read mode and disables web search and code mode.
 
 Linux CI installed the official Paimon 0.3.1 release and completed a
 delegated turn against a loopback Chat Completions model. Bridge reopened
-SQLite and recovered the completed task and its answer. Paimon's Python
-API accepts custom tools. A Bridge connector through that API and
-hosted model execution remain unverified.
+SQLite and recovered the completed task and its answer.
+
+The [Python connector](integrations/paimon_bridge.py) exposes
+`bridge_send_message` through Paimon's custom tool API. Run it with
+Paimon 0.3.1 installed in the same Python environment and configure its
+model using the normal Paimon profile:
+
+```sh
+printf '%s\n' 'Send a message to peer' | python /absolute/path/to/paimon_bridge.py \
+  /absolute/path/to/node /absolute/path/to/bridge-cli.js /absolute/path/to/bridge.json paimon project-id
+```
+
+The launcher fixes the Bridge identity and project for the turn. Linux
+CI confirmed the model received the ID of the single persisted peer
+message. Hosted model execution remains unverified.
 
 [Paimon CLI and Python API](https://github.com/aisk/paimon) ·
-[Native Worker acceptance](https://github.com/LofiSu/bridge-anything/actions/runs/46277522148)
+[Native Worker and connector acceptance](https://github.com/LofiSu/bridge-anything/actions/runs/46278254107)

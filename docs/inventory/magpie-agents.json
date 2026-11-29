@@ -196,7 +196,7 @@
     },
     {
       "constructor": "paimon",
-      "bridgeVerification": "native-fixture-worker"
+      "bridgeVerification": "native-python-tool-dispatch-and-fixture-worker"
     },
     {
       "constructor": "ante",
