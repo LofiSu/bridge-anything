@@ -2270,11 +2270,40 @@ stdio connector with `config mcp servers create`, enabled it using
 returned `server_id` for toggling. Inspect the enabled state before
 toggling an existing connector.
 
-A tool dispatch from an AionUi Agent session and Bridge Worker execution
-through AionUi remain unverified. The native `session send-message`
-command needs an AionUi-issued conversation runtime token. Its receipt
-reports delivery or queueing. Reading a correlated model reply requires
-additional verification.
+For a Worker that runs AionUi's built-in Aionrs Agent, configure an
+absolute Node command with these arguments:
+
+```json
+[
+  "/absolute/path/to/bridge-anything/dist/adapters/aioncore-worker.js",
+  "http://127.0.0.1:31887",
+  "aioncore-provider-id",
+  "model-id"
+]
+```
+
+Use a dedicated loopback-only AionCore v0.2.2 instance in local mode.
+The adapter creates a fresh conversation per task, waits for the turn
+to finish, and returns only visible completed text associated with the
+turn ID that AionCore acknowledged. A tool approval request fails the
+Bridge task. The AionCore conversation can remain after cancellation
+or failure. Video, attachments, and other Agent backends are outside
+this adapter's current interface.
+
+The official AionCore v0.2.2 binary handled a real Bridge Worker
+delegation backed by a scripted local OpenAI-compatible model.
+Bridge persisted the exact expected reply. To reproduce, use a
+disposable AionCore data directory because the verifier creates a
+fixture provider and a conversation:
+
+```sh
+pnpm build
+node scripts/verify-aioncore-worker.mjs http://127.0.0.1:31887
+```
+
+A separate exercise confirmed that AionCore injected the Bridge MCP
+connector and requested tool approval. A model-driven tool dispatch
+with a durable receipt and hosted model execution remain unverified.
 
 [AionUi MCP configuration](https://github.com/iOfficeAI/AionUi/wiki/MCP-Configuration-Guide) ·
 [AionCore v0.2.2 release](https://github.com/iOfficeAI/AionCore/releases/tag/v0.2.2)
