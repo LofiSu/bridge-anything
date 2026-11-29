@@ -20,7 +20,7 @@ it('round trips a Bridge message using the real Cherry Studio stdio connection',
     return connection
   }
   const call = async (connection: (typeof connections)[number], tool: string, args: object) => {
-    const result = await connection.callTool(tool, args, {})
+    const result = await connection.callTool(tool, args, { signal: new AbortController().signal })
     expect(result.isError).not.toBe(true)
     expect(result.structuredContent).toBeDefined()
     return result.structuredContent!
