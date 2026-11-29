@@ -12,7 +12,7 @@
     },
     {
       "constructor": "claudeScience",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "documented-local-mcp-native-pending"
     },
     {
       "constructor": "codex",
