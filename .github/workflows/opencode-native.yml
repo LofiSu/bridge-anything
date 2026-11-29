@@ -1,0 +1,28 @@
+name: Native OpenCode
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/opencode-native.yml'
+      - 'scripts/verify-native-agent.mjs'
+      - 'src/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  interoperability:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: npm install --prefix "$RUNNER_TEMP/opencode" --no-audit --no-fund opencode-ai@1.19.6
+      - run: |
+          opencode="$RUNNER_TEMP/opencode/node_modules/.bin/opencode"
+          "$opencode" --version | grep -F '1.19.6'
+          node scripts/verify-native-agent.mjs opencode "$opencode"
+          node scripts/verify-native-agent.mjs opencode-mcp "$opencode"
