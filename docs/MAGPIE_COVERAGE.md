@@ -2511,3 +2511,22 @@ Hosted model execution remains unverified.
 
 [AtomCode documentation](https://atomcode.atomgit.com/docs/en/index.html) ·
 [Magpie AtomCode provider configuration](https://usemagpie.ai/docs/atomcode)
+
+### Open Code Review
+
+Set the Worker target's `preset` to `ocr`, `command` to the absolute
+Open Code Review executable, and `cwd` to the Git workspace whose
+changes should be reviewed. Configure OCR's model provider for the
+Worker user. The preset runs a workspace diff review, passes the
+delegated instructions as `--background`, and returns the JSON review
+report. Inspect the report status and coverage when using a partial
+result.
+
+The official macOS ARM64 Open Code Review 1.14.4 binary completed a
+Bridge delegation for a one-file synthetic Git diff. The loopback
+scripted model received the exact delegated background, and Bridge
+persisted a completed JSON report showing one reviewed file. Direct
+OCR-to-Bridge MCP dispatch and hosted model execution remain unverified.
+
+[Open Code Review CLI reference](https://github.com/alibaba/open-code-review/blob/main/pages/src/content/docs/en/cli-reference.md) ·
+[Open Code Review provider configuration](https://github.com/alibaba/open-code-review/blob/main/pages/src/content/docs/en/configuration.md)

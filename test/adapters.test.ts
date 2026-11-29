@@ -180,3 +180,10 @@ test('AtomCode preset uses ephemeral tool-free headless mode and binds the promp
     promptMode: 'argument', promptFlag: '--prompt=',
   })
 })
+
+test('Open Code Review binds delegated context to its background option', () => {
+  assert.deepEqual(cliPreset('ocr'), {
+    args: ['review', '--audience', 'agent', '--format', 'json'],
+    promptMode: 'argument', promptFlag: '--background=',
+  })
+})
