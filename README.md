@@ -10,7 +10,7 @@ Download the `bridge-anything-<version>.tgz` asset from [GitHub Releases](https:
 With Node.js 22.18 or newer, install it into a local project:
 
 ```sh
-npm install ./bridge-anything-0.12.0.tgz
+npm install ./bridge-anything-0.13.0.tgz
 npx bridge-anything --help
 ```
 
