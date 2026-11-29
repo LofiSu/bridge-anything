@@ -154,3 +154,9 @@ test('Step Code preset reads a one-shot prompt from stdin with tools disabled', 
 test('MiMo Code preset passes the prompt after the option separator', () => {
   assert.deepEqual(cliPreset('mimocode'), { args: ['run', '--'], promptMode: 'argument' })
 })
+
+test('Prime Agent preset passes the prompt literally to ephemeral print mode', () => {
+  assert.deepEqual(cliPreset('prime-agent'), {
+    args: ['--print', '--no-session', '--'], promptMode: 'argument',
+  })
+})
