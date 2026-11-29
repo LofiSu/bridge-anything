@@ -68,7 +68,7 @@
     },
     {
       "constructor": "aside",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-cli-daemon-boundary-and-documented-mcp-config"
     },
     {
       "constructor": "omo",

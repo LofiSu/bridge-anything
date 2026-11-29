@@ -3220,3 +3220,30 @@ message delivery remain unverified.
 
 [pen.dev desktop MCP configuration](https://docs.pencil.dev/getting-started/ai-integration) ·
 [pen.dev CLI reference](https://docs.pencil.dev/for-developers/pen-cli)
+
+### Aside
+
+The Magpie entry refers to the Aside browser and work assistant from
+`aside.com`. In the selected Aside account, open
+**Settings → Plugins & MCPs → MCPs** and register Bridge as a local stdio
+server. Use the absolute Node executable as the command and
+`["/absolute/path/to/bridge-cli.js", "mcp", "/absolute/path/to/bridge.json", "aside"]`
+as its arguments. Grant the `aside` identity access to the intended project.
+Refresh the server's tools and start a new Aside session before trying
+`inbox_list` and a message to a second Bridge identity.
+
+Aside's CLI also accepts natural-language prompts and has its own sign-in
+and permission controls. Its `aside mcp` command exposes Aside's tools
+to external clients. The desktop registration above makes Bridge's tools
+available inside Aside.
+
+The official macOS CLI v1.26.1126.1735 accepted
+`exec --host local --permission guard -- <prompt>` and reached its local
+daemon check. The Aside desktop app was unavailable on the test host.
+Model execution and MCP message delivery remain unverified. The CLI
+documents that a wait timeout leaves the underlying Aside session running,
+so Worker cancellation would need to stop and verify that native session.
+
+[Aside developer documentation](https://aside.com/developers) ·
+[Aside MCP attachment evidence](https://github.com/lidge-jun/aside-codemode/blob/main/evidence/aside-mcp-attach-260918.md) ·
+[Magpie's Aside account mapping](https://usemagpie.ai/docs/aside)
