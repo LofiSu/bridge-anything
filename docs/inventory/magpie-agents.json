@@ -324,7 +324,7 @@
     },
     {
       "constructor": "t3code",
-      "bridgeVerification": "cli-contract-fixture-native-pending"
+      "bridgeVerification": "native-fixture-worker"
     },
     {
       "constructor": "orca",
