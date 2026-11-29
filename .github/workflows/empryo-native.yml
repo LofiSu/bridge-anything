@@ -1,0 +1,42 @@
+name: Native Empryo Worker
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/empryo-native.yml'
+      - 'scripts/verify-empryo-worker.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Verify the official Empryo CLI with a loopback provider
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture="$(mktemp -d)"
+          trap 'rm -rf "$fixture"' EXIT
+          version=3.15.0-beta
+          asset="empryo-$version-linux-x64.tar.gz"
+          base="https://dl.empryo.com/v$version"
+          curl -fsSL --retry 3 "$base/$asset" -o "$fixture/$asset"
+          curl -fsSL --retry 3 "$base/SHA256SUMS.txt" -o "$fixture/SHA256SUMS.txt"
+          (
+            cd "$fixture"
+            grep -F "  $asset" SHA256SUMS.txt | sha256sum -c -
+            tar -xzf "$asset"
+          )
+          binary="$(find "$fixture" -type f -name empryo -print -quit)"
+          test -n "$binary"
+          "$binary" --version
+          node scripts/verify-empryo-worker.mjs "$binary"
