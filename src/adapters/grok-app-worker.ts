@@ -4,7 +4,9 @@ import { isAbsolute } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 
-async function runTurn(credentialsFile: string, projectPath: string, prompt: string): Promise<string> {
+type Turn = { projectPath: string, prompt: string } | { sessionId: string }
+
+async function runTurn(credentialsFile: string, turn: Turn): Promise<string> {
   const { url, token } = JSON.parse(readFileSync(credentialsFile, 'utf8')) as { url?: string, token?: string }
   const origin = new URL(url ?? '')
   if (origin.protocol !== 'http:' || origin.hostname !== '127.0.0.1' ||
@@ -25,16 +27,22 @@ async function runTurn(credentialsFile: string, projectPath: string, prompt: str
     return await response.json()
   }
 
-  const sent = await request('/v1/sessions', {
-    projectPath, prompt, source: 'bridge-anything', idempotencyKey: randomUUID(),
-  }) as { ok?: boolean, status?: string, sessionId?: string }
-  if (sent.ok !== true || sent.status !== 'turn_started' ||
-    typeof sent.sessionId !== 'string' || !sent.sessionId) {
-    throw new Error('Grok App did not start a new turn')
+  let sessionId: string
+  if ('sessionId' in turn) {
+    sessionId = turn.sessionId
+  } else {
+    const sent = await request('/v1/sessions', {
+      ...turn, source: 'bridge-anything', idempotencyKey: randomUUID(),
+    }) as { ok?: boolean, status?: string, sessionId?: string }
+    if (sent.ok !== true || sent.status !== 'turn_started' ||
+      typeof sent.sessionId !== 'string' || !sent.sessionId) {
+      throw new Error('Grok App did not start a new turn')
+    }
+    sessionId = sent.sessionId
   }
 
   while (true) {
-    const state = await request('/v1/sessions/' + encodeURIComponent(sent.sessionId)) as {
+    const state = await request('/v1/sessions/' + encodeURIComponent(sessionId)) as {
       status?: string, lastAssistantMessage?: string,
     }
     switch (state.status) {
@@ -58,14 +66,26 @@ async function runTurn(credentialsFile: string, projectPath: string, prompt: str
 
 async function main(): Promise<void> {
   const credentials = process.env.GROK_APP_SESSION_API_FILE
-  const project = process.env.GROK_APP_PROJECT_PATH
-  if (!credentials || !project || !isAbsolute(credentials) || !isAbsolute(project)) {
-    throw new Error('GROK_APP_SESSION_API_FILE and GROK_APP_PROJECT_PATH must be absolute paths')
+  if (!credentials || !isAbsolute(credentials)) {
+    throw new Error('GROK_APP_SESSION_API_FILE must be an absolute path')
+  }
+  const args = process.argv.slice(2)
+  if (args.length !== 0) {
+    const [mode, sessionId] = args
+    if (args.length !== 2 || mode !== '--read-session' || !/^[A-Za-z0-9_-]{1,128}$/.test(sessionId)) {
+      throw new Error('expected --read-session with a Grok App session ID')
+    }
+    process.stdout.write(await runTurn(credentials, { sessionId }))
+    return
+  }
+  const projectPath = process.env.GROK_APP_PROJECT_PATH
+  if (!projectPath || !isAbsolute(projectPath)) {
+    throw new Error('GROK_APP_PROJECT_PATH must be an absolute path')
   }
   process.stdin.setEncoding('utf8')
   let prompt = ''
   for await (const chunk of process.stdin) prompt += chunk
-  process.stdout.write(await runTurn(credentials, project, prompt))
+  process.stdout.write(await runTurn(credentials, { projectPath, prompt }))
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
