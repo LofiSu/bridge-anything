@@ -1670,3 +1670,27 @@ provider MCP round trip remain pending.
 
 [Paseo CLI](https://github.com/getpaseo/paseo/blob/v0.18.1/public-docs/cli.md) ·
 [Magpie Paseo integration](https://github.com/yetone/magpie/blob/6dcac2a08bef7ff03ff0c4e7876ff2b8117cf1b8/internal/agent/paseo.go)
+
+### Copilot for Obsidian
+
+Magpie's `obsidian` entry targets Copilot for Obsidian v4. In a test vault
+with Copilot's desktop Connectors feature enabled, open **Settings →
+Copilot → Connectors → Add custom connector**. Paste the generated
+`mcpServers` object from the prepare output, then use its prompt in a new
+Copilot Chat. The temporary Bridge database grants access to the
+`obsidian` principal and a synthetic peer.
+
+```sh
+node scripts/verify-workbuddy.mjs prepare obsidian
+node scripts/verify-workbuddy.mjs check /absolute/path/to/generated-fixture
+```
+
+The check requires a single reply under `obsidian` in the original
+conversation. A stdio MCP SDK client loaded the generated configuration,
+discovered all 11 tools, read the inbox and persisted a correlated reply.
+The Copilot desktop path still needs a licensed test vault and a configured
+chat backend. A documented interface for delegation into a Copilot Chat
+session remains to be identified.
+
+[Magpie reference](https://github.com/yetone/magpie/blob/6dcac2a08bef7ff03ff0c4e7876ff2b8117cf1b8/docs/reference.md) ·
+[Copilot Connectors](https://docs.obsidiancopilot.com/connectors/#add-a-custom-connector)
