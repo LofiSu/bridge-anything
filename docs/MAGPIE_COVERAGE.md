@@ -2984,3 +2984,20 @@ The ACP probe remains available via workflow dispatch.
 [Huawei MCP configuration](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-deveco-code-common-configure/) ·
 [Huawei installation and sign-in](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-deveco-code-install/) ·
 [Native registration and ACP probe](https://github.com/LofiSu/bridge-anything/actions/runs/46276932743)
+
+
+### Paimon
+
+Set the Worker target's `preset` to `paimon`, `command` to the absolute
+Paimon executable, and `cwd` to the intended project. Use
+`PAIMON_CONFIG_HOME` in `inheritEnv` when selecting an alternate profile.
+The preset uses Paimon's read mode and disables web search and code mode.
+
+Linux CI installed the official Paimon 0.3.1 release and completed a
+delegated turn against a loopback Chat Completions model. Bridge reopened
+SQLite and recovered the completed task and its answer. Paimon's Python
+API accepts custom tools. A Bridge connector through that API and
+hosted model execution remain unverified.
+
+[Paimon CLI and Python API](https://github.com/aisk/paimon) ·
+[Native Worker acceptance](https://github.com/LofiSu/bridge-anything/actions/runs/46277522148)

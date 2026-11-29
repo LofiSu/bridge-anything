@@ -196,7 +196,7 @@
     },
     {
       "constructor": "paimon",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-fixture-worker"
     },
     {
       "constructor": "ante",
