@@ -51,9 +51,15 @@ const model = createServer(async (request, response) => {
       ...base, object: 'chat.completion', choices: [{ index: 0, message, finish_reason: reason }], usage,
     }))
   }
-  const first = send ? { ...message, tool_calls: [{ ...message.tool_calls[0], index: 0 }] } : message
+  const deltas = send
+    ? [
+        { role: 'assistant' },
+        { tool_calls: [{ index: 0, id: 'call_bridge', type: 'function', function: { name, arguments: '' } }] },
+        { tool_calls: [{ index: 0, function: { arguments: message.tool_calls[0].function.arguments } }] },
+      ]
+    : [message]
   response.setHeader('content-type', 'text/event-stream')
-  for (const [delta, finish_reason] of [[first, null], [{}, reason]]) {
+  for (const [delta, finish_reason] of [...deltas.map(delta => [delta, null]), [{}, reason]]) {
     response.write('data: ' + JSON.stringify({
       ...base, object: 'chat.completion.chunk', choices: [{ index: 0, delta, finish_reason }],
       ...(finish_reason ? { usage } : {}),
