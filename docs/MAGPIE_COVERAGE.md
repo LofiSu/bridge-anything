@@ -2087,3 +2087,40 @@ node scripts/verify-native-agent.mjs kigi-mcp /absolute/path/to/kigi
 
 [Kigi CLI](https://www.kigicli.dev/) ·
 [Kigi 0.1.20](https://github.com/ZacharyZhang-NY/Kigi-CLI/releases/tag/v0.1.20)
+
+### Shelley
+
+Start Shelley with a configured model and a local Unix socket, and
+grant a `shelley` principal access to the Bridge project. Configure
+the Bridge Worker target as follows:
+
+```json
+{
+  "shelley": {
+    "command": "/absolute/path/to/node",
+    "args": ["/absolute/path/to/bridge-anything/dist/adapters/shelley-worker.js", "/absolute/path/to/shelley", "/absolute/path/to/shelley.sock"],
+    "cwd": "/absolute/path/to/project",
+    "timeoutMs": 70000
+  }
+}
+```
+
+The Worker passes its working directory to the server, disables tools
+and waits for the new ephemeral conversation to finish. Shelley archives
+it, then the adapter reads the final response by conversation ID. A
+Shelley turn accepted before Worker cancellation may continue.
+
+For outbound MCP, use Bridge's authenticated HTTP listener and add a
+server with `shelley mcp add` pointing to its `/mcp` URL. Supply the bearer
+header for the separate `shelley` principal using the options documented
+by `shelley mcp add -h`. Run `shelley mcp list bridge` to check discovery.
+
+The official SHA-256-verified macOS arm64 Shelley v0.2095.947501542
+completed a Bridge delegation with its built-in predictable model.
+In a separate native CLI call, `shelley mcp call bridge.send_message`
+returned exactly the ID persisted under `shelley` in the peer inbox.
+An agent-driven MCP call during a delegated turn and hosted model
+execution remain pending.
+
+[Shelley CLI and MCP FAQ](https://shelley.dev/docs/faq) ·
+[Shelley release](https://github.com/boldsoftware/shelley/releases/tag/v0.2095.947501542)
