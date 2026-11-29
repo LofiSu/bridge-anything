@@ -2794,7 +2794,10 @@ Open a new coding-agent session with an ACP runtime that supports HTTP
 MCP.
 
 OpenPencil passes enabled external HTTP servers alongside the built-in
-canvas server when creating an ACP session. Native Bridge message calls
-and Worker delegation through OpenPencil remain unverified.
+canvas server when creating an ACP session. The signed macOS ARM64
+build `0.18.0-nightly.20261129` launched and accepted a loopback URL in
+an isolated profile. The app saved the connection record as disabled,
+then failed to save the bearer credential, including when ACP was off.
+Native Bridge message calls and Worker delegation remain unverified.
 
 [OpenPencil MCP connection implementation](https://github.com/open-pencil/open-pencil/blob/f6c40660332c1af5dc156a991337bf780a1bc540/src/app/integrations/mcp/runtime.ts)
