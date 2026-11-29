@@ -284,7 +284,7 @@
     },
     {
       "constructor": "paseo",
-      "bridgeVerification": "cli-contract-fixture-native-pending"
+      "bridgeVerification": "native-daemon-request-and-fixture-worker"
     },
     {
       "constructor": "openPencil",
