@@ -2461,7 +2461,17 @@ loaded the Bridge stdio connector from the DSH profile's
 `cordis.patch.yml` via `@deepseek-ai/dsh-mcp-client`. The scripted
 model invoked `send_message` during the task and received the exact ID
 that Bridge stored in the peer inbox under the `ds-bot` identity.
-Hosted model execution remains unverified.
+To verify both directions, give the test connector an isolated Bridge
+database with `ds-bot` and `peer` grants to project `smoke`. Pass
+that database as the verifier's final argument:
+
+```sh
+node scripts/verify-dsbot-worker.mjs http://127.0.0.1:8080/mcp bot-id /absolute/path/to/test-inbox.sqlite
+```
+
+The verifier checks the random message body and sender in the inbox
+and requires the delegated answer to equal that message's ID. Hosted
+model execution remains unverified.
 
 [DS Bot v0.4.2 MCP interface](https://github.com/Fei-Craft/DS-Bot/blob/v0.4.2/ds-bot/src/host/api/mcp.js) ·
 [Magpie DS Bot setup](https://usemagpie.ai/docs/ds-bot)
