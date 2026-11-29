@@ -2,7 +2,7 @@
 
 The [inventory](inventory/magpie-agents.json) tracks all 96 statically
 registered built-in constructors from Magpie commit
-[`8137fd6`](https://github.com/yetone/magpie/blob/8137fd64c5bdc043539d8120b8773de0113f1d04/internal/agent/agents.go).
+[`95fe124`](https://github.com/yetone/magpie/blob/95fe12464144898126db2056c5ad7963696ef122/internal/agent/agents.go).
 Magpie can add profile variants and plugin agents at runtime. Those entries
 must be inventoried where installed; each registered Bridge identity still
 gets its own connection. The inventory is a coverage checklist.
