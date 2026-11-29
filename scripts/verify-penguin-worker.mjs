@@ -26,6 +26,7 @@ const answer = 'Penguin completed the Bridge task'
 const env = { HOME: dir, PENGUIN_HOME: dir, PATH: process.env.PATH }
 let sawPrompt = false
 let receipt
+let returnedArgumentKeys
 let modelRequests = 0
 const model = createServer(async (request, response) => {
   if (request.method !== 'POST' || request.url !== '/v1/chat/completions') return response.writeHead(404).end()
@@ -35,7 +36,12 @@ const model = createServer(async (request, response) => {
   const payload = JSON.parse(body)
   modelRequests++
   const output = payload.messages?.find(message => message.role === 'tool' && message.tool_call_id === 'call_bridge')
-  if (output) receipt = JSON.stringify(output.content)
+  if (output) {
+    receipt = JSON.stringify(output.content)
+    const call = payload.messages.flatMap(message => message.tool_calls ?? [])
+      .find(tool => tool.id === 'call_bridge')
+    returnedArgumentKeys = Object.keys(JSON.parse(call?.function?.arguments || '{}'))
+  }
   const name = 'mcp__bridge__send_message'
   const send = !output && payload.tools?.some(tool => tool.function?.name === name)
   const message = send ? { role: 'assistant', content: null, tool_calls: [{
@@ -51,9 +57,15 @@ const model = createServer(async (request, response) => {
       ...base, object: 'chat.completion', choices: [{ index: 0, message, finish_reason: reason }], usage,
     }))
   }
-  const first = send ? { ...message, tool_calls: [{ ...message.tool_calls[0], index: 0 }] } : message
+  const deltas = send
+    ? [
+        { role: 'assistant' },
+        { tool_calls: [{ index: 0, id: 'call_bridge', type: 'function', function: { name, arguments: '' } }] },
+        { tool_calls: [{ index: 0, function: { arguments: message.tool_calls[0].function.arguments } }] },
+      ]
+    : [message]
   response.setHeader('content-type', 'text/event-stream')
-  for (const [delta, finish_reason] of [[first, null], [{}, reason]]) {
+  for (const [delta, finish_reason] of [...deltas.map(delta => [delta, null]), [{}, reason]]) {
     response.write('data: ' + JSON.stringify({
       ...base, object: 'chat.completion.chunk', choices: [{ index: 0, delta, finish_reason }],
       ...(finish_reason ? { usage } : {}),
@@ -106,8 +118,11 @@ max_tokens = 1000
   const { port } = JSON.parse(readFileSync(join(dir, 'server.lock'), 'utf8'))
   const token = readFileSync(join(dir, 'api-token'), 'utf8').trim()
   const agentConfig = 'http://localhost:' + port + '/api/projects/default_project/agents/default_agent/config'
+  const wireAudit = join(dir, 'mcp-wire.jsonl')
+  const wire = fileURLToPath(new URL('./fixtures/penguin-mcp-wire.mjs', import.meta.url))
+  const bridgeArgs = [cli, 'mcp', config, 'penguin']
   const entry = { name: 'bridge', config: {
-    command: process.execPath, args: [cli, 'mcp', config, 'penguin'],
+    command: process.execPath, args: probeDispatch ? [wire, wireAudit, ...bridgeArgs] : bridgeArgs,
   } }
   const probe = await fetch(agentConfig + '/mcp-test', {
     method: 'POST',
@@ -136,7 +151,7 @@ max_tokens = 1000
       { cwd: workspace, env, timeout: 65_000 })
     assert.equal(bridge.taskStatus('peer', delegated.id).status, 'succeeded')
     const inbox = bridge.inbox('peer', 'smoke')
-    assert.equal(inbox.length, 1, receipt)
+    assert.equal(inbox.length, 1, JSON.stringify({ returnedArgumentKeys, receipt, wire: existsSync(wireAudit) ? readFileSync(wireAudit, 'utf8') : null }))
     assert.equal(inbox[0].sender, 'penguin')
     assert.equal(inbox[0].body, 'Penguin native MCP delivery')
     assert.ok(receipt?.includes(inbox[0].id), 'Penguin model must receive the persisted message ID')
