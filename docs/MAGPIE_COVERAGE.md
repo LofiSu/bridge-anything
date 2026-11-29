@@ -2315,7 +2315,9 @@ unverified.
 ### T3 Code
 
 Run T3 Code on the Worker host, register the project in T3 Code, and
-configure its default provider and permissions. Set the Bridge target's
+configure its default provider and permissions. You can append a T3
+provider instance ID and model slug, in that order, to the adapter
+arguments to select them explicitly. Set the Bridge target's
 `cwd` to that project:
 
 ```json
@@ -2343,8 +2345,11 @@ Agent and assign a distinct principal for that Agent. T3 Code also
 offers its own OAuth MCP endpoint for external callers. The Worker
 uses the local CLI and its existing connection to the T3 host.
 
-The Worker has an offline CLI contract fixture. Execution with an
-installed T3 server and native Bridge MCP dispatch remain unverified.
+The Worker has an offline CLI contract fixture. The official T3 Code
+v0.1.13 binary also started an isolated loopback host, registered a
+temporary project, and accepted the CLI dispatch up to model selection.
+The fresh project had no default model. A completed model reply through
+that host and native Bridge MCP dispatch remain unverified.
 
 [T3 Code v0.1.13 outside agents and local CLI](https://github.com/pingdotgg/t3code/blob/v0.1.13/docs/user/outside-agents.md) ·
 [T3 Code v0.1.13 CLI result implementation](https://github.com/pingdotgg/t3code/blob/v0.1.13/apps/server/src/cli/thread.ts)
