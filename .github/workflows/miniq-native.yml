@@ -4,6 +4,7 @@ on:
     paths:
       - '.github/workflows/miniq-native.yml'
       - 'scripts/verify-miniq-mcp.mjs'
+      - 'scripts/verify-miniq-worker.mjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -36,3 +37,10 @@ jobs:
             libegl-dev libgbm-dev libxkbcommon-dev
       - run: rustup update stable
       - run: node scripts/verify-miniq-mcp.mjs upstream-miniq
+      - name: Verify native CLI delegation
+        working-directory: upstream-miniq
+        env:
+          CARGO_PROFILE_DEV_DEBUG: '0'
+        run: |
+          cargo build --locked -p miniq-cli --bin miniq -p miniq-daemon --bin miniq-daemon
+          node ../scripts/verify-miniq-worker.mjs "$PWD/target/debug/miniq" "$PWD/target/debug/miniq-daemon"
