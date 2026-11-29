@@ -2171,3 +2171,30 @@ through the Worker with an installed Craft server remain pending.
 [Craft v0.16.2 headless CLI](https://github.com/craft-ai-agents/craft-agents-oss/blob/v0.16.2/apps/cli/src/index.ts) ·
 [Craft v0.16.2 MCP client source](https://github.com/craft-ai-agents/craft-agents-oss/blob/v0.16.2/packages/shared/src/mcp/client.ts) ·
 [Magpie workspace mapping](https://github.com/yetone/magpie/blob/e6cfc4335ba4019dd48b89c6c4417e41b20980e1/internal/library/targets.go)
+
+### Orca
+
+Orca is an Agent host. To expose Bridge tools in an Orca-launched session,
+add the Bridge connector to the underlying Agent using that Agent's
+documented MCP configuration. Use a distinct Bridge principal for each
+Orca-hosted identity you want to distinguish. Orca also documents
+**Settings → Integrations → MCP** for host-managed endpoints available to
+compatible Agent CLIs. That path must be verified per underlying Agent
+before depending on it for identity routing.
+
+The installed Orca 1.4.277 CLI documents machine-readable launch and
+transcript commands:
+
+```sh
+orca agent launch --help
+orca agent read --help
+```
+
+Launch acknowledges that a session was started. The transcript can report
+a turn as `working`, or omit the turn state when it is unknown. A Bridge
+Worker using Orca must track the returned session ID and verify the turn's
+completion before persisting an answer. A live launch, native MCP dispatch,
+and a Worker round trip through Orca remain unverified.
+
+[Orca MCP settings](https://orca.dev/docs/cli/skills) ·
+[Orca CLI reference](https://github.com/stablyai/orca/blob/main/docs/site/content/docs/cli/reference.mdx)
