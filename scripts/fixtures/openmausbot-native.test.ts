@@ -1,0 +1,55 @@
+import { execFile } from 'node:child_process'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { promisify } from 'node:util'
+import { expect, it } from 'vitest'
+import { launchVerificationServer, runControlOmb } from '../scripts/control-omb.ts'
+
+const run = promisify(execFile)
+it('persists a delegated reply from the real OpenMausBot Bot API', async () => {
+  const dist = process.env.BRIDGE_ACCEPTANCE_DIST
+  if (!dist) throw new Error('BRIDGE_ACCEPTANCE_DIST is required')
+  const { Bridge } = await import(pathToFileURL(join(dist, 'core/bridge.js')).href)
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: '2.1.284' })
+  let bridge
+  try {
+    const { url, dataDir } = fixture.info
+    const { bot } = await runControlOmb(['new-bot', '--name', 'Bridge fixture', '--url', url]) as {
+      bot: { id: string }
+    }
+    const enabled = await fetch(url + '/api/bots/' + bot.id + '/bot-api', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: url },
+      body: JSON.stringify({ enabled: true }),
+    })
+    expect(enabled.ok).toBe(true)
+    const { key, url: apiUrl } = await enabled.json() as { key: string; url: string }
+    expect(typeof key === 'string' && key.startsWith('bak_')).toBe(true)
+    const env = {
+      OPENMAUSBOT_API_URL: new URL(apiUrl).origin,
+      OPENMAUSBOT_API_KEY: key,
+      OPENMAUSBOT_BOT_ID: bot.id,
+    }
+    const grants = { peer: ['smoke'], openmausbot: ['smoke'] }
+    const database = join(dataDir, 'bridge.sqlite')
+    const config = join(dataDir, 'bridge.json')
+    writeFileSync(config, JSON.stringify({ database, grants, commands: { openmausbot: {
+      command: process.execPath, args: [join(dist, 'adapters/openmausbot-worker.js')],
+      promptMode: 'stdin', cwd: dataDir, inheritEnv: Object.keys(env), timeoutMs: 95_000,
+    } } }), { mode: 0o600 })
+    bridge = new Bridge(database, grants, ['openmausbot'])
+    const { id } = bridge.delegate('peer', 'smoke', 'openmausbot', 'Bridge integration acceptance', 'native')
+    await run(process.execPath, [join(dist, 'cli.js'), 'worker', config, '--once'], {
+      env: { ...process.env, ...env }, timeout: 100_000,
+    })
+    bridge.close()
+    bridge = new Bridge(database, grants, ['openmausbot'])
+    expect(bridge.taskStatus('peer', id)).toMatchObject({
+      status: 'succeeded', result: 'hello from fake claude',
+    })
+  } finally {
+    bridge?.close()
+    await fixture.close()
+  }
+}, 180_000)

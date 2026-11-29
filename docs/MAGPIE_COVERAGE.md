@@ -2881,6 +2881,7 @@ Configure the Worker target as follows:
   "command": "/absolute/path/to/node",
   "args": ["/absolute/path/to/bridge-anything/dist/adapters/openmausbot-worker.js"],
   "promptMode": "stdin",
+  "cwd": "/absolute/path/to/worker-project",
   "timeoutMs": 95000,
   "inheritEnv": ["OPENMAUSBOT_API_URL", "OPENMAUSBOT_API_KEY", "OPENMAUSBOT_BOT_ID"]
 }
@@ -2893,8 +2894,11 @@ Worker reports that the operator must respond in the app.
 For bot-initiated messaging, configure a Bridge MCP server in a regular
 OpenMausBot conversation and give its Bridge principal access to the
 project. Bot API threads run in a restricted mode with MCP tools
-unavailable. A loopback API fixture verifies the Worker contract.
-Real OpenMausBot server execution and native MCP dispatch remain unverified.
+unavailable. A Linux acceptance test started the official OpenMausBot
+v0.1.187 server with its simulated Claude engine, created a bot-scoped
+API key, delegated through Bridge, and verified the reply after
+reopening SQLite. Native desktop MCP dispatch and hosted model
+execution remain unverified.
 
 [OpenMausBot Bot API](https://github.com/milind-soni/OpenMausBot/blob/HEAD/docs/bot-api.md) ·
 [OpenMausBot custom MCP servers](https://github.com/milind-soni/OpenMausBot/blob/HEAD/docs/custom-mcp-servers.md)

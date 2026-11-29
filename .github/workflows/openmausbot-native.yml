@@ -1,0 +1,38 @@
+name: Native OpenMausBot Worker
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/openmausbot-native.yml'
+      - 'scripts/fixtures/openmausbot-native.test.ts'
+      - 'src/adapters/openmausbot-worker.ts'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Checkout the OpenMausBot server
+        uses: actions/checkout@v4
+        with:
+          repository: milind-soni/OpenMausBot
+          ref: 238f2c67eae3018c17ee4ac2431f7a818d279fff
+          path: upstream-openmausbot
+          persist-credentials: false
+      - name: Verify delegation through the upstream server
+        working-directory: upstream-openmausbot
+        run: |
+          set -euo pipefail
+          cp "$GITHUB_WORKSPACE/scripts/fixtures/openmausbot-native.test.ts" server/bridge-native.e2e.test.ts
+          npx --yes pnpm@10.33.0 install --frozen-lockfile
+          export BRIDGE_ACCEPTANCE_DIST="$GITHUB_WORKSPACE/dist"
+          npx --yes pnpm@10.33.0 exec vitest run server/bridge-native.e2e.test.ts
