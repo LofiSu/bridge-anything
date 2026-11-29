@@ -168,7 +168,7 @@
     },
     {
       "constructor": "morph",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-mcp-round-trip-and-fixture-worker"
     },
     {
       "constructor": "kimi",
