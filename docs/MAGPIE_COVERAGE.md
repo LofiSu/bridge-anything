@@ -3169,3 +3169,32 @@ delegation remain unverified.
 
 [Zoo Code MCP configuration](https://docs.zoocode.dev/features/mcp/using-mcp-in-roo) ·
 [Native MCP Hub source](https://github.com/Zoo-Code-Org/Zoo-Code/blob/dd30249147159dad2d410845527a14a8e55d1463/src/services/mcp/McpHub.ts)
+
+### Pencil (pen.dev)
+
+In the pen.dev desktop app, open **Settings → MCP → Add MCP servers to pen.dev**
+and add the following entry to the existing `mcpServers` object. Grant the
+`pencil` Bridge identity access to the intended project.
+
+```json
+{
+  "bridge": {
+    "command": "/absolute/path/to/node",
+    "args": ["/absolute/path/to/bridge-cli.js", "mcp", "/absolute/path/to/bridge.json", "pencil"]
+  }
+}
+```
+
+For headless design tasks, the official `@pen.dev/cli` accepts a prompt and
+writes a `.pen` artifact. Configure a Worker target with the absolute path to
+`pen`, `args: ["--out", "/absolute/path/to/output.pen", "--prompt"]`, and
+`promptMode: "argument"`. Use a dedicated output path for each concurrently
+running Worker target. Authenticate with `pen login` or add `PEN_CLI_KEY` to
+the target's `inheritEnv` and supply it in the Worker environment.
+
+The native CLI v0.3.19 test verifies that an unauthenticated Worker run fails
+without writing a design. Authenticated task completion and desktop MCP
+message delivery remain unverified.
+
+[pen.dev desktop MCP configuration](https://docs.pencil.dev/getting-started/ai-integration) ·
+[pen.dev CLI reference](https://docs.pencil.dev/for-developers/pen-cli)
