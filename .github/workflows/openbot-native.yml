@@ -5,6 +5,8 @@ on:
       - '.github/workflows/openbot-native.yml'
       - 'scripts/fixtures/openbot-native.ts'
       - 'scripts/verify-openbot-mcp.mjs'
+      - 'scripts/verify-openbot-worker.mjs'
+      - 'scripts/fixtures/prepare-openbot-worker.mjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -35,3 +37,9 @@ jobs:
       - run: |
           cp scripts/fixtures/openbot-native.ts upstream-openbot/scripts/bridge-native-mcp.ts
           node scripts/verify-openbot-mcp.mjs upstream-openbot
+      - name: Verify native OpenBot Worker delegation
+        run: |
+          node scripts/fixtures/prepare-openbot-worker.mjs upstream-openbot
+          export BRIDGE_WORKER_FIXTURE="$GITHUB_WORKSPACE/scripts/verify-openbot-worker.mjs"
+          cd upstream-openbot
+          bun scripts/bridge-native-worker.ts
