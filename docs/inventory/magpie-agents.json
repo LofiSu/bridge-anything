@@ -332,7 +332,7 @@
     },
     {
       "constructor": "openMausBot",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "api-contract-fixture-native-pending"
     },
     {
       "constructor": "avibe",
