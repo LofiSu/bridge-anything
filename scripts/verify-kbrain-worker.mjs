@@ -21,6 +21,7 @@ const prompt = 'Perform the Bridge K-brain acceptance task'
 const answer = 'K-brain completed the Bridge task'
 const env = { HOME: dir, LIVEAGENT_HOME: dir }
 let sawPrompt = false
+let receipt
 const model = createServer(async (request, response) => {
   if (request.method !== 'POST' || request.url !== '/v1/chat/completions') {
     return response.writeHead(404).end()
@@ -29,14 +30,27 @@ const model = createServer(async (request, response) => {
   for await (const chunk of request) body += chunk
   sawPrompt ||= body.includes(prompt)
   const base = { id: 'fixture', created: 1, model: 'fixture' }
-  const message = { role: 'assistant', content: answer }
-  if (!JSON.parse(body).stream) {
+  const payload = JSON.parse(body)
+  const toolResult = payload.messages.find(message => message.role === 'tool')
+  if (toolResult) receipt = JSON.stringify(toolResult.content)
+  const name = 'mcp__bridge__send_message'
+  const shouldCall = !toolResult && payload.tools?.some(tool => tool.function?.name === name)
+  const message = shouldCall
+    ? { role: 'assistant', content: null, tool_calls: [{
+      id: 'bridge-send', type: 'function', function: { name, arguments: JSON.stringify({
+        project: 'smoke', recipient: 'peer', body: 'K-brain native delivery', key: 'native-send',
+      }) },
+    }] }
+    : { role: 'assistant', content: answer }
+  const reason = shouldCall ? 'tool_calls' : 'stop'
+  if (!payload.stream) {
     return response.setHeader('content-type', 'application/json').end(JSON.stringify({
-      ...base, object: 'chat.completion', choices: [{ index: 0, message, finish_reason: 'stop' }],
+      ...base, object: 'chat.completion', choices: [{ index: 0, message, finish_reason: reason }],
     }))
   }
   response.setHeader('content-type', 'text/event-stream')
-  for (const [delta, finish_reason] of [[message, null], [{}, 'stop']]) {
+  const first = shouldCall ? { ...message, tool_calls: [{ ...message.tool_calls[0], index: 0 }] } : message
+  for (const [delta, finish_reason] of [[first, null], [{}, reason]]) {
     response.write('data: ' + JSON.stringify({
       ...base, object: 'chat.completion.chunk', choices: [{ index: 0, delta, finish_reason }],
     }) + '\n\n')
@@ -63,7 +77,7 @@ try {
   await run(binary, ['mcp', 'add', 'bridge', '--', process.execPath, cli, 'mcp', config, 'liveagent'],
     { cwd, env, timeout: 15_000 })
   const discovery = await run(binary, ['mcp', 'test', 'bridge'], { cwd, env, timeout: 15_000 })
-  assert.match(discovery.stdout + discovery.stderr, /send_message/)
+  assert.match(discovery.stdout + discovery.stderr, /connected .*11 tools/)
   bridge = new Bridge(database, grants, ['liveagent'])
   const { id } = bridge.delegate('peer', 'smoke', 'liveagent', prompt, 'native')
   await run(process.execPath, [cli, 'worker', config, '--once'], { cwd, env, timeout: 30_000 })
@@ -73,7 +87,12 @@ try {
   assert.equal(task.status, 'succeeded', JSON.stringify(task))
   assert.ok(sawPrompt)
   assert.equal(task.result?.trim(), answer)
-  console.log('PASS Native K-brain discovered Bridge tools and completed a delegated task')
+  const inbox = bridge.inbox('peer', 'smoke')
+  assert.equal(inbox.length, 1, receipt)
+  assert.equal(inbox[0].sender, 'liveagent')
+  assert.equal(inbox[0].body, 'K-brain native delivery')
+  assert.ok(receipt?.includes(inbox[0].id), 'K-brain model must receive the persisted message ID')
+  console.log('PASS Native K-brain completed a delegated task and persisted its MCP message')
 } finally {
   model.closeAllConnections()
   model.close()
