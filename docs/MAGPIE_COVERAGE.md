@@ -2693,3 +2693,28 @@ message calls, and Cowork desktop delivery remain unverified.
 [Codely CLI reference](https://codely-docs.tuanjie.cn/en/features-introduction/command-line-arguments/) ·
 [Cowork MCP setup](https://codely-docs.tuanjie.cn/en/learn/cowork-generator-mcp/) ·
 [Magpie Cowork entry](https://usemagpie.ai/docs/tuanjie-cowork)
+
+### Nowledge Mem
+
+Magpie configures a model provider for Nowledge Mem. Nowledge Mem also
+exposes its own Streamable HTTP MCP server at
+`http://127.0.0.1:14242/mcp` by default. An agent that supports both
+connectors can register Nowledge Mem for recall and Bridge Anything for
+project messages, delegation, and versioned shared memory.
+
+Use the agent host's Nowledge connector settings to select the intended
+Mem Space. Use the Bridge project's grants independently. A Mem Space
+name does not grant access to a Bridge project or identify a Bridge
+principal. To share a selected recalled record with Bridge agents,
+write it explicitly using `memory_put` in the intended project. Supply
+the current Bridge entry version when updating and include the external
+reference in the entry when other agents need to trace the source.
+
+This entry records the upstream memory tool contract. A native
+Nowledge-to-Bridge workflow and Worker delegation to Nowledge have yet
+to be verified. The documented Nowledge MCP endpoint provides memory
+tools.
+
+[Nowledge MCP client setup](https://github.com/nowledge-co/community#direct-mcp) ·
+[Nowledge API reference](https://mem.nowledge.co/docs/api) ·
+[Magpie Nowledge adapter](https://github.com/yetone/magpie/blob/main/internal/agent/nowledgemem.go)
