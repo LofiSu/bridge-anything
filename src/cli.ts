@@ -51,6 +51,7 @@ const configSchema = z.object({
     args: z.array(z.string()).optional(),
     cwd: z.string().min(1),
     timeoutMs: z.number().int().min(1).max(600_000).default(120_000),
+    stopGraceMs: z.number().int().min(1).max(15_000).optional(),
     inheritEnv: z.array(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/)).default([]),
     acpAuthMethod: z.string().trim().min(1).max(128).optional(),
     acpMcpServers: z.array(z.object({

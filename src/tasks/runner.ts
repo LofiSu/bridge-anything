@@ -8,6 +8,7 @@ export interface CommandTarget {
   args: readonly string[]
   cwd: string
   timeoutMs: number
+  stopGraceMs?: number
   env?: Record<string, string>
   promptMode?: 'stdin' | 'argument' | 'acp'
   promptFlag?: string
@@ -32,15 +33,23 @@ function execute(task: Task, target: CommandTarget, isCancellationRequested: () 
     let bytes = 0
     let failure: Error | undefined
     let sentCancel = false
+    let forceStop: ReturnType<typeof setTimeout> | undefined
     let acpResult: string | undefined
+    function terminate() {
+      if (forceStop) return true
+      if (!target.stopGraceMs) return child.kill('SIGKILL')
+      const sent = child.kill('SIGTERM')
+      if (sent) forceStop = setTimeout(() => child.kill('SIGKILL'), target.stopGraceMs)
+      return sent
+    }
     function stop(error: Error) {
       failure ??= error
-      child.kill('SIGKILL')
+      terminate()
     }
     function checkCancellation() {
       if (failure || sentCancel || child.exitCode !== null || child.signalCode !== null) return
       try {
-        if (isCancellationRequested()) sentCancel = child.kill('SIGKILL')
+        if (isCancellationRequested()) sentCancel = terminate()
       } catch (error) {
         stop(error instanceof Error ? error : new Error('cancellation check failed'))
       }
@@ -58,10 +67,11 @@ function execute(task: Task, target: CommandTarget, isCancellationRequested: () 
       if ((error as NodeJS.ErrnoException).code !== 'EPIPE') stop(error)
     })
     child.on('error', error => { failure ??= error })
-    child.once('close', (code, signal) => {
+    child.once('close', code => {
       clearInterval(cancellation)
       clearTimeout(timer)
-      if (sentCancel && signal === 'SIGKILL') reject(new TaskCancelled('agent process terminated'))
+      clearTimeout(forceStop)
+      if (sentCancel) reject(new TaskCancelled('agent process terminated'))
       else if (failure) reject(failure)
       else if (target.promptMode === 'acp') {
         if (acpResult === undefined) reject(new Error('ACP agent exited before completing the turn'))
