@@ -1,4 +1,4 @@
-export const cliKinds = ['claude-code', 'codex', 'hermes', 'pi', 'grok-build', 'opencode', 'deepseek-harness', 'cursor', 'codebuddy', 'gemini', 'qwen', 'goose', 'cline', 'kimi', 'crush', 'zcode', 'vibe', 'openclaw', 'jcode', 'muse-code', 'omp', 'command-code', 'reasonix', 'nanobot', 'minimax-code', 'fx', 'kiro-crew', 'devin', 'stepcode', 'mimocode', 'prime-agent', 'kigi'] as const
+export const cliKinds = ['claude-code', 'codex', 'hermes', 'pi', 'grok-build', 'opencode', 'deepseek-harness', 'cursor', 'codebuddy', 'gemini', 'qwen', 'goose', 'cline', 'kimi', 'crush', 'zcode', 'vibe', 'openclaw', 'jcode', 'muse-code', 'omp', 'command-code', 'reasonix', 'nanobot', 'minimax-code', 'fx', 'kiro-crew', 'devin', 'stepcode', 'mimocode', 'prime-agent', 'kigi', 'craft-agents'] as const
 type CliKind = typeof cliKinds[number]
 
 export function cliPreset(kind: CliKind): {
@@ -17,6 +17,11 @@ export function cliPreset(kind: CliKind): {
       }
     case 'hermes':
       return { args: ['chat', '--quiet', '--ignore-rules', '--max-turns', '1'], promptMode: 'argument', promptFlag: '--query=' }
+    case 'craft-agents':
+      return {
+        args: ['run', '--stdin', '--workspace-dir', '.', '--mode', 'safe', '--output-format', 'text'],
+        promptMode: 'stdin',
+      }
     case 'kigi':
       return { args: ['--output-format', 'plain'], promptMode: 'argument', promptFlag: '--single=' }
     case 'grok-build':
