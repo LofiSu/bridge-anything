@@ -68,7 +68,7 @@ context_window = 16000
 max_tokens = 1000
 `)
   server = spawn(binary, ['server'], { cwd: workspace, env: { ...env, PORT: '0' },
-    stdio: ['ignore', 'inherit', 'inherit'] })
+    stdio: ['ignore', 'ignore', 'inherit'] })
   closed = once(server, 'close')
   for (let attempt = 0; !existsSync(join(dir, 'server.lock')); attempt++) {
     assert.ok(attempt < 100 && server.exitCode === null, 'Penguin server did not start')
