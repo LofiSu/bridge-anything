@@ -328,7 +328,7 @@
     },
     {
       "constructor": "orca",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "upstream-mcp-configuration-and-native-cli-help"
     },
     {
       "constructor": "openMausBot",
