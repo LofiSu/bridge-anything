@@ -1,0 +1,34 @@
+name: Native Cherry Studio
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/cherry-native.yml'
+      - 'scripts/verify-cherry-mcp.fixture.ts'
+      - 'src/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mcp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile && pnpm build
+      - uses: actions/checkout@v4
+        with:
+          repository: CherryHQ/cherry-studio
+          ref: 835beb3f3540d8f2fbe6bcca98f6dbade0849c0f
+          path: upstream-cherry
+          persist-credentials: false
+      - working-directory: upstream-cherry
+        run: |
+          npm exec --yes --package pnpm@12.6.0 -- pnpm install --frozen-lockfile --ignore-scripts
+          test_file=src/main/ai/mcp/connections/__tests__/ExternalMcpConnection.test.ts
+          cat "$GITHUB_WORKSPACE/scripts/verify-cherry-mcp.fixture.ts" >> "$test_file"
+          BRIDGE_CLI="$GITHUB_WORKSPACE/dist/cli.js" npm exec --yes --package pnpm@12.6.0 -- pnpm exec vitest run --project main "$test_file" -t 'round trips a Bridge message'
