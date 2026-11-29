@@ -28,5 +28,11 @@ jobs:
           ref: 46d70809df120e20da2cc3e2a40fec931ab26155
           path: upstream-miniq
           persist-credentials: false
+      - name: Install miniQ Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxdo-dev libssl-dev libclang-dev libxcb1-dev \
+            libxrandr-dev libdbus-1-dev libpipewire-0.3-dev libwayland-dev \
+            libegl-dev libgbm-dev libxkbcommon-dev
       - run: rustup update stable
       - run: node scripts/verify-miniq-mcp.mjs upstream-miniq
