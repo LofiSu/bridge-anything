@@ -1900,10 +1900,10 @@ step mcp list
 ```
 
 Use the `stepcode` Worker preset with the absolute `step` binary. It
-reads the task on stdin and requests an ephemeral session. The preset
-sets `--no-builtin-tools`, but Step Code 0.1.8 still presented its default
-tool set to the model. Use the explicit Step Code tool allowlist when
-you need to restrict tool visibility. Authenticate Step Code in the Worker profile using
+reads the task on stdin in an ephemeral session. Step Code 0.1.8
+completed a Worker task with `--no-tools` and sent no tool definitions
+to the local scripted model. Use an explicit tool allowlist for a
+target that needs Bridge MCP during its turn. Authenticate Step Code in the Worker profile using
 its normal credential flow.
 
 The official macOS arm64 Step Code 0.1.8 archive matched its SHA-256
