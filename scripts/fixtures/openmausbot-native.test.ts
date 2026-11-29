@@ -36,7 +36,7 @@ it('persists a delegated reply from the real OpenMausBot Bot API', async () => {
     const config = join(dataDir, 'bridge.json')
     writeFileSync(config, JSON.stringify({ database, grants, commands: { openmausbot: {
       command: process.execPath, args: [join(dist, 'adapters/openmausbot-worker.js')],
-      promptMode: 'stdin', inheritEnv: Object.keys(env), timeoutMs: 95_000,
+      promptMode: 'stdin', cwd: dataDir, inheritEnv: Object.keys(env), timeoutMs: 95_000,
     } } }), { mode: 0o600 })
     bridge = new Bridge(database, grants, ['openmausbot'])
     const { id } = bridge.delegate('peer', 'smoke', 'openmausbot', 'Bridge integration acceptance', 'native')

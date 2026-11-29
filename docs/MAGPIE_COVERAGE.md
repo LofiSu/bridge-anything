@@ -2881,6 +2881,7 @@ Configure the Worker target as follows:
   "command": "/absolute/path/to/node",
   "args": ["/absolute/path/to/bridge-anything/dist/adapters/openmausbot-worker.js"],
   "promptMode": "stdin",
+  "cwd": "/absolute/path/to/worker-project",
   "timeoutMs": 95000,
   "inheritEnv": ["OPENMAUSBOT_API_URL", "OPENMAUSBOT_API_KEY", "OPENMAUSBOT_BOT_ID"]
 }
