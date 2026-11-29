@@ -140,3 +140,7 @@ test('fx preset sends a one-shot prompt through stdin without persisting a sessi
 test('Kiro Crew preset waits for the result and passes the prompt as a positional argument', () => {
   assert.deepEqual(cliPreset('kiro-crew'), { args: ['spawn', 'run', '--'], promptMode: 'argument' })
 })
+
+test('Devin preset selects print mode and terminates option parsing before the prompt', () => {
+  assert.deepEqual(cliPreset('devin'), { args: ['--print', '--'], promptMode: 'argument' })
+})

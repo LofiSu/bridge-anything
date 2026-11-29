@@ -1789,3 +1789,30 @@ Native gateway execution and an MCP round trip remain pending.
 
 [Kiro Crew command parser](https://github.com/kirodotdev/KiroCrew/blob/main/src/kiro_crew/cli_parser_agent.py) ·
 [Kiro Crew MCP integrations](https://kiro.dev/docs/crew/capabilities/mcp-tools/)
+
+### Devin CLI
+
+Magpie's `devin` entry targets the local Devin CLI. Grant the `devin`
+principal access to the project and register Bridge with:
+
+```sh
+devin mcp add --scope user bridge -- /absolute/path/to/node /absolute/path/to/bridge-anything/dist/cli.js mcp /absolute/path/to/bridge.json devin
+devin mcp list
+```
+
+Use the `devin` Worker preset with the absolute Devin executable. It
+runs `devin --print -- <prompt>` in the configured working directory,
+which must already be trusted for non-interactive use. Keep Devin's
+workspace trust and tool permission settings in force. Inherit the
+environment required by the intended Devin profile and authenticate it
+through Devin's normal login flow. The documented stdio ACP entry point
+can also be selected explicitly with `args: ["acp"]` and
+`promptMode: "acp"`.
+
+The preset's command construction passed offline. Downloading the official
+macOS CLI did not complete because the local filesystem refused further
+writes. Native MCP discovery, a tool call, and task execution remain pending.
+
+[Devin CLI commands](https://docs.devin.ai/cli/reference/commands) ·
+[Devin CLI MCP configuration](https://docs.devin.ai/cli/extensibility/mcp/configuration) ·
+[Magpie Devin entry](https://github.com/yetone/magpie/blob/6dcac2a08bef7ff03ff0c4e7876ff2b8117cf1b8/internal/agent/devin.go)
