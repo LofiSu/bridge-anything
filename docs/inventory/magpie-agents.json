@@ -32,7 +32,7 @@
     },
     {
       "constructor": "antigravity",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "magpie-config-sdk-round-trip"
     },
     {
       "constructor": "opencode",

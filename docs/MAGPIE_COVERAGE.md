@@ -514,7 +514,14 @@ Keep `agy` on PATH when applying the plan so Magpie detects the client.
 Applying separate `agy=agy` and `antigravity=antigravity` mappings
 preserved both entries in the shared `~/.gemini/config/mcp_config.json`.
 Two SDK clients launched the exact generated commands and verified a
-correlated reply under the two principals. Each app can see the entries
+correlated reply under the two principals. The focused probe reproduced
+this on Magpie 0.1.4174 with the official `agy` on PATH.
+
+```sh
+node scripts/verify-magpie-registrations.mjs /absolute/path/to/magpie --antigravity
+```
+
+Each app can see the entries
 in the shared file. Use one principal per shared trust boundary if those
 apps must not be able to select each other's entries, or keep their
 configuration environments isolated.
@@ -524,8 +531,10 @@ binary path with `args: ["acp"]` and `promptMode: "acp"`. The isolated
 session advertised Google and Enterprise sign-in, Gemini API key, and
 Enterprise Agent Platform authentication. Without authentication,
 `session/new` returned `Authentication required`. Native tool dispatch
-and authenticated task execution remain pending. This verifies the Magpie
-`agy` entry. The desktop and IDE entries have their own acceptance checks.
+and authenticated task execution remain pending for `agy`. For the
+`antigravity` desktop entry, the evidence above covers the generated
+connector and identity routing. Desktop model execution and Worker
+delegation remain pending.
 
 [Antigravity MCP documentation](https://antigravity.google/docs/cli/mcp/) ·
 [Antigravity CLI changelog](https://antigravity.google/docs/changelog)
