@@ -320,7 +320,7 @@
     },
     {
       "constructor": "kiroCrew",
-      "bridgeVerification": "native-gateway-worker-approval-boundary"
+      "bridgeVerification": "native-mcp-backend-round-trip-and-worker-approval-boundary"
     },
     {
       "constructor": "t3code",

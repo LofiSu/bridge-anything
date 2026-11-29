@@ -1,0 +1,32 @@
+name: Native Kiro Crew MCP
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/kirocrew-native.yml'
+      - 'scripts/verify-kirocrew-mcp.py'
+      - 'src/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mcp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pnpm install --frozen-lockfile && pnpm build
+      - run: |
+          wheel=kirocrew-0.13.1-py3-none-any.whl
+          cd "$RUNNER_TEMP"
+          curl -fsSLO --retry 3 "https://github.com/kirodotdev/KiroCrew/releases/download/v0.13.1/$wheel"
+          printf '%s  %s\n' '916f49de2a8cd261d0ae79edc8f9ad125069f159da70659a8ee95b241b804f80' "$wheel" | sha256sum -c
+          python -m pip install "./$wheel"
+      - run: DO_NOT_TRACK=1 python scripts/verify-kirocrew-mcp.py "$(command -v node)" "$GITHUB_WORKSPACE/dist/cli.js"
