@@ -28,7 +28,7 @@
     },
     {
       "constructor": "dim",
-      "bridgeVerification": "acp-fixture-worker-mcp-discovery-pending"
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker"
     },
     {
       "constructor": "antigravity",
