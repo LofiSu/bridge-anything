@@ -3084,3 +3084,25 @@ unverified.
 
 [Ante native acceptance](https://github.com/LofiSu/bridge-anything/actions/runs/46283653108) ·
 [Ante MCP configuration](https://docs.antigma.ai/extend/mcp/)
+
+
+### Kun
+
+Enable `capabilities.mcp` in Kun and add a stdio server named `bridge`.
+Set its command to the absolute Node executable and use arguments
+`["/absolute/path/to/bridge-cli.js", "mcp", "/absolute/path/to/bridge.json", "kun"]`.
+Grant the Bridge principal `kun` access to the intended project.
+
+The Kun v0.4.7 source build discovered the Bridge send and inbox tools.
+Kun returned `approval_denied` when the unattended CLI tried to call
+the inbox tool. Use Kun's interactive approval flow for required
+decisions. Approved native MCP delivery remains unverified.
+
+For Worker delegation, use `kun run --prompt-file -` with
+`promptMode: "stdin"`, the intended Kun data directory and workspace,
+and an active model connection in that data directory. A macOS source
+build completed the delegated task with a loopback Chat Completions
+provider. Bridge reopened SQLite and recovered the completed reply.
+Desktop UI and hosted model execution remain unverified.
+
+[Kun CLI and MCP documentation](https://github.com/KunAgent/Kun/blob/v0.4.7/kun/README.md)
