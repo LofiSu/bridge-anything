@@ -1,0 +1,50 @@
+name: Native editor MCP registration
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/editor-native.yml'
+      - 'scripts/verify-editor-registration.sh'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  registration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - principal: vscode
+            binary: code
+            url: https://vscode.download.prss.microsoft.com/dbazure/download/stable/661626d0e72f97806550790a98fb87116c9db825/code-stable-x64-1795525921.tar.gz
+            sha256: 7acdaf01a1d7a27c55828156ec3fdbe75b8e0809070fecd10de022c4982a0f16
+          - principal: vscode-insiders
+            binary: code-insiders
+            url: https://vscode.download.prss.microsoft.com/dbazure/download/insider/d7885d3da4a36d9ce6e51a1ee2d4710883450396/code-insider-x64-1795801067.tar.gz
+            sha256: 2d1709d56022bdaa7ddb352b8bdd4a9b3d5f77c668ae7a1516a7f0354e3e3c25
+          - principal: vscodium
+            binary: codium
+            url: https://github.com/VSCodium/vscodium/releases/download/1.143.17232/VSCodium-linux-x64-1.143.17232.tar.gz
+            sha256: ca1895aa040bd91a09c709d79eac7862d8c1aa0237fdc25b503deeb8bcd87efd
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile && pnpm build
+      - env:
+          EDITOR_URL: ${{ matrix.url }}
+          EDITOR_SHA256: ${{ matrix.sha256 }}
+          EDITOR_BIN: ${{ matrix.binary }}
+          BRIDGE_PRINCIPAL: ${{ matrix.principal }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/editor"
+          curl -fsSL --retry 3 "$EDITOR_URL" -o "$RUNNER_TEMP/editor.tar.gz"
+          printf '%s  %s\n' "$EDITOR_SHA256" "$RUNNER_TEMP/editor.tar.gz" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/editor.tar.gz" -C "$RUNNER_TEMP/editor"
+          editor="$(find "$RUNNER_TEMP/editor" -path "*/bin/$EDITOR_BIN" -print -quit)"
+          test -n "$editor"
+          bash scripts/verify-editor-registration.sh "$editor" "$BRIDGE_PRINCIPAL"
