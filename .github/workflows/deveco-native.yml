@@ -1,0 +1,44 @@
+name: Native DevEco Code
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/deveco-native.yml'
+      - 'scripts/verify-native-agent.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  deveco:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install Huawei DevEco Code
+        run: npm install --prefix "$RUNNER_TEMP/deveco" --no-audit --no-fund @deveco/deveco-code@0.3.0-stable
+      - name: Discover Bridge tools via native stdio
+        run: |
+          set -euo pipefail
+          export DEVECO_CONFIG_DIR="$RUNNER_TEMP/deveco-profile"
+          mkdir -p "$DEVECO_CONFIG_DIR"
+          node --input-type=module -e '
+            import { writeFileSync } from "node:fs";
+            import { join, resolve } from "node:path";
+            const dir = process.env.DEVECO_CONFIG_DIR;
+            const config = join(dir, "bridge.json");
+            writeFileSync(config, JSON.stringify({ database: join(dir, "bridge.sqlite"), grants: { deveco: ["smoke"] } }));
+            writeFileSync(join(dir, "deveco.json"), JSON.stringify({ mcp: { bridge: {
+              type: "local", enabled: true,
+              command: [process.execPath, resolve("src/cli.ts"), "mcp", config, "deveco"],
+            } } }));
+          '
+          "$RUNNER_TEMP/deveco/node_modules/.bin/deveco" mcp list | tee "$RUNNER_TEMP/deveco-mcp.log"
+          grep -i 'bridge' "$RUNNER_TEMP/deveco-mcp.log"
+          grep -i 'connected' "$RUNNER_TEMP/deveco-mcp.log"
+      - name: Verify ACP delegation and message persistence
+        run: node scripts/verify-native-agent.mjs deveco-acp-mcp "$RUNNER_TEMP/deveco/node_modules/.bin/deveco"

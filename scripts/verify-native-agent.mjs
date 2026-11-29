@@ -11,8 +11,8 @@ import { cliPreset } from '../src/adapters/cli-presets.ts'
 import { Bridge } from '../src/core/bridge.ts'
 
 const [target, binary, profileOption] = process.argv.slice(2)
-if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'opencode-acp-mcp', 'dsh', 'dsh-mcp', 'dsh-acp-mcp', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'hermes-acp-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy', 'codebuddy-mcp', 'cline', 'cline-mcp', 'zcode', 'zcode-mcp', 'crush', 'crush-mcp', 'vibe', 'vibe-acp', 'vibe-acp-mcp', 'vibe-acp-inbox', 'vibe-mcp', 'copilot-acp', 'copilot-mcp', 'copilot-memory', 'openclaw', 'openclaw-mcp', 'jcode', 'jcode-mcp', 'stepcode-mcp', 'mimocode-mcp', 'mimocode-acp-mcp', 'prime-agent', 'prime-agent-acp', 'prime-agent-acp-mcp', 'kigi-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
-  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|opencode-acp-mcp|dsh|dsh-mcp|dsh-acp-mcp|pi|pi-mcp|hermes|hermes-mcp|hermes-acp-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline|cline-mcp|zcode|zcode-mcp|crush|crush-mcp|vibe|vibe-acp|vibe-acp-mcp|vibe-acp-inbox|vibe-mcp|copilot-acp|copilot-mcp|copilot-memory|openclaw|openclaw-mcp|jcode|jcode-mcp|stepcode-mcp|mimocode-mcp|mimocode-acp-mcp|prime-agent|prime-agent-acp|prime-agent-acp-mcp|kigi-mcp> <absolute-agent-bin> [--named-profile|--grok-app]')
+if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'opencode-acp-mcp', 'deveco-acp-mcp', 'dsh', 'dsh-mcp', 'dsh-acp-mcp', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'hermes-acp-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy', 'codebuddy-mcp', 'cline', 'cline-mcp', 'zcode', 'zcode-mcp', 'crush', 'crush-mcp', 'vibe', 'vibe-acp', 'vibe-acp-mcp', 'vibe-acp-inbox', 'vibe-mcp', 'copilot-acp', 'copilot-mcp', 'copilot-memory', 'openclaw', 'openclaw-mcp', 'jcode', 'jcode-mcp', 'stepcode-mcp', 'mimocode-mcp', 'mimocode-acp-mcp', 'prime-agent', 'prime-agent-acp', 'prime-agent-acp-mcp', 'kigi-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
+  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|opencode-acp-mcp|deveco-acp-mcp|dsh|dsh-mcp|dsh-acp-mcp|pi|pi-mcp|hermes|hermes-mcp|hermes-acp-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline|cline-mcp|zcode|zcode-mcp|crush|crush-mcp|vibe|vibe-acp|vibe-acp-mcp|vibe-acp-inbox|vibe-mcp|copilot-acp|copilot-mcp|copilot-memory|openclaw|openclaw-mcp|jcode|jcode-mcp|stepcode-mcp|mimocode-mcp|mimocode-acp-mcp|prime-agent|prime-agent-acp|prime-agent-acp-mcp|kigi-mcp> <absolute-agent-bin> [--named-profile|--grok-app]')
 }
 const stepWorkerMcp = target === 'stepcode-mcp'
 const mimoWorkerMcp = target === 'mimocode-mcp'
@@ -21,12 +21,12 @@ const verifyInbox = target === 'vibe-acp-inbox'
 const verifyMemory = target === 'copilot-memory'
 const verifyMcp = target.endsWith('-mcp') || verifyMemory || verifyInbox
 const sessionMcp = target.endsWith('-acp-mcp') || verifyInbox
-const agent = target.replace(/-(?:acp-inbox|acp-mcp|mcp|acp|memory)$/, '')
+const agent = (target === 'deveco-acp-mcp' ? 'opencode-acp-mcp' : target).replace(/-(?:acp-inbox|acp-mcp|mcp|acp|memory)$/, '')
 const namedHermes = agent === 'hermes' && profileOption === '--named-profile'
 const grokApp = agent === 'grok' && profileOption === '--grok-app' && target !== 'grok-acp'
 if (profileOption && !namedHermes && !grokApp) throw new Error('invalid profile option for this target')
 const profileArgs = namedHermes ? ['--profile', 'bridgefixture'] : []
-const principal = namedHermes ? 'hermes-profile' : grokApp ? 'grok-app' : agent
+const principal = namedHermes ? 'hermes-profile' : grokApp ? 'grok-app' : target === 'deveco-acp-mcp' ? 'deveco' : agent
 const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
 
 const directory = mkdtempSync(join(tmpdir(), 'bridge-native-acp-'))
@@ -399,6 +399,11 @@ context_window = 16000
       }),
     },
   }[agent]
+  if (target === 'deveco-acp-mcp') {
+    env.DEVECO_CONFIG_DIR = profile
+    writeFileSync(join(profile, 'deveco.json'), env.OPENCODE_CONFIG_CONTENT)
+    delete env.OPENCODE_CONFIG_CONTENT
+  }
   const preset = { 'prime-agent': 'prime-agent', 'mimocode-mcp': 'mimocode', pi: 'pi', hermes: 'hermes', grok: 'grok-build', gemini: 'gemini', codebuddy: 'codebuddy', cline: 'cline', crush: 'crush', zcode: 'zcode', vibe: 'vibe', openclaw: 'openclaw', jcode: 'jcode' }[target]
   const args = agent === 'prime-agent'
     ? ['--mode', 'acp', '--offline', '--daemon-socket', join(directory, 'prime.sock')]
