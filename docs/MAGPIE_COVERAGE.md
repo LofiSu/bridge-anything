@@ -1848,8 +1848,11 @@ the absolute Node executable and these arguments:
 ```
 
 Enable it for the selected Crew agent under its existing tool permission
-policy. The preset is covered by offline command construction tests.
-Native gateway execution and an MCP round trip remain pending.
+policy. The official Kiro Crew 0.13.1 CLI submitted a Bridge Worker task
+to an isolated local gateway in test mode. With no dashboard connected,
+the gateway refused the spawn under its normal approval policy, and Bridge
+persisted the failed task. Approved task completion and an MCP round trip
+remain unverified.
 
 [Kiro Crew command parser](https://github.com/kirodotdev/KiroCrew/blob/main/src/kiro_crew/cli_parser_agent.py) ·
 [Kiro Crew MCP integrations](https://kiro.dev/docs/crew/capabilities/mcp-tools/)
