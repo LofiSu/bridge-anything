@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { Bridge } from '../dist/core/bridge.js'
 
-const [binary] = process.argv.slice(2)
+const [binary, python] = process.argv.slice(2)
 assert.ok(binary && isAbsolute(binary), 'Pass the absolute Paimon executable path')
 const run = promisify(execFile)
 const dir = mkdtempSync(join(tmpdir(), 'bridge-paimon-'))
@@ -21,6 +21,7 @@ const prompt = 'Perform the Bridge Paimon acceptance task'
 const answer = 'Paimon completed the Bridge task'
 const env = { HOME: dir, PAIMON_CONFIG_HOME: dir, PATH: process.env.PATH }
 let sawPrompt = false
+let receipt
 const model = createServer(async (request, response) => {
   if (request.method !== 'POST' || request.url !== '/v1/chat/completions') {
     return response.writeHead(404).end()
@@ -29,14 +30,27 @@ const model = createServer(async (request, response) => {
   for await (const chunk of request) body += chunk
   sawPrompt ||= body.includes(prompt)
   const base = { id: 'fixture', created: 1, model: 'gpt-4o-mini' }
-  const message = { role: 'assistant', content: answer }
-  if (!JSON.parse(body).stream) {
+  const payload = JSON.parse(body)
+  const tool = payload.messages.find(message => message.role === 'tool')
+  if (tool) receipt = JSON.stringify(tool.content)
+  const name = 'bridge_send_message'
+  const send = !tool && payload.tools?.some(entry => entry.function?.name === name)
+  const message = send
+    ? { role: 'assistant', content: null, tool_calls: [{
+      id: 'bridge-send', type: 'function', function: { name, arguments: JSON.stringify({
+        recipient: 'peer', body: 'Paimon native tool delivery', key: 'acceptance-send',
+      }) },
+    }] }
+    : { role: 'assistant', content: answer }
+  const reason = send ? 'tool_calls' : 'stop'
+  if (!payload.stream) {
     return response.setHeader('content-type', 'application/json').end(JSON.stringify({
-      ...base, object: 'chat.completion', choices: [{ index: 0, message, finish_reason: 'stop' }],
+      ...base, object: 'chat.completion', choices: [{ index: 0, message, finish_reason: reason }],
     }))
   }
   response.setHeader('content-type', 'text/event-stream')
-  for (const [delta, finish_reason] of [[message, null], [{}, 'stop']]) {
+  const first = send ? { ...message, tool_calls: [{ ...message.tool_calls[0], index: 0 }] } : message
+  for (const [delta, finish_reason] of [[first, null], [{}, reason]]) {
     response.write('data: ' + JSON.stringify({
       ...base, object: 'chat.completion.chunk', choices: [{ index: 0, delta, finish_reason }],
     }) + '\n\n')
@@ -65,6 +79,19 @@ try {
   assert.ok(sawPrompt, 'The configured provider did not receive the delegated task')
   assert.equal(task.result?.trim(), answer)
   console.log('PASS Native Paimon completed a delegated task and Bridge persisted its answer')
+  if (python) {
+    const integration = fileURLToPath(new URL('../docs/integrations/paimon.py', import.meta.url))
+    const turn = run(python, [integration, process.execPath, cli, config, 'paimon', 'smoke'],
+      { cwd, env, timeout: 25_000 })
+    turn.child.stdin.end(prompt)
+    assert.equal((await turn).stdout.trim(), answer)
+    const inbox = bridge.inbox('peer', 'smoke')
+    assert.equal(inbox.length, 1, receipt)
+    assert.equal(inbox[0].sender, 'paimon')
+    assert.equal(inbox[0].body, 'Paimon native tool delivery')
+    assert.ok(receipt?.includes(inbox[0].id), 'Paimon model must receive the persisted message ID')
+    console.log('PASS Paimon custom tool delivered a Bridge message and returned its persisted receipt')
+  }
 } finally {
   model.closeAllConnections()
   model.close()

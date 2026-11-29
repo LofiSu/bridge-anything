@@ -25,4 +25,4 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: python -m pip install 'paimon==0.3.1'
-      - run: node scripts/verify-paimon-worker.mjs "$(command -v paimon)"
+      - run: node scripts/verify-paimon-worker.mjs "$(command -v paimon)" "$(command -v python)"
