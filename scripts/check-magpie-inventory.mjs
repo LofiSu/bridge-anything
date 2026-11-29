@@ -16,8 +16,12 @@ const constructors = [...builtinBody.matchAll(/^\t\t([a-zA-Z][a-zA-Z0-9]*)\([\w,
   .map(match => match[1])
 const cases = targetsBody.split(/^\tcase (.*):\s*$/m)
 const literalTargets = []
+const assignsMcp = /\bt\.MCP\s*=\s*&mcpFile/
+const ompHelper = targetFile.split('func setOmpTarget(t *Target, a *agent.Agent) {')[1]?.split('\n}')[0]
 for (let index = 1; index < cases.length; index += 2) {
-  if (!/\bt\.MCP\s*=\s*&mcpFile/.test(cases[index + 1])) continue
+  const body = cases[index + 1]
+  const usesOmpHelper = /\bsetOmpTarget\(t, a\)/.test(body) && assignsMcp.test(ompHelper ?? '')
+  if (!assignsMcp.test(body) && !usesOmpHelper) continue
   literalTargets.push(...[...cases[index].matchAll(/"([^"]+)"/g)].map(match => match[1]))
 }
 
