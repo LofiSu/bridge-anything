@@ -39,17 +39,24 @@ async function main() {
 
   let sessionId: string | undefined
   let completed = false
+  let stopping = false
+  const requestStop = () => { stopping = true }
+  process.once('SIGTERM', requestStop)
   try {
     await client.connect(transport, { timeout: 5000 })
+    if (stopping) return
     const created = await call('pi_session_create', { title: 'Bridge Worker task', projectPath: process.cwd() })
     sessionId = createdSession.parse(created).session.id
+    if (stopping) return
     await call('pi_agent_prompt', { sessionId, content: prompt })
     const deadline = Date.now() + 60_000
-    while (Date.now() < deadline) {
+    while (!stopping && Date.now() < deadline) {
       const status = runtimeStatus.parse(await call('pi_agent_status', { sessionId }))
+      if (stopping) return
       if (status.pendingToolConfirmations > 0) throw new Error('PI-Desktop is waiting for approval')
       if (!status.isRunning) {
         const { session } = transcript.parse(await call('pi_session_get', { id: sessionId, messageLimit: 20 }))
+        if (stopping) return
         const answer = session.messages.findLast(message => message.role === 'assistant' && message.content.trim())
         if (answer) {
           completed = true
@@ -59,11 +66,13 @@ async function main() {
       }
       await delay(500)
     }
+    if (stopping) return
     throw new Error('PI-Desktop did not return an assistant reply before the deadline')
   } finally {
     if (sessionId && !completed) await call('pi_agent_abort', { sessionId }).catch(() => {})
     await transport.terminateSession().catch(() => {})
     await client.close()
+    process.removeListener('SIGTERM', requestStop)
   }
 }
 

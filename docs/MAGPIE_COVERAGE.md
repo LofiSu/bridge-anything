@@ -1956,6 +1956,7 @@ app with `PI_DESKTOP_MCP_CONTROL=1` and set
     "args": ["/absolute/path/to/bridge-anything/dist/adapters/pi-desktop-worker.js"],
     "cwd": "/absolute/path/to/project",
     "timeoutMs": 85000,
+    "stopGraceMs": 12000,
     "inheritEnv": ["PI_DESKTOP_MCP_MANIFEST"]
   }
 }
@@ -1964,8 +1965,9 @@ app with `PI_DESKTOP_MCP_CONTROL=1` and set
 The Worker uses the manifest's loopback endpoint and bearer token,
 creates a fresh desktop session, and waits for assistant text. If it
 observes an approval request, it fails the task and requests an abort.
-Bridge cancellation terminates the local Worker process, so a turn
-already accepted by the desktop can continue until stopped there.
+With `stopGraceMs` configured, Bridge signals the local Worker first.
+It requests a desktop turn abort during that window when it has a
+session ID. Bridge forcibly stops the process if the window expires.
 The authenticated MCP contract passed a loopback fixture. Native
 desktop delegation, connector discovery and dispatch remain pending.
 

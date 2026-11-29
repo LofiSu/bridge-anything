@@ -13,6 +13,7 @@ test('PI-Desktop Worker authenticates, waits for the turn, and saves the assista
   t.after(() => rmSync(directory, { recursive: true, force: true }))
   const tools: string[] = []
   let polls = 0
+  let onStatus: (() => void) | undefined
   const server = createServer(async (req, res) => {
     if (req.headers.authorization !== 'Bearer fixture') return res.writeHead(401).end()
     if (req.method === 'DELETE') return res.writeHead(204).end()
@@ -39,7 +40,11 @@ test('PI-Desktop Worker authenticates, waits for the turn, and saves the assista
           assert.deepEqual(args, { sessionId: 'desktop-task', content: 'Fixture prompt' })
           return {}
         },
-        pi_agent_status: () => ({ isRunning: ++polls === 1, pendingToolConfirmations: 0 }),
+        pi_agent_status: () => {
+          onStatus?.()
+          return { isRunning: Boolean(onStatus) || ++polls === 1, pendingToolConfirmations: 0 }
+        },
+        pi_agent_abort: () => ({ aborted: true }),
         pi_session_get: () => ({ session: { messages: [
           { role: 'user', content: 'Fixture prompt' }, { role: 'assistant', content: 'Desktop reply' },
         ] } }),
@@ -58,12 +63,19 @@ test('PI-Desktop Worker authenticates, waits for the turn, and saves the assista
   const bridge = new Bridge(':memory:', { peer: ['demo'], 'pi-desktop': ['demo'] }, ['pi-desktop'])
   t.after(() => bridge.close())
   const task = bridge.delegate('peer', 'demo', 'pi-desktop', 'Fixture prompt', 'request')
-  await runNext(bridge.tasks, new Map([['pi-desktop', {
-    command: process.execPath, cwd: directory, timeoutMs: 5000,
+  const targets = new Map([['pi-desktop', {
+    command: process.execPath, cwd: directory, timeoutMs: 5000, stopGraceMs: 3000,
     args: [fileURLToPath(new URL('../src/adapters/pi-desktop-worker.ts', import.meta.url))],
     env: { PI_DESKTOP_MCP_MANIFEST: manifest },
-  }]]))
+  }]])
+  await runNext(bridge.tasks, targets)
   assert.equal(bridge.taskStatus('peer', task.id).status, 'succeeded')
   assert.equal(bridge.taskStatus('peer', task.id).result, 'Desktop reply')
   assert.deepEqual(tools, ['pi_session_create', 'pi_agent_prompt', 'pi_agent_status', 'pi_agent_status', 'pi_session_get'])
+  tools.length = 0
+  const cancelled = bridge.delegate('peer', 'demo', 'pi-desktop', 'Fixture prompt', 'cancel')
+  onStatus = () => { bridge.cancelTask('peer', cancelled.id) }
+  await runNext(bridge.tasks, targets)
+  assert.equal(bridge.taskStatus('peer', cancelled.id).status, 'cancelled')
+  assert.equal(tools.at(-1), 'pi_agent_abort')
 })

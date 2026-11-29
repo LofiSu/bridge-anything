@@ -290,7 +290,8 @@ The Worker opens a fresh ACP session for each task, submits the prompt,
 and stores the returned text. Bridge declines ACP permission requests and
 offers no client filesystem or terminal capabilities. The selected Agent's
 own workspace access and permissions also apply. Timeouts and cancellation
-use the Worker process lifecycle.
+use the Worker process lifecycle. For an adapter that handles SIGTERM,
+set `stopGraceMs` to allow cleanup before Bridge sends SIGKILL.
 
 To advertise a stdio MCP server to the Agent in each ACP session, add
 `acpMcpServers` to that command target. For example, a target named
