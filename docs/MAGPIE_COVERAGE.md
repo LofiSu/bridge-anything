@@ -1463,3 +1463,40 @@ the standalone CLI and the configured local provider.
 
 [OmO configuration](https://omo.dev/docs) ·
 [Magpie MCP target implementation](https://github.com/yetone/magpie/blob/6dcac2a08bef7ff03ff0c4e7876ff2b8117cf1b8/internal/library/targets.go)
+
+### mu
+
+Register a dedicated `mu` Bridge principal as a stdio server in
+`~/.mu/agent/mcp.json` and grant it access to the project. This example
+exposes the send tool directly.
+
+```json
+{
+  "mcpServers": {
+    "bridge": {
+      "command": "/absolute/path/to/node",
+      "args": ["/absolute/path/to/bridge-anything/dist/cli.js", "mcp", "/absolute/path/to/bridge.json", "mu"],
+      "exposure": "hidden",
+      "toolExposure": { "send_message": "direct" }
+    }
+  }
+}
+```
+
+To delegate, configure a command target with the absolute `mu` executable,
+`promptMode: "argument"`, and the arguments below. Inherit the environment
+needed for your mu configuration and model provider.
+
+```json
+["--provider", "provider-id", "--model", "model-id", "--print", "--no-session", "--tools", "mcp__bridge__send_message", "--"]
+```
+
+The official mu-agent 0.3.13 CLI discovered all eleven Bridge tools.
+The default Judge permissions refused the unattended test call.
+An isolated repeat used mu's Full mode with only the exact synthetic
+`send_message` tool exposed to a local scripted model. mu persisted the
+message under its own identity, returned the ID to the model, and
+completed the Bridge Worker task. The desktop app and hosted model
+services remain unverified.
+
+[mu CLI and permission modes](https://github.com/qybaihe/mu)
