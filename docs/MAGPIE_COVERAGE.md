@@ -2249,7 +2249,10 @@ need separate attribution.
 The official macOS arm64 AionCore v0.2.2 binary passed the native
 `config mcp test-connection` check in a temporary loopback-only instance.
 It discovered 11 tools, including messaging, shared memory, and
-delegation. To reproduce, build Bridge and run the following with
+delegation. The same probe passed over Streamable HTTP using the
+`http` transport type and the bearer credential for `aionui`. The
+credential-free probe was rejected. To reproduce, build Bridge and run
+the following with
 `AIONUI_BASE_URL`, `AIONUI_CONVERSATION_ID`, and `AIONUI_USER_ID` set for
 a local AionCore test instance on the same machine:
 
@@ -2259,7 +2262,10 @@ node scripts/verify-aionui-mcp.mjs /absolute/path/to/aioncore
 ```
 
 A tool dispatch from an AionUi Agent session and Bridge Worker execution
-through AionUi remain unverified.
+through AionUi remain unverified. The native `session send-message`
+command needs an AionUi-issued conversation runtime token. Its receipt
+reports delivery or queueing. Reading a correlated model reply requires
+additional verification.
 
 [AionUi MCP configuration](https://github.com/iOfficeAI/AionUi/wiki/MCP-Configuration-Guide) ·
 [AionCore v0.2.2 release](https://github.com/iOfficeAI/AionCore/releases/tag/v0.2.2)
