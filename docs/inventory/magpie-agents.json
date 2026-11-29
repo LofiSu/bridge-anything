@@ -344,7 +344,7 @@
     },
     {
       "constructor": "nowledgeMem",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "upstream-memory-tool-server"
     },
     {
       "constructor": "hanako",
