@@ -376,7 +376,7 @@
     },
     {
       "constructor": "aionui",
-      "bridgeVerification": "native-mcp-discovery"
+      "bridgeVerification": "native-mcp-registration-and-discovery"
     },
     {
       "constructor": "cherryStudio",

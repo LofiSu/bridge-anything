@@ -2261,6 +2261,15 @@ pnpm build
 node scripts/verify-aionui-mcp.mjs /absolute/path/to/aioncore
 ```
 
+A separate check in an isolated AionCore v0.2.2 instance created the
+stdio connector with `config mcp servers create`, enabled it using
+`config mcp servers toggle`, and read it back using
+`config mcp servers list`. The active connector retained the
+`aionui` principal in its arguments. The CLI accepts a JSON object with
+`name` and `transport` on stdin for creation and a JSON object with the
+returned `server_id` for toggling. Inspect the enabled state before
+toggling an existing connector.
+
 A tool dispatch from an AionUi Agent session and Bridge Worker execution
 through AionUi remain unverified. The native `session send-message`
 command needs an AionUi-issued conversation runtime token. Its receipt
