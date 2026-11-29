@@ -21,10 +21,11 @@ const grants = { empryo: ['smoke'], peer: ['smoke'] }
 const prompt = 'Headless stdin fixture ' + randomUUID()
 const answer = 'empryo-bridge-' + randomUUID()
 let observed = false
-let requestedSend = false
+const inboxBody = 'peer-inbox-' + randomUUID()
+const steps = ['inbox_list', 'reply', 'send_message']
+let nextStep = 0
 const toolNames = new Set()
-let receipt
-const callId = 'call_bridge_send'
+const receipts = new Map()
 const model = createServer(async (request, response) => {
   if (request.method !== 'POST' || request.url !== '/v1/chat/completions') {
     return response.writeHead(404).end()
@@ -33,19 +34,31 @@ const model = createServer(async (request, response) => {
   for await (const chunk of request) body += chunk
   observed ||= body.includes(prompt)
   const payload = JSON.parse(body)
-  const result = payload.messages.findLast(entry => entry.role === 'tool' && entry.tool_call_id === callId)
-  if (result) receipt = JSON.stringify(result.content)
+  for (const entry of payload.messages) {
+    if (entry.role !== 'tool') continue
+    const result = typeof entry.content === 'string'
+      ? entry.content
+      : entry.content?.map(part => part.text ?? '').join('') ?? ''
+    receipts.set(entry.tool_call_id, result)
+  }
   for (const entry of payload.tools ?? []) if (entry.function?.name) toolNames.add(entry.function.name)
-  const tool = payload.tools?.find(entry => /^mcp__bridge__send_message$/.test(entry.function?.name))
-  const send = !requestedSend && tool
-  if (send) requestedSend = true
-  const message = send ? { role: 'assistant', content: null, tool_calls: [{
-    id: callId, type: 'function', function: {
-      name: tool.function.name,
-      arguments: JSON.stringify({ project: 'smoke', recipient: 'peer', body: answer, key: 'fixture-send' }),
-    },
+  const step = steps[nextStep]
+  const name = 'mcp__bridge__' + step
+  const available = payload.tools?.some(entry => entry.function?.name === name)
+  const inbox = receipts.get('call_inbox_list')
+  const inboxId = inbox?.includes(inboxBody) && inbox.match(/"id"\s*:\s*"([0-9a-f-]{36})"/i)?.[1]
+  const args = {
+    inbox_list: { project: 'smoke' },
+    reply: inboxId ? { id: inboxId, body: answer, key: 'fixture-reply' } : null,
+    send_message: receipts.has('call_reply')
+      ? { project: 'smoke', recipient: 'peer', body: answer, key: 'fixture-send' } : null,
+  }[step]
+  const call = available && args
+  if (call) nextStep++
+  const message = call ? { role: 'assistant', content: null, tool_calls: [{
+    id: 'call_' + step, type: 'function', function: { name, arguments: JSON.stringify(args) },
   }] } : { role: 'assistant', content: answer }
-  const finishReason = send ? 'tool_calls' : 'stop'
+  const finishReason = call ? 'tool_calls' : 'stop'
   const base = { id: 'fixture', created: 1, model: 'test-model' }
   if (!payload.stream) {
     return response.setHeader('content-type', 'application/json').end(JSON.stringify({
@@ -54,7 +67,7 @@ const model = createServer(async (request, response) => {
     }))
   }
   response.setHeader('content-type', 'text/event-stream')
-  const streamingMessage = send ? { ...message, tool_calls: [{ ...message.tool_calls[0], index: 0 }] } : message
+  const streamingMessage = call ? { ...message, tool_calls: [{ ...message.tool_calls[0], index: 0 }] } : message
   for (const [delta, finish_reason] of [[streamingMessage, null], [{}, finishReason]]) {
     response.write('data: ' + JSON.stringify({
       ...base, object: 'chat.completion.chunk', choices: [{ index: 0, delta, finish_reason }],
@@ -80,6 +93,7 @@ try {
     command: binary, preset: 'empryo', cwd: project, timeoutMs: 40_000, inheritEnv: Object.keys(env),
   } } }), { mode: 0o600 })
   bridge = new Bridge(database, grants, ['empryo'])
+  const incoming = bridge.send('peer', 'smoke', 'empryo', inboxBody, 'fixture-inbox')
   const { id } = bridge.delegate('peer', 'smoke', 'empryo', prompt, 'native')
   await run(process.execPath, [cli, 'worker', config, '--once'], { cwd: project, env, timeout: 45_000 })
   bridge.close()
@@ -88,12 +102,19 @@ try {
   assert.equal(result.status, 'succeeded', result.result)
   assert.ok(observed, 'The loopback model did not receive the delegated prompt')
   assert.equal(result.result?.trim(), answer)
-  const [message] = bridge.inbox('peer', 'smoke')
-  assert.ok(message, JSON.stringify({ requestedSend, receipt, tools: [...toolNames] }))
-  assert.equal(message.sender, 'empryo')
-  assert.equal(message.body, answer)
-  assert.ok(receipt?.includes(message.id), 'The model did not receive the durable delivery ID')
-  console.log('PASS Empryo Worker persisted its answer and the MCP delivery receipt matched')
+  const inbox = bridge.inbox('peer', 'smoke')
+  assert.equal(inbox.length, 2, JSON.stringify({ nextStep, receipts: [...receipts], tools: [...toolNames] }))
+  for (const message of inbox) {
+    assert.equal(message.sender, 'empryo')
+    assert.equal(message.body, answer)
+  }
+  const reply = inbox.find(message => message.conversation === incoming.conversation)
+  const send = inbox.find(message => message.conversation !== incoming.conversation)
+  assert.ok(reply && send, 'Reply must preserve the incoming conversation ID')
+  assert.ok(receipts.get('call_inbox_list')?.includes(incoming.id))
+  assert.ok(receipts.get('call_reply')?.includes(reply.id))
+  assert.ok(receipts.get('call_send_message')?.includes(send.id))
+  console.log('PASS Empryo Worker persisted its answer and native inbox, reply, and send receipts matched')
 } finally {
   model.closeAllConnections()
   model.close()
