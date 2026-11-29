@@ -1998,8 +1998,19 @@ session and returned both via `pi_session_get`. Add optional provider
 and model IDs to the verifier to reproduce the readback. This check
 creates a session without prompting the model.
 
-A completed native desktop delegation and native Bridge MCP dispatch
-from a PI-Desktop chat remain pending.
+Native Worker delegation also passed with PI-Desktop v0.23.0 and a
+scripted loopback OpenAI-compatible provider. The desktop sent the
+delegated marker to the selected model. Bridge reopened its database
+and read the exact reply. With a test provider configured in the
+isolated app, run:
+
+```sh
+pnpm build
+node scripts/verify-pi-desktop-worker.mjs /absolute/path/to/mcp-control.json /absolute/path/to/test-project provider-id model-id
+```
+
+Native Bridge MCP dispatch from a PI-Desktop chat and hosted model
+execution remain unverified.
 
 [Magpie PI-Desktop entry](https://github.com/yetone/magpie/blob/de0d0831724d269aab12fb78ec48f85f00be18df/internal/agent/pidesktop.go) ·
 [PI-Desktop MCP configuration](https://github.com/vastsa/PI-Desktop/blob/main/docs/spec/07-plugins/01-plugin-system.md) ·
