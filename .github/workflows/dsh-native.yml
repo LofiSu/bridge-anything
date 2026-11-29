@@ -1,0 +1,29 @@
+name: Native DeepSeek Harness
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/dsh-native.yml'
+      - 'scripts/verify-native-agent.mjs'
+      - 'src/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  interoperability:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: npm install --prefix "$RUNNER_TEMP/dsh" --no-audit --no-fund @deepseek-ai/dsh@0.2.2-rc.5
+      - run: |
+          dsh="$RUNNER_TEMP/dsh/node_modules/.bin/dsh"
+          "$dsh" --version | grep -F '0.2.2-rc.5'
+          node scripts/verify-native-agent.mjs dsh "$dsh"
+          node scripts/verify-native-agent.mjs dsh-mcp "$dsh"
+          node scripts/verify-native-agent.mjs dsh-acp-mcp "$dsh"
