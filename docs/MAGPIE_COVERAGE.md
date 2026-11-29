@@ -2475,3 +2475,27 @@ model execution remains unverified.
 
 [DS Bot v0.4.2 MCP interface](https://github.com/Fei-Craft/DS-Bot/blob/v0.4.2/ds-bot/src/host/api/mcp.js) ·
 [Magpie DS Bot setup](https://usemagpie.ai/docs/ds-bot)
+
+### AtomCode
+
+Configure the target's `preset` as `atomcode`, its `command` as the
+absolute AtomCode executable, and its `cwd` as the intended project.
+Include `HOME`, `PATH`, and `ATOMCODE_HOME` in `inheritEnv` as needed.
+The preset runs a single ephemeral text turn with tools disabled and
+binds the task text as the value of `--prompt=`.
+
+For use inside AtomCode's interactive sessions, register a connector
+under the dedicated Bridge principal:
+
+```sh
+atomcode mcp add --global bridge /absolute/path/to/node /absolute/path/to/bridge-anything/dist/cli.js mcp /absolute/path/to/bridge.json atomcode
+```
+
+The official AtomCode 5.2.9 macOS ARM CLI wrote the stdio command and
+arguments to an isolated `mcp.json`. In a separate Worker test, it sent
+a prompt starting with `--` unchanged to a local scripted OpenAI-compatible
+model, offered zero tools, and persisted the expected reply. Native
+MCP dispatch and hosted model execution remain unverified.
+
+[AtomCode documentation](https://atomcode.atomgit.com/docs/en/index.html) ·
+[Magpie AtomCode provider configuration](https://usemagpie.ai/docs/atomcode)
