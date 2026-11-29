@@ -43,7 +43,7 @@ export function cliPreset(kind: CliKind): {
     case 'jcode':
       return { args: ['--no-update', '--quiet', '--disable-base-tools', 'run', '--json', '--'], promptMode: 'argument' }
     case 'stepcode':
-      return { args: ['--print', '--no-session', '--no-builtin-tools'], promptMode: 'stdin' }
+      return { args: ['--print', '--no-session', '--no-tools'], promptMode: 'stdin' }
     case 'devin':
       return { args: ['--print', '--'], promptMode: 'argument' }
     case 'kiro-crew':

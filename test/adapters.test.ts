@@ -145,8 +145,8 @@ test('Devin preset selects print mode and terminates option parsing before the p
   assert.deepEqual(cliPreset('devin'), { args: ['--print', '--'], promptMode: 'argument' })
 })
 
-test('Step Code preset reads a one-shot prompt from stdin with built-in tools disabled', () => {
+test('Step Code preset reads a one-shot prompt from stdin with tools disabled', () => {
   assert.deepEqual(cliPreset('stepcode'), {
-    args: ['--print', '--no-session', '--no-builtin-tools'], promptMode: 'stdin',
+    args: ['--print', '--no-session', '--no-tools'], promptMode: 'stdin',
   })
 })
