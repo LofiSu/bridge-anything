@@ -2636,10 +2636,14 @@ and the value to `Bearer <OpenBot token>`. Select the connector for the
 intended OpenBot agent. Use a separate token for each Bridge identity
 if you configure multiple OpenBot agents.
 
-OpenBot's upstream contract accepts HTTP URLs and custom headers.
-Bridge's HTTP tests cover receipt and reply routing using bearer
-identities. Native OpenBot message delivery and inbound task
-delegation remain unverified.
+Linux CI ran the upstream OpenBot backend at `00e49e3` with a
+temporary OpenBot database. Its MCP gateway sent a message through
+Bridge's HTTP server with the configured Bearer header. The receipt
+returned to OpenBot matched the ID of the only message in the
+recipient inbox after Bridge reopened SQLite. Electron UI delivery
+and inbound task delegation remain unverified.
+
+[Native gateway acceptance](https://github.com/LofiSu/bridge-anything/actions/runs/46273566458)
 
 [OpenBot MCP connector contract](https://github.com/nightly-labs/openbot/blob/00e49e3d7597d646a6ba44f5639a904e64a55a02/packages/contracts/src/ipc-mcp-servers.ts) ·
 [Magpie OpenBot integration](https://usemagpie.ai/docs/openbot)

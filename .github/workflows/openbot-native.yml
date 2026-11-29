@@ -1,0 +1,37 @@
+name: Native OpenBot MCP
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/openbot-native.yml'
+      - 'scripts/fixtures/openbot-native.ts'
+      - 'scripts/verify-openbot-mcp.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  openbot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - uses: actions/checkout@v4
+        with:
+          repository: nightly-labs/openbot
+          ref: 00e49e3d7597d646a6ba44f5639a904e64a55a02
+          path: upstream-openbot
+          persist-credentials: false
+      - run: bun install --frozen-lockfile
+        working-directory: upstream-openbot
+      - run: |
+          cp scripts/fixtures/openbot-native.ts upstream-openbot/scripts/bridge-native-mcp.ts
+          node scripts/verify-openbot-mcp.mjs upstream-openbot
