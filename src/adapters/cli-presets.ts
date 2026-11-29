@@ -1,4 +1,4 @@
-export const cliKinds = ['claude-code', 'codex', 'hermes', 'pi', 'grok-build', 'opencode', 'deepseek-harness', 'cursor', 'codebuddy', 'gemini', 'qwen', 'goose', 'cline', 'kimi', 'crush', 'zcode', 'vibe', 'openclaw', 'jcode', 'muse-code', 'omp', 'command-code', 'reasonix', 'nanobot', 'minimax-code', 'fx', 'kiro-crew', 'devin'] as const
+export const cliKinds = ['claude-code', 'codex', 'hermes', 'pi', 'grok-build', 'opencode', 'deepseek-harness', 'cursor', 'codebuddy', 'gemini', 'qwen', 'goose', 'cline', 'kimi', 'crush', 'zcode', 'vibe', 'openclaw', 'jcode', 'muse-code', 'omp', 'command-code', 'reasonix', 'nanobot', 'minimax-code', 'fx', 'kiro-crew', 'devin', 'stepcode'] as const
 type CliKind = typeof cliKinds[number]
 
 export function cliPreset(kind: CliKind): {
@@ -42,6 +42,8 @@ export function cliPreset(kind: CliKind): {
       return { args: ['--print', '--mode', 'ask', '--output-format', 'text', '--'], promptMode: 'argument' }
     case 'jcode':
       return { args: ['--no-update', '--quiet', '--disable-base-tools', 'run', '--json', '--'], promptMode: 'argument' }
+    case 'stepcode':
+      return { args: ['--print', '--no-session', '--no-builtin-tools'], promptMode: 'stdin' }
     case 'devin':
       return { args: ['--print', '--'], promptMode: 'argument' }
     case 'kiro-crew':

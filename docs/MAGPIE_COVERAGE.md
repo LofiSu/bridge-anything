@@ -1888,3 +1888,27 @@ requires Raycast Pro with an enabled AI model. Delegation into a Raycast AI
 session remains pending.
 
 [Raycast MCP manual](https://manual.raycast.com/ai/model-context-protocol)
+
+### Step Code
+
+Set a dedicated `stepcode` principal's project grants, then register
+Bridge with the installed Step Code CLI:
+
+```sh
+step mcp add bridge -- /absolute/path/to/node /absolute/path/to/bridge-anything/dist/cli.js mcp /absolute/path/to/bridge.json stepcode
+step mcp list
+```
+
+Use the `stepcode` Worker preset with the absolute `step` binary. It
+reads the task on stdin, disables built-in tools, and uses an ephemeral
+session. Configured MCP and extension tools follow Step Code's own
+permission policy. Authenticate Step Code in the Worker profile using
+its normal credential flow.
+
+The official macOS arm64 Step Code 0.1.8 archive matched its SHA-256
+manifest. The extracted CLI registered Bridge and listed it in an
+isolated home. Native registration is verified. Tool discovery,
+durable dispatch and authenticated task execution remain pending.
+
+[Step Code CLI usage](https://github.com/stepfun-ai/Step-Code/blob/main/packages/coding-agent/docs/usage.md) ·
+[Step Code MCP settings](https://github.com/stepfun-ai/Step-Code/blob/main/docs/step-unified-config-and-mcp.md)
