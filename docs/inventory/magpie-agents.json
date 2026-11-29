@@ -280,7 +280,7 @@
     },
     {
       "constructor": "paseo",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "cli-contract-fixture-native-pending"
     },
     {
       "constructor": "openPencil",

@@ -1633,3 +1633,40 @@ Bridge then recorded the final assistant text from the ACP turn.
 [fx CLI](https://fx.sh/docs/using-fx/cli) ·
 [fx permissions](https://fx.sh/docs/configure-fx/permissions) ·
 [fx ACP](https://fx.sh/docs/using-fx/acp)
+
+### Paseo
+
+Start a Paseo daemon on the Worker host with a configured provider. Add
+a dedicated `paseo` principal to the Bridge project and configure its
+Worker target:
+
+```json
+{
+  "paseo": {
+    "command": "/absolute/path/to/node",
+    "args": ["/absolute/path/to/bridge-anything/dist/adapters/paseo-worker.js", "/absolute/path/to/paseo", "claude"],
+    "promptMode": "argument",
+    "cwd": "/absolute/path/to/project",
+    "timeoutMs": 75000,
+    "inheritEnv": ["PATH", "HOME", "PASEO_HOME"]
+  }
+}
+```
+
+Replace `claude` with the configured provider or provider/model ID. The
+Worker uses the structured-output form of `paseo run` and records the
+assistant's `reply` value. Cancellation ends the Bridge Worker task.
+A turn on the Paseo daemon may continue and can be cancelled from Paseo.
+
+Configure Bridge MCP in the provider that actually runs the session.
+For the Claude Code provider used by Magpie's Paseo integration, register
+the stdio connector in the daemon host's Claude Code configuration under
+the `paseo` principal. Use a separate provider configuration if direct
+Claude Code sessions need a different Bridge identity.
+
+The Worker passed its CLI contract fixture against the published Paseo
+0.18.1 command and output contract. Real daemon execution and a native
+provider MCP round trip remain pending.
+
+[Paseo CLI](https://github.com/getpaseo/paseo/blob/v0.18.1/public-docs/cli.md) ·
+[Magpie Paseo integration](https://github.com/yetone/magpie/blob/6dcac2a08bef7ff03ff0c4e7876ff2b8117cf1b8/internal/agent/paseo.go)
