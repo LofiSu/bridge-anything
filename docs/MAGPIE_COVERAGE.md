@@ -1600,3 +1600,33 @@ node scripts/verify-magpie-registrations.mjs /absolute/path/to/magpie --zed
 ```
 
 [Zed MCP configuration](https://zed.dev/docs/ai/mcp)
+
+### fx
+
+Register the local MCP server with the official fx CLI and grant the
+`fx` principal access to the Bridge project.
+
+```sh
+fx mcp add bridge -- /absolute/path/to/node /absolute/path/to/bridge-anything/dist/cli.js mcp /absolute/path/to/bridge.json fx
+fx mcp show bridge
+```
+
+Use the `fx` Worker preset with the absolute fx executable. The preset
+runs `fx ask --no-save`, accepts the prompt on stdin, and uses the model
+and permissions from the configured profile. Inherit `HOME` or `FX_HOME`
+and environment variables required by the selected model.
+
+The official macOS arm64 fx 0.0.18 release passed SHA-256 verification.
+It discovered all eleven Bridge tools. A delegated run with a local
+Chat Completions fixture called `mcp_bridge_send_message` through fx's
+native `toolbox` tool. The model received the persisted ID and Bridge
+saved the assistant reply. The isolated fx profile allowed that exact
+tool using its native permissions configuration.
+
+A separate Worker with `args: ["acp"]` and `promptMode: "acp"` returned
+assistant text. That ACP session did not expose the user-level Bridge
+server. Native MCP dispatch from ACP remains pending.
+
+[fx CLI](https://fx.sh/docs/using-fx/cli) ·
+[fx permissions](https://fx.sh/docs/configure-fx/permissions) ·
+[fx ACP](https://fx.sh/docs/using-fx/acp)
