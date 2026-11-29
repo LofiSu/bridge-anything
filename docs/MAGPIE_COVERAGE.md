@@ -2294,16 +2294,20 @@ The official AionCore v0.2.2 binary handled a real Bridge Worker
 delegation backed by a scripted local OpenAI-compatible model.
 Bridge persisted the exact expected reply. To reproduce, use a
 disposable AionCore data directory because the verifier creates a
-fixture provider and a conversation:
+fixture provider, a Bridge MCP connector, and test conversations:
 
 ```sh
 pnpm build
 node scripts/verify-aioncore-worker.mjs http://127.0.0.1:31887
 ```
 
-A separate exercise confirmed that AionCore injected the Bridge MCP
-connector and requested tool approval. A model-driven tool dispatch
-with a durable receipt and hosted model execution remain unverified.
+The verifier also runs an Aionrs conversation in which the local
+scripted model requests `send_message`. It approves only that exact
+fixture invocation through AionCore's one-time confirmation endpoint.
+The test verifies the recipient, the `aionui` sender identity, and
+that the result returned to the model contains the same ID as the
+message in the Bridge inbox. Hosted model execution remains
+unverified.
 
 [AionUi MCP configuration](https://github.com/iOfficeAI/AionUi/wiki/MCP-Configuration-Guide) ·
 [AionCore v0.2.2 release](https://github.com/iOfficeAI/AionCore/releases/tag/v0.2.2)
