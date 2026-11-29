@@ -61,22 +61,20 @@ try {
     } } } },
   }), { mode: 0o600 })
   const { stdout: listed } = await run(process.execPath, [...args, '--list-tools', '--json'], options)
-  const name = JSON.stringify(JSON.parse(listed)).match(/"([^"]*bridge[^"]*send_message)"/)?.[1]
-  assert.ok(name, 'Kun did not discover the Bridge send tool')
-  const body = 'Kun native MCP delivery'
-  const { stdout } = await run(process.execPath, [...args, name, '--args',
-    JSON.stringify({ project: 'smoke', recipient: 'peer', body, key: 'native-kun' }), '--json'], options)
+  const names = JSON.stringify(JSON.parse(listed))
+  assert.match(names, /"mcp_bridge_send_message"/)
+  assert.match(names, /"mcp_bridge_inbox_list"/)
   const bridge = new Bridge(database, grants)
+  let incoming
   try {
-    const inbox = bridge.inbox('peer', 'smoke')
-    assert.equal(inbox.length, 1, stdout)
-    assert.equal(inbox[0].sender, 'kun')
-    assert.equal(inbox[0].body, body)
-    assert.ok(stdout.includes(inbox[0].id), 'Kun must return the persisted message ID')
+    incoming = bridge.send('peer', 'smoke', 'kun', 'Kun native MCP inbox fixture', 'native-kun')
   } finally {
     bridge.close()
   }
-  console.log('PASS Native Kun discovered, called and received the receipt of a Bridge MCP send')
+  const { stdout } = await run(process.execPath, [...args, 'mcp_bridge_inbox_list', '--args',
+    JSON.stringify({ project: 'smoke' }), '--json'], options)
+  assert.ok(stdout.includes(incoming.id), 'Kun must read the persisted Bridge message ID')
+  console.log('PASS Native Kun discovered Bridge tools and read a persisted inbox message')
   await new Promise((resolve, reject) => model.once('error', reject).listen(0, '127.0.0.1', resolve))
   const endpoint = 'http://127.0.0.1:' + model.address().port + '/v1'
   writeFileSync(config, JSON.stringify({ database, grants, commands: { kun: {
