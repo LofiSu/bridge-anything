@@ -2011,7 +2011,13 @@ Reproduce the Worker and native tool round trip with:
 
 ```sh
 node scripts/verify-native-agent.mjs mimocode-mcp /absolute/path/to/mimo
+node scripts/verify-native-agent.mjs mimocode-acp-mcp /absolute/path/to/mimo
 ```
+
+MiMo Code 0.1.18 also completed the same round trip over ACP with
+`args: ["acp"]`, `promptMode: "acp"`, and the connector declared in
+`acpMcpServers`. The fixture has no persistent MCP registration in this
+mode and checks the returned ID against the peer inbox.
 
 [MiMo Code](https://github.com/XiaomiMiMo/MiMo-Code) ·
 [Non-interactive behavior](https://github.com/XiaomiMiMo/MiMo-Code/blob/main/SECURITY.md) ·
