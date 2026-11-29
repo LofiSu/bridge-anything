@@ -26,6 +26,8 @@ jobs:
           ref: v0.4.7
           path: upstream-kun
           persist-credentials: false
-      - run: npm ci && npm run build
-        working-directory: upstream-kun/kun
+      - run: npm ci && npm run build:kun
+        working-directory: upstream-kun
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
       - run: node scripts/verify-kun-mcp.mjs "$GITHUB_WORKSPACE/upstream-kun/kun/dist/cli/serve-entry.js"
