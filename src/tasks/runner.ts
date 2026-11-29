@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import type { McpServerStdio } from '@agentclientprotocol/sdk'
 import { runAcpTurn } from '../adapters/acp.ts'
 import type { Task, Tasks } from './tasks.ts'
 
@@ -11,6 +12,7 @@ export interface CommandTarget {
   promptMode?: 'stdin' | 'argument' | 'acp'
   promptFlag?: string
   acpAuthMethod?: string
+  acpMcpServers?: readonly McpServerStdio[]
 }
 
 const maxOutput = 262_144
@@ -69,7 +71,7 @@ function execute(task: Task, target: CommandTarget, isCancellationRequested: () 
     })
     checkCancellation()
     if (target.promptMode === 'acp') {
-      runAcpTurn(child, target.cwd, task.prompt, maxOutput, target.acpAuthMethod).then(result => {
+      runAcpTurn(child, target.cwd, task.prompt, maxOutput, target.acpAuthMethod, target.acpMcpServers).then(result => {
         acpResult = result
         child.kill('SIGTERM')
       }, error => {

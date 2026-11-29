@@ -292,6 +292,26 @@ offers no client filesystem or terminal capabilities. The selected Agent's
 own workspace access and permissions also apply. Timeouts and cancellation
 use the Worker process lifecycle.
 
+To advertise a stdio MCP server to the Agent in each ACP session, add
+`acpMcpServers` to that command target. For example, a target named
+`kimi` with its own Bridge project grant can advertise:
+
+```json
+{
+  "acpMcpServers": [{
+    "name": "bridge",
+    "command": "/absolute/path/to/node",
+    "args": ["/absolute/path/to/bridge-anything/dist/cli.js", "mcp", "/absolute/path/to/bridge.json", "kimi"]
+  }]
+}
+```
+
+The Agent starts the connector and applies its own MCP policies. The
+configured executable path must be absolute. The optional `env` array
+contains explicit `{"name": "...", "value": "..."}` entries. These values
+are transmitted in the ACP session request. Keep secrets out of the
+configuration.
+
 If the ACP server requires an explicit authentication request, add
 `acpAuthMethod` to the target using the method ID advertised at initialization.
 Bridge rejects an unavailable method and asks the Agent to use its headless
