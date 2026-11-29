@@ -49,9 +49,8 @@ const model = createServer(async (request, response) => {
   response.setHeader('content-type', 'text/event-stream')
   event('response.created', { response: { ...metadata, status: 'in_progress', output: [] } })
   event('response.output_item.added', { output_index: 0,
-    item: { ...item, status: 'in_progress', ...(send ? { arguments: '' } : { content: [] }) } })
+    item: { ...item, status: 'in_progress', ...(send ? {} : { content: [] }) } })
   if (send) {
-    event('response.function_call_arguments.delta', { item_id: item.id, output_index: 0, delta: parameters })
     event('response.function_call_arguments.done', { item_id: item.id, output_index: 0, arguments: parameters, name })
   } else {
     event('response.content_part.added', { ...location, part: { ...part, text: '' } })
