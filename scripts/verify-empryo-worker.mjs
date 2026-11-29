@@ -22,6 +22,7 @@ const prompt = 'Headless stdin fixture ' + randomUUID()
 const answer = 'empryo-bridge-' + randomUUID()
 let observed = false
 let requestedSend = false
+const toolNames = new Set()
 let receipt
 const callId = 'call_bridge_send'
 const model = createServer(async (request, response) => {
@@ -34,6 +35,7 @@ const model = createServer(async (request, response) => {
   const payload = JSON.parse(body)
   const result = payload.messages.findLast(entry => entry.role === 'tool' && entry.tool_call_id === callId)
   if (result) receipt = JSON.stringify(result.content)
+  for (const entry of payload.tools ?? []) if (entry.function?.name) toolNames.add(entry.function.name)
   const tool = payload.tools?.find(entry => /^mcp__bridge__send_message$/.test(entry.function?.name))
   const send = !requestedSend && tool
   if (send) requestedSend = true
@@ -86,7 +88,7 @@ try {
   assert.ok(observed, 'The loopback model did not receive the delegated prompt')
   assert.equal(result.result?.trim(), answer)
   const [message] = bridge.inbox('peer', 'smoke')
-  assert.ok(message, JSON.stringify({ requestedSend, receipt }))
+  assert.ok(message, JSON.stringify({ requestedSend, receipt, tools: [...toolNames] }))
   assert.equal(message.sender, 'empryo')
   assert.equal(message.body, answer)
   assert.ok(receipt?.includes(message.id), 'The model did not receive the durable delivery ID')
