@@ -1,0 +1,32 @@
+name: Native miniQ MCP
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/miniq-native.yml'
+      - 'scripts/verify-miniq-mcp.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  miniq:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - uses: actions/checkout@v4
+        with:
+          repository: LeadingThink/miniQ
+          ref: 46d70809df120e20da2cc3e2a40fec931ab26155
+          path: upstream-miniq
+          persist-credentials: false
+      - run: rustup update stable
+      - run: node scripts/verify-miniq-mcp.mjs upstream-miniq
