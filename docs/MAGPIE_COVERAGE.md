@@ -2191,10 +2191,27 @@ orca agent read --help
 ```
 
 Launch acknowledges that a session was started. The transcript can report
-a turn as `working`, or omit the turn state when it is unknown. A Bridge
-Worker using Orca must track the returned session ID and verify the turn's
-completion before persisting an answer. A live launch, native MCP dispatch,
-and a Worker round trip through Orca remain unverified.
+a turn as `working`, or omit the turn state when it is unknown. Configure a Worker target with these fields. Register the project folder
+in the local Orca host and set the target's `cwd` to that folder.
+
+```json
+{
+  "orca": {
+    "command": "/absolute/path/to/node",
+    "args": ["/absolute/path/to/bridge-anything/dist/adapters/orca-worker.js", "/absolute/path/to/orca", "codex"],
+    "cwd": "/absolute/path/to/project",
+    "timeoutMs": 270000
+  }
+}
+```
+
+The adapter requests a structured chat, requires a journaled prompt, and
+polls the returned session until Orca records completion. It returns the
+final assistant text. Orca applies the underlying Agent's host settings.
+Canceling the Bridge task can leave the Orca chat running. An offline CLI
+fixture verified that a partial reply was ignored and the final reply was
+returned. Live launch and native MCP dispatch through Orca remain
+unverified.
 
 [Orca MCP settings](https://orca.dev/docs/cli/skills) ·
 [Orca CLI reference](https://github.com/stablyai/orca/blob/main/docs/site/content/docs/cli/reference.mdx)
