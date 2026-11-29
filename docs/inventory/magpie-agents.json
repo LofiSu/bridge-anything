@@ -152,7 +152,7 @@
     },
     {
       "constructor": "fx",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker"
     },
     {
       "constructor": "omp",

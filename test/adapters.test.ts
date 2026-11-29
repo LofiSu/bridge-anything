@@ -132,3 +132,7 @@ test('MiniMax Code preset sends prompts through stdin with smart permissions', (
     promptMode: 'stdin',
   })
 })
+
+test('fx preset sends a one-shot prompt through stdin without persisting a session', () => {
+  assert.deepEqual(cliPreset('fx'), { args: ['ask', '--no-save'], promptMode: 'stdin' })
+})
