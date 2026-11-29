@@ -2897,8 +2897,10 @@ project. Bot API threads run in a restricted mode with MCP tools
 unavailable. A Linux acceptance test started the official OpenMausBot
 v0.1.187 server with its simulated Claude engine, created a bot-scoped
 API key, delegated through Bridge, and verified the reply after
-reopening SQLite. Native desktop MCP dispatch and hosted model
-execution remain unverified.
+reopening SQLite. The same server registered and started Bridge as a
+stdio connector and discovered `send_message`, `inbox_list`, and
+`reply` through the native MCP host. Model-driven MCP dispatch in an
+OpenMausBot session and hosted model execution remain unverified.
 
 [OpenMausBot Bot API](https://github.com/milind-soni/OpenMausBot/blob/HEAD/docs/bot-api.md) ·
 [OpenMausBot custom MCP servers](https://github.com/milind-soni/OpenMausBot/blob/HEAD/docs/custom-mcp-servers.md)
