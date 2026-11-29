@@ -653,8 +653,16 @@ that path against the local fixture with:
 ```sh
 node scripts/verify-native-agent.mjs vibe /absolute/path/to/vibe
 node scripts/verify-native-agent.mjs vibe-acp /absolute/path/to/vibe-acp
+node scripts/verify-native-agent.mjs vibe-acp-mcp /absolute/path/to/vibe-acp
 node scripts/verify-native-agent.mjs vibe-mcp /absolute/path/to/vibe
 ```
+
+With Vibe 3.1.5, a separate test passed the connector in ACP
+`session/new`. Vibe discovered the message tool and ran a delegated
+turn. Its tool runner asked the ACP client for approval, and Bridge's
+current permission handler cancelled that request. The model got an
+explicit denial and the inbox stayed empty. The repro uses a local
+model and confirms this behavior without changing the Worker policy.
 
 ## Factory Droid
 
