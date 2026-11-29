@@ -1776,9 +1776,13 @@ node scripts/verify-workbuddy.mjs check /absolute/path/to/generated-fixture
 The check requires a single reply under `obsidian` in the original
 conversation. A stdio MCP SDK client loaded the generated configuration,
 discovered all 11 tools, read the inbox and persisted a correlated reply.
-The Copilot desktop path still needs a licensed test vault and a configured
-chat backend. A documented interface for delegation into a Copilot Chat
-session remains to be identified.
+Linux CI also used Copilot's native `StdioServer` at commit `8a66bd0`
+to discover Bridge tools, send a message, and read the correlated reply.
+Testing a model-driven desktop chat still requires a licensed test vault
+and a configured chat backend. Worker delegation into Copilot Chat remains
+unverified.
+
+[Native Obsidian Copilot acceptance](https://github.com/LofiSu/bridge-anything/actions/runs/46296103594)
 
 [Magpie reference](https://github.com/yetone/magpie/blob/6dcac2a08bef7ff03ff0c4e7876ff2b8117cf1b8/docs/reference.md) ·
 [Copilot Connectors](https://docs.obsidiancopilot.com/connectors/#add-a-custom-connector)
