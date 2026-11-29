@@ -296,7 +296,7 @@
     },
     {
       "constructor": "obsidian",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "connector-stdio-routing-fixture-native-pending"
     },
     {
       "constructor": "tuanjieCowork",
