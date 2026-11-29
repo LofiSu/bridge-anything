@@ -2620,3 +2620,26 @@ and transcript observation requires workspace access.
 [Lody MCP CLI implementation](https://github.com/LodyAI/Lody/blob/main/apps/cli/src/commands/mcp.ts) ·
 [Lody ACP transport matrix](https://lody.ai/docs/acp-feature-support/) ·
 [Lody session CLI](https://lody.ai/docs/cli/#session-commands)
+
+### OpenBot desktop
+
+Magpie's OpenBot entry refers to the Electron workspace maintained by
+Nightly Labs. Add an `openbot` Bridge principal with a grant for the
+intended project and map it to `BRIDGE_OPENBOT_TOKEN` in
+`http.tokenEnvByPrincipal`. Start the
+[Bridge HTTP server](../README.md#connect-over-http) on the machine
+hosting the OpenBot runtime.
+
+In OpenBot, add an MCP server using the HTTP transport, with URL
+`http://127.0.0.1:8870/mcp`. Set the header name to `Authorization`
+and the value to `Bearer <OpenBot token>`. Select the connector for the
+intended OpenBot agent. Use a separate token for each Bridge identity
+if you configure multiple OpenBot agents.
+
+OpenBot's upstream contract accepts HTTP URLs and custom headers.
+Bridge's HTTP tests cover receipt and reply routing using bearer
+identities. Native OpenBot message delivery and inbound task
+delegation remain unverified.
+
+[OpenBot MCP connector contract](https://github.com/nightly-labs/openbot/blob/00e49e3d7597d646a6ba44f5639a904e64a55a02/packages/contracts/src/ipc-mcp-servers.ts) ·
+[Magpie OpenBot integration](https://usemagpie.ai/docs/openbot)
