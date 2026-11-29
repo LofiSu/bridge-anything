@@ -2861,8 +2861,9 @@ Empryo for stdio MCP, merge a server into its `mcpServers` array:
 The official Linux Empryo CLI `3.15.0-beta` completed a Worker turn
 with a loopback model and persisted the answer in SQLite. With
 `agentFeatures.toolLoading` set to `all` in the test profile, the model
-called the native Bridge send tool and received the persisted message
-ID. Native inbox reads and replies, and hosted model execution, remain
+read the peer inbox, used the returned message ID to reply in the
+original conversation, and sent a separate message. The receipts
+matched the persisted message IDs. Hosted model execution remains
 unverified.
 
 [Empryo headless CLI](https://empryo.com/docs/surfaces/headless) ·
