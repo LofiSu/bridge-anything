@@ -1997,9 +1997,15 @@ OpenCode-format local connector in MiMo Code's configuration:
 }
 ```
 
-The preset passed offline command construction. Native execution and
-tool dispatch are pending. The local filesystem ran out of space while
-downloading the official release.
+The official macOS arm64 MiMo Code 0.1.18 binary was extracted from
+its SHA-256-verified release. In an isolated profile, `mimo mcp list`
+reported the Bridge connector connected. A Worker task used that
+configuration and a local scripted Chat Completions endpoint. MiMo Code
+discovered `bridge_send_message` through `mcp_tool_search`, executed it
+through `mcp_tool_use`, and returned the exact durable message ID to
+the model. Bridge persisted the final task reply. The test allowed only
+the named send tool in the MiMo Code permissions and used no hosted
+model account.
 
 [MiMo Code](https://github.com/XiaomiMiMo/MiMo-Code) ·
 [Non-interactive behavior](https://github.com/XiaomiMiMo/MiMo-Code/blob/main/SECURITY.md) ·
