@@ -2007,6 +2007,12 @@ the model. Bridge persisted the final task reply. The test allowed only
 the named send tool in the MiMo Code permissions and used no hosted
 model account.
 
+Reproduce the Worker and native tool round trip with:
+
+```sh
+node scripts/verify-native-agent.mjs mimocode-mcp /absolute/path/to/mimo
+```
+
 [MiMo Code](https://github.com/XiaomiMiMo/MiMo-Code) ·
 [Non-interactive behavior](https://github.com/XiaomiMiMo/MiMo-Code/blob/main/SECURITY.md) ·
 [Magpie MCP mapping](https://github.com/yetone/magpie/blob/de0d0831724d269aab12fb78ec48f85f00be18df/internal/library/targets.go)
