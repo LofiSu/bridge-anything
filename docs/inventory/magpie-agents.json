@@ -140,7 +140,7 @@
     },
     {
       "constructor": "dsbot",
-      "bridgeVerification": "native-fixture-worker"
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker"
     },
     {
       "constructor": "reasonix",
