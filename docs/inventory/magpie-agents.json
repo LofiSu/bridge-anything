@@ -56,7 +56,7 @@
     },
     {
       "constructor": "stepcode",
-      "bridgeVerification": "native-mcp-registration-and-cli-contract-fixture"
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker"
     },
     {
       "constructor": "mothx",

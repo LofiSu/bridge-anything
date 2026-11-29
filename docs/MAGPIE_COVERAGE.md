@@ -1900,15 +1900,25 @@ step mcp list
 ```
 
 Use the `stepcode` Worker preset with the absolute `step` binary. It
-reads the task on stdin, disables built-in tools, and uses an ephemeral
-session. Configured MCP and extension tools follow Step Code's own
-permission policy. Authenticate Step Code in the Worker profile using
+reads the task on stdin and requests an ephemeral session. The preset
+sets `--no-builtin-tools`, but Step Code 0.1.8 still presented its default
+tool set to the model. Use the explicit Step Code tool allowlist when
+you need to restrict tool visibility. Authenticate Step Code in the Worker profile using
 its normal credential flow.
 
 The official macOS arm64 Step Code 0.1.8 archive matched its SHA-256
 manifest. The extracted CLI registered Bridge and listed it in an
-isolated home. Native registration is verified. Tool discovery,
-durable dispatch and authenticated task execution remain pending.
+isolated home. With a local scripted Step endpoint, the default
+headless approval policy denied the attempted send. A Bridge Worker task
+then succeeded using this explicit argument list with `promptMode: "stdin"`:
+
+```json
+["--print", "--no-session", "--tools", "bridge__send_message", "--tool-override", "bridge__send_message=allow"]
+```
+
+The model received only the listed tool and got the exact message ID that
+Bridge persisted under `stepcode`. The Worker recorded the final assistant
+reply. Authenticated Step-hosted model execution remains pending.
 
 [Step Code CLI usage](https://github.com/stepfun-ai/Step-Code/blob/main/packages/coding-agent/docs/usage.md) ·
 [Step Code MCP settings](https://github.com/stepfun-ai/Step-Code/blob/main/docs/step-unified-config-and-mcp.md)
