@@ -14,7 +14,7 @@ import { Bridge } from './core/bridge.ts'
 import { createOAuthResource } from './mcp/oauth.ts'
 import { startHttp } from './mcp/http.ts'
 import { createMcpServer } from './mcp/server.ts'
-import { runNext } from './tasks/runner.ts'
+import { recoverTasks, runNext } from './tasks/runner.ts'
 import { acquireWorkerLock } from './tasks/worker-lock.ts'
 
 import { setTimeout as delay } from 'node:timers/promises'
@@ -53,6 +53,7 @@ const configSchema = z.object({
     timeoutMs: z.number().int().min(1).max(600_000).default(120_000),
     stopGraceMs: z.number().int().min(1).max(15_000).optional(),
     inheritEnv: z.array(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/)).default([]),
+    recoveryArgs: z.array(z.string()).min(1).optional(),
     acpAuthMethod: z.string().trim().min(1).max(128).optional(),
     acpMcpServers: z.array(z.object({
       name: z.string().trim().min(1),
@@ -66,6 +67,8 @@ const configSchema = z.object({
     promptMode: z.enum(['stdin', 'argument', 'acp']).optional(),
   }).refine(entry => !entry.preset || (!entry.args && !entry.promptMode),
     'preset cannot be combined with args or promptMode')
+    .refine(entry => entry.recoveryArgs === undefined || entry.promptMode !== 'acp',
+      'recoveryArgs cannot be combined with ACP mode')
     .refine(entry => entry.acpAuthMethod === undefined || entry.promptMode === 'acp',
       'acpAuthMethod requires ACP mode')
     .refine(entry => entry.acpMcpServers === undefined || entry.promptMode === 'acp',
@@ -166,7 +169,7 @@ async function main(args: string[]): Promise<void> {
     try {
       if (!commands.size) throw new Error('no commands are configured')
       release = acquireWorkerLock(database)
-      bridge.tasks.recover()
+      await recoverTasks(bridge.tasks, commands)
       let stopping = false
       const stop = () => { stopping = true }
       process.once('SIGINT', stop)

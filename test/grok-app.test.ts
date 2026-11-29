@@ -64,3 +64,64 @@ test('Grok App Worker starts an isolated session and waits for the assistant res
     rmSync(directory, { recursive: true, force: true })
   }
 })
+
+test('Worker restart recovers a saved Grok App session without submitting another turn', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'bridge-grok-recovery-'))
+  const config = join(directory, 'bridge.json')
+  const credentials = join(directory, 'session-api.json')
+  const database = join(directory, 'bridge.sqlite')
+  const grants = { peer: ['smoke'], 'grok-app': ['smoke'] }
+  const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
+  const adapter = fileURLToPath(new URL('../src/adapters/grok-app-worker.ts', import.meta.url))
+  let posts = 0
+  let finished = false
+  const server = createServer((req, res) => {
+    req.resume()
+    res.setHeader('content-type', 'application/json')
+    if (req.method === 'POST') {
+      posts++
+      res.end(JSON.stringify({ ok: true, status: 'turn_started', sessionId: 'fixture' }))
+    } else {
+      res.end(JSON.stringify(finished
+        ? { status: 'idle', lastAssistantMessage: 'recovered result' }
+        : { status: 'running' }))
+    }
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const address = server.address()
+  assert.ok(address && typeof address !== 'string')
+  writeFileSync(credentials, JSON.stringify({ url: 'http://127.0.0.1:' + address.port, token: 'fixture' }))
+  const env = { GROK_APP_SESSION_API_FILE: credentials, GROK_APP_PROJECT_PATH: directory }
+  writeFileSync(config, JSON.stringify({ database, grants, commands: { 'grok-app': {
+    command: process.execPath, args: [adapter], recoveryArgs: [adapter, '--read-session'],
+    cwd: directory, timeoutMs: 5000, inheritEnv: Object.keys(env),
+  } } }))
+  const bridge = new Bridge(database, grants, ['grok-app'])
+  try {
+    const task = bridge.delegate('peer', 'smoke', 'grok-app', 'literal recovery task', 'recover')
+    const run = promisify(execFile)
+    const args = [cli, 'worker', config, '--once']
+    const worker = run(process.execPath, args, { env, timeout: 6000 })
+    const exited = worker.catch(() => {})
+    try {
+      for (let n = 0; n < 80 && !bridge.tasks.recoverable().length; n++) {
+        await new Promise(resolve => setTimeout(resolve, 25))
+      }
+      assert.equal(bridge.tasks.recoverable()[0]?.handle, 'fixture')
+      assert.equal(bridge.taskStatus('peer', task.id).status, 'running')
+    } finally {
+      worker.child.kill('SIGKILL')
+      await exited
+    }
+    finished = true
+    await run(process.execPath, args, { env, timeout: 6000 })
+    assert.equal(bridge.taskStatus('peer', task.id).status, 'succeeded')
+    assert.equal(bridge.taskStatus('peer', task.id).result, 'recovered result')
+    assert.equal(posts, 1)
+  } finally {
+    bridge.close()
+    server.close()
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
