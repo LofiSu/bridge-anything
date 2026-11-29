@@ -72,6 +72,7 @@ try {
     providers: [{ id: 'fixture', baseURL: 'http://127.0.0.1:' + model.address().port + '/v1',
       models: ['test-model'], modelsAPI: false, api: 'chat' }],
     defaultModel: 'fixture/test-model',
+    agentFeatures: { toolLoading: 'all' },
     mcpServers: [{ name: 'bridge', command: process.execPath, args: [cli, 'mcp', config, 'empryo'] }],
   }))
   const env = { HOME: dir, PATH: process.env.PATH, EMPRYO_NO_GENOME: '1' }
