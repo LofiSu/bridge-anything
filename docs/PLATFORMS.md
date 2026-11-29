@@ -255,8 +255,19 @@ the same local Session API credential file and query the existing session:
 node dist/adapters/grok-app-worker.js --read-session <session-id>
 ```
 
-This command only polls the local Session API and prints its final
-assistant preview. The adapter does not yet persist the session ID or
-reconcile the Bridge task automatically after a Worker restart.
+This command polls the local Session API and prints its final assistant
+preview. To enable automatic recovery, add the following field to the same
+Grok App Worker target that uses Node and the adapter script:
+
+```json
+"recoveryArgs": ["/absolute/path/to/dist/adapters/grok-app-worker.js", "--read-session"]
+```
+
+Bridge records the session ID when Grok App returns it. After a Worker
+restart, the same target configuration queries that session and saves its
+result. If the handle is missing, the target configuration changed, or
+the result cannot be confirmed, the task becomes interrupted. A focused
+crash test covers this flow against a local Session API fixture. Recovery
+against a running Grok App desktop session remains unverified.
 
 [Grok App Session API](https://github.com/RongleCat/grok-app/blob/main/docs/llm-wiki/session-api.md)

@@ -39,6 +39,7 @@ async function runTurn(credentialsFile: string, turn: Turn): Promise<string> {
       throw new Error('Grok App did not start a new turn')
     }
     sessionId = sent.sessionId
+    if (process.connected) process.send?.({ sessionId })
   }
 
   while (true) {
