@@ -1527,9 +1527,24 @@ a real ACP turn and persisted the returned assistant text.
 For the reverse path, DimCode accepted a stdio registration through
 `dim mcp add bridge -- <command> <args...>` and an authenticated
 Streamable HTTP registration through `dim mcp add --transport http`.
-However, its native test reported zero tools on both transports and
-the HTTP-configured ACP turn made no Bridge MCP call. Native tool
-discovery and dispatch remain pending for this version.
+Its native test reported zero tools on both transports, and the
+HTTP-configured ACP turn made no Bridge MCP call.
+
+The one-shot CLI exposes the configured stdio tools when the server
+is selected with `--mcp-server bridge`. Register the connector with
+`dim mcp add bridge -- <node> <bridge-cli> mcp <config> dim`. For a Worker
+that uses this entry point, set `promptMode: "stdin"` and use:
+
+```json
+["exec", "--policy", "workspace-write", "--mcp-server", "bridge", "--stdin"]
+```
+
+The isolated fixture used a disposable working directory. DimCode's
+read-only policy denied the test send. With the workspace-write policy,
+the same configured client exposed the eleven Bridge tools, called
+`bridge__send_message`, and returned the persisted message ID to the
+scripted model. Bridge saved the delegated CLI turn's final reply.
+Native MCP dispatch within an ACP turn remains unverified.
 
 [DimAgent ACP documentation](https://www.dimcode.dev/en/docs/acp/) ·
 [DimAgent CLI documentation](https://dimagent.com/en/docs/cli/)
