@@ -356,7 +356,7 @@
     },
     {
       "constructor": "ocr",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-fixture-worker"
     },
     {
       "constructor": "snow",
