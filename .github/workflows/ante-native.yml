@@ -1,0 +1,30 @@
+name: Native Ante
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/ante-native.yml'
+      - 'scripts/verify-ante-worker.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Download and verify the official Ante executable
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSLO https://github.com/AntigmaLabs/ante/releases/download/v0.4.0/ante-v0.4.0-linux-x86_64-musl.tar.gz
+          echo '04c78f6ca2e5f043dcc70dc07cd7e09ae89845dd5b55847f711dffe2c19f3ceb  ante-v0.4.0-linux-x86_64-musl.tar.gz' | sha256sum -c -
+          tar -xzf ante-v0.4.0-linux-x86_64-musl.tar.gz
+          find "$RUNNER_TEMP" -type f -name ante -executable -print -quit > "$RUNNER_TEMP/ante-path"
+      - run: node scripts/verify-ante-worker.mjs "$(cat "$RUNNER_TEMP/ante-path")"

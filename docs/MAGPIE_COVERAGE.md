@@ -3051,3 +3051,36 @@ history. Hosted model execution and desktop UI delivery remain unverified.
 
 [Penguin CLI documentation](https://penguin.ooo/docs/quickstart-cli/) ·
 [Native Worker acceptance](https://github.com/LofiSu/bridge-anything/actions/runs/46278834911)
+
+
+### Ante
+
+Use the `ante` Worker preset, point `command` at the official Ante binary,
+and set `cwd` to the intended project. The preset runs headlessly in
+strict permission mode with session saving disabled. Inherit
+`ANTE_HOME` if using a dedicated profile.
+
+Grant the Bridge principal `ante` access to the project. In Ante's
+`mcp.json`, add this connector:
+
+```json
+{
+  "mcpServers": {
+    "bridge": {
+      "command": "/absolute/path/to/node",
+      "args": ["/absolute/path/to/bridge-cli.js", "mcp", "/absolute/path/to/bridge.json", "ante"],
+      "enabled_tools": ["send_message"]
+    }
+  }
+}
+```
+
+Linux CI ran the official Ante v0.4.0 binary with a loopback Chat
+Completions model. Ante completed the Bridge delegation, called the
+stdio connector, and returned the stored message ID to the model.
+After reopening SQLite, Bridge recovered the task reply and exactly
+one message for the peer. Hosted model and TUI execution remain
+unverified.
+
+[Ante native acceptance](https://github.com/LofiSu/bridge-anything/actions/runs/46283653108) ·
+[Ante MCP configuration](https://docs.antigma.ai/extend/mcp/)
