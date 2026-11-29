@@ -100,15 +100,15 @@
     },
     {
       "constructor": "vscode",
-      "bridgeVerification": "connector-stdio-routing-fixture-native-pending"
+      "bridgeVerification": "native-editor-mcp-registration-and-routing-fixture"
     },
     {
       "constructor": "vscodeInsidersAgent",
-      "bridgeVerification": "connector-stdio-routing-fixture-native-pending"
+      "bridgeVerification": "native-editor-mcp-registration-and-routing-fixture"
     },
     {
       "constructor": "vscodium",
-      "bridgeVerification": "connector-stdio-routing-fixture-native-pending"
+      "bridgeVerification": "native-editor-mcp-registration-and-routing-fixture"
     },
     {
       "constructor": "zooCode",

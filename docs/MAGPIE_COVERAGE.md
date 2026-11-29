@@ -1787,8 +1787,13 @@ chat and approve the connector according to the editor's trust prompts.
 
 The fixture starts the three generated stdio registrations with MCP SDK
 clients. Each identity sends to the next, reads its own inbox, and replies
-under the original conversation. Native editor execution and delegation
-into an editor chat remain pending. Copilot CLI has separate evidence.
+under the original conversation. Linux CI also used VS Code Stable 1.148.0,
+VS Code Insiders 1.149.0, and VSCodium 1.143.17232 to register Bridge with
+`--add-mcp` in isolated editor profiles and read back the exact command and
+identity from each profile. Native editor tool calls and delegation into an
+editor chat remain unverified.
+
+[Editor registration acceptance](https://github.com/LofiSu/bridge-anything/actions/runs/46292020103)
 
 ```sh
 node scripts/verify-vscode-mcp.mjs
