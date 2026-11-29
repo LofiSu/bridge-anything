@@ -2040,8 +2040,13 @@ and credentials in the Worker profile.
 
 The SHA-256-verified official macOS arm64 Prime Agent 0.10.5 executable
 added and listed the Bridge stdio registration in an isolated home.
-The Worker command construction passed offline. Native model execution
-and durable tool dispatch remain pending.
+The same executable completed a Bridge Worker task in a fresh profile
+with a loopback custom model. Bridge saved the assistant reply. Hosted
+model execution and durable MCP dispatch remain pending.
+
+```sh
+node scripts/verify-native-agent.mjs prime-agent /absolute/path/to/prime-agent
+```
 
 [Prime Agent CLI](https://github.com/PrimeIntellect-ai/prime-agent/tree/main/crates/pa-cli) ·
 [Prime Agent release](https://github.com/PrimeIntellect-ai/prime-agent/releases/tag/v0.10.5)

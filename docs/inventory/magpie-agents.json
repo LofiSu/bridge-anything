@@ -76,7 +76,7 @@
     },
     {
       "constructor": "primeAgent",
-      "bridgeVerification": "native-mcp-registration-and-cli-contract-fixture"
+      "bridgeVerification": "native-mcp-registration-and-fixture-worker"
     },
     {
       "constructor": "mu",
