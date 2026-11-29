@@ -1,0 +1,35 @@
+name: Native Avibe
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/avibe-native.yml'
+      - 'scripts/verify_avibe_mcp.py'
+      - 'src/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mcp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - uses: actions/checkout@v4
+        with:
+          repository: avibe-bot/avibe
+          ref: bbd439c6ba10a605fc95ebc0296061e6743bb63f
+          path: upstream-avibe
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+      - working-directory: upstream-avibe
+        run: |
+          uv sync --python 3.14 --locked --no-install-project
+          cp "$GITHUB_WORKSPACE/scripts/verify_avibe_mcp.py" tests/test_bridge_anything.py
+          BRIDGE_NODE="$(command -v node)" BRIDGE_CLI="$GITHUB_WORKSPACE/dist/cli.js" uv run --no-sync python -m pytest -q tests/test_bridge_anything.py

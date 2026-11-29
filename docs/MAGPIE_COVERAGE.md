@@ -3106,3 +3106,18 @@ provider. Bridge reopened SQLite and recovered the completed reply.
 Desktop UI and hosted model execution remain unverified.
 
 [Kun CLI and MCP documentation](https://github.com/KunAgent/Kun/blob/v0.4.7/kun/README.md)
+
+### Avibe
+
+Avibe's native MCP Hub can discover Bridge tools and exchange a message and reply
+between two granted identities over stdio. The acceptance test uses the real
+Avibe CLI handlers and owner runtime. Its upstream test fixture supplies the
+in-process service connection. A running Avibe service, model-driven tool calls,
+and Worker delegation still need separate acceptance.
+
+After starting the Avibe service, register the server with
+`vibe mcp-add bridge -- /absolute/path/to/node /absolute/path/to/bridge-cli.js mcp /absolute/path/to/bridge.json avibe`.
+Inspect the tools with `vibe mcp bridge --list --format json`. Grant the
+`avibe` identity access to the intended Bridge project first.
+
+[Avibe MCP CLI source](https://github.com/avibe-bot/avibe/blob/bbd439c6ba10a605fc95ebc0296061e6743bb63f/vibe/mcp_cli.py)

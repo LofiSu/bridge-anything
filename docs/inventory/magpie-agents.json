@@ -336,7 +336,7 @@
     },
     {
       "constructor": "avibe",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-mcp-round-trip"
     },
     {
       "constructor": "kun",
