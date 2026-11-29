@@ -98,8 +98,10 @@ test('ACP worker runs a native protocol turn and declines client permission requ
   try {
     const task = bridge.delegate('alice', 'demo', 'fixture', 'ACP fixture reply', 'acp')
     await runNext(bridge.tasks, new Map([['fixture', {
-      command: process.execPath, args: ['test/fixtures/acp-agent.mjs'], cwd: process.cwd(),
+      command: process.execPath, args: ['test/fixtures/acp-agent.mjs', '--requires-mcp'], cwd: process.cwd(),
       timeoutMs: 2000, promptMode: 'acp',
+      acpMcpServers: [{ name: 'bridge', command: process.execPath, args: ['bridge', 'mcp'],
+        env: [{ name: 'FIXTURE', value: 'enabled' }] }],
     }]]))
     assert.equal(bridge.taskStatus('alice', task.id).status, 'succeeded')
     assert.equal(bridge.taskStatus('alice', task.id).result, 'ACP fixture reply')

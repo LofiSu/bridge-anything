@@ -1,9 +1,10 @@
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { Readable, Writable } from 'node:stream'
-import { client, methods, ndJsonStream, PROTOCOL_VERSION } from '@agentclientprotocol/sdk'
+import { client, methods, ndJsonStream, PROTOCOL_VERSION, type NewSessionRequest, type McpServerStdio } from '@agentclientprotocol/sdk'
 
 export async function runAcpTurn(
   child: ChildProcessWithoutNullStreams, cwd: string, prompt: string, maxOutput: number, authMethod?: string,
+  mcpServers: readonly McpServerStdio[] = [],
 ): Promise<string> {
   const output: string[] = []
   let sessionId: string | undefined
@@ -39,7 +40,8 @@ export async function runAcpTurn(
         }
         await ctx.request(methods.agent.authenticate, { methodId: authMethod, _meta: { headless: true } })
       }
-      const session = await ctx.request(methods.agent.session.new, { cwd, mcpServers: [] })
+      const sessionRequest: NewSessionRequest = { cwd, mcpServers: [...mcpServers] }
+      const session = await ctx.request(methods.agent.session.new, sessionRequest)
       sessionId = session.sessionId
       const result = await ctx.request(methods.agent.session.prompt, {
         sessionId, prompt: [{ type: 'text', text: prompt }],

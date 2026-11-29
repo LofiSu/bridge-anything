@@ -53,11 +53,22 @@ const configSchema = z.object({
     timeoutMs: z.number().int().min(1).max(600_000).default(120_000),
     inheritEnv: z.array(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/)).default([]),
     acpAuthMethod: z.string().trim().min(1).max(128).optional(),
+    acpMcpServers: z.array(z.object({
+      name: z.string().trim().min(1),
+      command: z.string().refine(isAbsolute, 'MCP command must be an absolute path'),
+      args: z.array(z.string()).default([]),
+      env: z.array(z.object({
+        name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/),
+        value: z.string(),
+      })).default([]),
+    })).optional(),
     promptMode: z.enum(['stdin', 'argument', 'acp']).optional(),
   }).refine(entry => !entry.preset || (!entry.args && !entry.promptMode),
     'preset cannot be combined with args or promptMode')
     .refine(entry => entry.acpAuthMethod === undefined || entry.promptMode === 'acp',
-      'acpAuthMethod requires ACP mode')).default({}),
+      'acpAuthMethod requires ACP mode')
+    .refine(entry => entry.acpMcpServers === undefined || entry.promptMode === 'acp',
+      'acpMcpServers requires ACP mode')).default({}),
   routes: z.array(z.object({
     project: z.string().min(1),
     principal: z.string().min(1).optional(),

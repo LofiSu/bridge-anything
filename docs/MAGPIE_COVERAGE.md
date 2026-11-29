@@ -1623,9 +1623,12 @@ native `toolbox` tool. The model received the persisted ID and Bridge
 saved the assistant reply. The isolated fx profile allowed that exact
 tool using its native permissions configuration.
 
-A separate Worker with `args: ["acp"]` and `promptMode: "acp"` returned
-assistant text. That ACP session did not expose the user-level Bridge
-server. Native MCP dispatch from ACP remains pending.
+For ACP delegation, set `args: ["acp"]`, `promptMode: "acp"`, and
+declare the same stdio Bridge command under `acpMcpServers` on the Worker
+target. In a clean fx home with no global MCP registrations, fx 0.0.18
+launched the session-scoped connector. The local scripted model received
+the exact message ID persisted in the peer inbox under the `fx` principal.
+Bridge then recorded the final assistant text from the ACP turn.
 
 [fx CLI](https://fx.sh/docs/using-fx/cli) ·
 [fx permissions](https://fx.sh/docs/configure-fx/permissions) ·

@@ -19,6 +19,15 @@ for await (const line of createInterface({ input: process.stdin })) {
         { id: message.id, error: { code: -32602, message: 'invalid fixture authentication' } })
       break
     case 'session/new':
+      if (process.argv.includes('--requires-mcp')) {
+        const [server] = message.params.mcpServers
+        if (message.params.mcpServers.length !== 1 || server.name !== 'bridge' ||
+            server.command !== process.execPath || server.args.join(' ') !== 'bridge mcp' ||
+            server.env[0]?.name !== 'FIXTURE' || server.env[0]?.value !== 'enabled') {
+          send({ id: message.id, error: { code: -32602, message: 'missing or incorrect MCP registration' } })
+          break
+        }
+      }
       send(requiresAuth && !authenticated
         ? { id: message.id, error: { code: -32603, message: 'fixture authentication required' } }
         : { id: message.id, result: { sessionId } })
