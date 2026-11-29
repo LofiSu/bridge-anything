@@ -4,9 +4,10 @@ import { isAbsolute } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 
-const [manifest, projectPath] = process.argv.slice(2)
-if (!manifest || !isAbsolute(manifest) || !projectPath || !isAbsolute(projectPath)) {
-  throw new Error('Usage: node scripts/verify-pi-desktop-control.mjs <absolute manifest> <absolute test project>')
+const [manifest, projectPath, providerId, modelId, extra] = process.argv.slice(2)
+if (!manifest || !isAbsolute(manifest) || !projectPath || !isAbsolute(projectPath) || extra !== undefined
+  || ((providerId !== undefined || modelId !== undefined) && (!providerId?.trim() || !modelId?.trim()))) {
+  throw new Error('Usage: node scripts/verify-pi-desktop-control.mjs <absolute manifest> <absolute test project> [provider ID] [model ID]')
 }
 const connection = JSON.parse(readFileSync(manifest, 'utf8'))
 const url = new URL(connection.url)
@@ -30,7 +31,8 @@ try {
   for (const name of ['pi_session_create', 'pi_agent_prompt', 'pi_agent_status', 'pi_session_get', 'pi_agent_abort']) {
     assert.ok(tools.some(tool => tool.name === name), 'Missing ' + name)
   }
-  const { session } = await call('pi_session_create', { title: 'Bridge smoke', projectPath })
+  const selection = providerId && modelId ? { providerId, modelId } : {}
+  const { session } = await call('pi_session_create', { title: 'Bridge smoke', projectPath, ...selection })
   assert.ok(session.id)
   const { status } = await call('pi_agent_status', { sessionId: session.id })
   assert.equal(status.sessionId, session.id)
@@ -39,6 +41,10 @@ try {
   const history = await call('pi_session_get', { id: session.id, messageLimit: 20 })
   assert.equal(history.session.id, session.id)
   assert.deepEqual(history.session.messages, [])
+  if (providerId && modelId) {
+    assert.equal(history.session.providerId, providerId)
+    assert.equal(history.session.modelId, modelId)
+  }
   console.log('PASS native PI-Desktop MCP tool discovery, session creation, status, and transcript read')
 } finally {
   await transport.terminateSession().catch(() => {})

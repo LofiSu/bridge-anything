@@ -1993,6 +1993,11 @@ instance, use the generated manifest and a disposable project:
 node scripts/verify-pi-desktop-control.mjs /absolute/path/to/mcp-control.json /absolute/path/to/test-project
 ```
 
+PI-Desktop also persisted explicitly provided model identifiers on a new
+session and returned both via `pi_session_get`. Add optional provider
+and model IDs to the verifier to reproduce the readback. This check
+creates a session without prompting the model.
+
 A completed native desktop delegation and native Bridge MCP dispatch
 from a PI-Desktop chat remain pending.
 
