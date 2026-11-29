@@ -2553,12 +2553,17 @@ expected text through the persisted task result.
 
 ```sh
 pnpm build
-node scripts/verify-snow-worker.mjs /absolute/path/to/snow
+node scripts/verify-snow-worker.mjs /absolute/path/to/snow --mcp
 ```
 
-Snow's native MCP configuration timed out while attempting the fixture
-message send. Bidirectional MCP messaging and hosted model execution
-remain unverified.
+The `--mcp` fixture configures Bridge as a stdio server in Snow's
+`settings.json` and permits only its inbox, reply, and send tools under
+`alwaysApprovedTools` in the disposable project's `.snow/permissions.json`.
+Snow read a message from the peer, used the returned ID to reply in the
+same conversation, and sent a separate message. Both outgoing messages
+were attributed to the `snow` principal and their persisted IDs matched
+the receipts returned to the model. Use the Snow-discovered tool names
+when granting these permissions. Hosted model execution remains unverified.
 
 [Snow CLI upstream](https://github.com/MayDay-wpf/snow-cli) ·
 [Magpie Snow profile configuration](https://usemagpie.ai/docs/snow-cli)
