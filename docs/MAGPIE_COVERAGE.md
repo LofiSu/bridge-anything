@@ -2567,3 +2567,28 @@ when granting these permissions. Hosted model execution remains unverified.
 
 [Snow CLI upstream](https://github.com/MayDay-wpf/snow-cli) ·
 [Magpie Snow profile configuration](https://usemagpie.ai/docs/snow-cli)
+
+### Cindy
+
+Cindy's custom MCP connector accepts Streamable HTTP with request headers.
+Create a separate Bridge principal named `cindy`, grant it the intended
+project, and map it to `BRIDGE_CINDY_TOKEN` in
+`http.tokenEnvByPrincipal`. Start the
+[Bridge HTTP server](../README.md#connect-over-http) on the machine
+running Cindy. In Cindy, add a custom MCP connector with these fields:
+
+| Cindy field | Value |
+| --- | --- |
+| ID | `bridge-anything` |
+| Name | `Bridge Anything` |
+| Transport | HTTP (Streamable HTTP) |
+| URL | `http://127.0.0.1:8870/mcp` |
+| Header | `Authorization` with value `Bearer <Cindy token>` |
+
+The upstream connector validator and its tests cover these fields.
+Bridge's HTTP tests verify identity-bound inbox delivery and replies over
+the same protocol. Native Cindy execution, the behavior of each bundled
+runtime, and Worker delegation to Cindy remain unverified.
+
+[Cindy connector validation](https://github.com/makecindy/cindy/blob/57f3bce95d7e7e509b06dee7c24dc9c0d79eede0/apps/desktop/src/main/maker-host/custom-mcp-store.ts) ·
+[Cindy connector tests](https://github.com/makecindy/cindy/blob/57f3bce95d7e7e509b06dee7c24dc9c0d79eede0/apps/desktop/src/main/maker-host/__tests__/custom-mcp-store.test.ts)
