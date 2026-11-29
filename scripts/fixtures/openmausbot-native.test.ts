@@ -53,3 +53,39 @@ it('persists a delegated reply from the real OpenMausBot Bot API', async () => {
     await fixture.close()
   }
 }, 180_000)
+
+it('discovers Bridge message tools through the real OpenMausBot MCP host', async () => {
+  const dist = process.env.BRIDGE_ACCEPTANCE_DIST
+  if (!dist) throw new Error('BRIDGE_ACCEPTANCE_DIST is required')
+  const fixture = await launchVerificationServer()
+  try {
+    const { url, dataDir } = fixture.info
+    const config = join(dataDir, 'bridge-mcp.json')
+    writeFileSync(config, JSON.stringify({
+      database: join(dataDir, 'bridge-mcp.sqlite'),
+      grants: { openmausbot: ['smoke'] },
+    }), { mode: 0o600 })
+    const api = async (method: string, path: string, body?: object) => {
+      const response = await fetch(url + path, {
+        method, headers: { 'content-type': 'application/json', origin: url },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      })
+      const result = await response.json()
+      expect(response.ok, JSON.stringify(result)).toBe(true)
+      return result
+    }
+    await api('POST', '/api/mcp/servers', {
+      name: 'bridge', command: process.execPath,
+      args: [join(dist, 'cli.js'), 'mcp', config, 'openmausbot'],
+    })
+    await api('PATCH', '/api/mcp/servers/bridge', { enabled: true })
+    const probe = await api('POST', '/api/mcp/servers/bridge/test')
+    expect(probe.ok).toBe(true)
+    const report = JSON.stringify(probe)
+    for (const tool of ['send_message', 'inbox_list', 'reply']) {
+      expect(report).toContain(tool)
+    }
+  } finally {
+    await fixture.close()
+  }
+}, 90_000)
