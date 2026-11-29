@@ -654,6 +654,7 @@ that path against the local fixture with:
 node scripts/verify-native-agent.mjs vibe /absolute/path/to/vibe
 node scripts/verify-native-agent.mjs vibe-acp /absolute/path/to/vibe-acp
 node scripts/verify-native-agent.mjs vibe-acp-mcp /absolute/path/to/vibe-acp
+node scripts/verify-native-agent.mjs vibe-acp-inbox /absolute/path/to/vibe-acp
 node scripts/verify-native-agent.mjs vibe-mcp /absolute/path/to/vibe
 ```
 
@@ -663,6 +664,9 @@ turn. Its tool runner asked the ACP client for approval, and Bridge's
 current permission handler cancelled that request. The model got an
 explicit denial and the inbox stayed empty. The repro uses a local
 model and confirms this behavior without changing the Worker policy.
+A second run seeded the agent inbox and tested the read-only `inbox_list`
+tool. Vibe requested approval for this call too. The persisted inbox
+stayed intact and the model received the denial without the message ID.
 
 ## Factory Droid
 
