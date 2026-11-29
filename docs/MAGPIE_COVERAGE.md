@@ -1630,6 +1630,15 @@ launched the session-scoped connector. The local scripted model received
 the exact message ID persisted in the peer inbox under the `fx` principal.
 Bridge then recorded the final assistant text from the ACP turn.
 
+The reproducible check launches two separate fx ACP sessions under
+`fx-sender` and `fx-receiver`. It verifies that both task results persist,
+both fixtures receive the IDs of their durable MCP operations, and the
+reply keeps the request's conversation ID.
+
+```sh
+node scripts/verify-fx-acp.mjs /absolute/path/to/fx
+```
+
 [fx CLI](https://fx.sh/docs/using-fx/cli) ·
 [fx permissions](https://fx.sh/docs/configure-fx/permissions) ·
 [fx ACP](https://fx.sh/docs/using-fx/acp)
