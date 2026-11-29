@@ -1,0 +1,34 @@
+name: Native Obsidian Copilot
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/obsidian-native.yml'
+      - 'scripts/verify-obsidian-mcp.fixture.ts'
+      - 'src/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mcp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile && pnpm build
+      - uses: actions/checkout@v4
+        with:
+          repository: logancyang/obsidian-copilot
+          ref: 8a66bd0382a7dcf0b9872299a860e278cbf04081
+          path: upstream-obsidian
+          persist-credentials: false
+      - working-directory: upstream-obsidian
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          test_file=apps/obsidian/src/connectors/custom/stdioServer.test.ts
+          cat "$GITHUB_WORKSPACE/scripts/verify-obsidian-mcp.fixture.ts" >> "$test_file"
+          BRIDGE_CLI="$GITHUB_WORKSPACE/dist/cli.js" npm test -- --runInBand --runTestsByPath "$test_file" -t 'round trips a Bridge message'

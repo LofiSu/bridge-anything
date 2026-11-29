@@ -300,7 +300,7 @@
     },
     {
       "constructor": "obsidian",
-      "bridgeVerification": "connector-stdio-routing-fixture-native-pending"
+      "bridgeVerification": "native-mcp-client-round-trip"
     },
     {
       "constructor": "tuanjieCowork",
