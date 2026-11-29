@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
@@ -58,7 +58,9 @@ try {
     preferred_models: [{ id: 'gpt-4o-mini', display_name: 'Fixture', context_limit: 16000, max_tokens: 1000 }],
   } } }))
   const launcher = join(dir, 'ante-fixture')
-  writeFileSync(launcher, '#!/bin/sh\nexec ' + JSON.stringify(binary) + ' --provider fixture --model gpt-4o-mini "$@"\n', { mode: 0o700 })
+  env.BRIDGE_ANTE_FIXTURE_BIN = binary
+  env.BRIDGE_ANTE_FIXTURE_LOG = join(dir, 'ante-stderr')
+  writeFileSync(launcher, '#!/bin/sh\nexec "$BRIDGE_ANTE_FIXTURE_BIN" --provider fixture --model gpt-4o-mini "$@" 2>"$BRIDGE_ANTE_FIXTURE_LOG"\n', { mode: 0o700 })
   writeFileSync(config, JSON.stringify({ database, grants, commands: { ante: {
     command: launcher, preset: 'ante', cwd, timeoutMs: 25_000, inheritEnv: Object.keys(env),
   } } }), { mode: 0o600 })
@@ -68,6 +70,9 @@ try {
   bridge.close()
   bridge = new Bridge(database, grants, ['ante'])
   const task = bridge.taskStatus('peer', id)
+  if (task.status !== 'succeeded') {
+    console.error(readFileSync(env.BRIDGE_ANTE_FIXTURE_LOG, 'utf8').slice(-4000))
+  }
   assert.equal(task.status, 'succeeded', JSON.stringify(task))
   assert.ok(sawPrompt, 'The configured provider did not receive the delegated task')
   assert.equal(task.result?.trim(), answer)
