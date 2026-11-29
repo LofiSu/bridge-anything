@@ -1963,6 +1963,11 @@ app with `PI_DESKTOP_MCP_CONTROL=1` and set
 }
 ```
 
+To select a model explicitly, append the configured PI-Desktop
+`providerId` and `modelId`, in that order, to the adapter arguments.
+With both omitted, PI-Desktop chooses its configured default. Add
+the provider through PI-Desktop settings before running the Worker.
+
 The Worker uses the manifest's loopback endpoint and bearer token,
 creates a fresh desktop session, and waits for assistant text. If it
 observes an approval request, it fails the task and requests an abort.
@@ -1987,6 +1992,11 @@ instance, use the generated manifest and a disposable project:
 ```sh
 node scripts/verify-pi-desktop-control.mjs /absolute/path/to/mcp-control.json /absolute/path/to/test-project
 ```
+
+PI-Desktop also persisted explicitly provided model identifiers on a new
+session and returned both via `pi_session_get`. Add optional provider
+and model IDs to the verifier to reproduce the readback. This check
+creates a session without prompting the model.
 
 A completed native desktop delegation and native Bridge MCP dispatch
 from a PI-Desktop chat remain pending.
