@@ -4,6 +4,7 @@ on:
     paths:
       - '.github/workflows/zoo-code-native.yml'
       - 'scripts/verify-zoo-code-mcp.spec.ts'
+      - 'docs/inventory/magpie-agents.json'
       - 'src/**'
   workflow_dispatch:
 permissions:

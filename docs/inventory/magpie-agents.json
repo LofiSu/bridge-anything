@@ -112,7 +112,7 @@
     },
     {
       "constructor": "zooCode",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-mcp-hub-round-trip"
     },
     {
       "constructor": "copilotJetBrains",

@@ -3152,3 +3152,20 @@ conversation ID. The Worker preserves Morph's structured JSON output.
 Live provider execution remains unverified.
 
 [Mister Morph MCP documentation](https://github.com/quailyquaily/mistermorph/blob/v0.3.151/web/vitepress/docs/guide/mcp.md)
+
+### Zoo Code
+
+Register Bridge under `mcpServers` in Zoo Code's `.roo/mcp.json` or its
+global `mcp_settings.json`. Set `type` to `stdio`, `command` to the absolute
+Node executable, and `args` to
+`["/absolute/path/to/bridge-cli.js", "mcp", "/absolute/path/to/bridge.json", "zoo-code"]`.
+Grant the `zoo-code` identity access to the intended project.
+
+Linux CI exercised the native Zoo Code MCP Hub at commit `dd30249` with
+automatic tool discovery, real stdio subprocesses, and two identities
+exchanging a message and reply in the same durable conversation. The fixture
+stubs the VS Code shell. A model-driven editor session and headless Worker
+delegation remain unverified.
+
+[Zoo Code MCP configuration](https://docs.zoocode.dev/features/mcp/using-mcp-in-roo) ·
+[Native MCP Hub source](https://github.com/Zoo-Code-Org/Zoo-Code/blob/dd30249147159dad2d410845527a14a8e55d1463/src/services/mcp/McpHub.ts)
