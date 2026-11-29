@@ -200,7 +200,7 @@
     },
     {
       "constructor": "ante",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker"
     },
     {
       "constructor": "astrbot",

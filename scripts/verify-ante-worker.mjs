@@ -97,8 +97,7 @@ try {
   assert.equal(inbox[0].sender, 'ante')
   assert.equal(inbox[0].body, 'Ante native MCP delivery')
   assert.ok(receipt?.includes(inbox[0].id), 'Ante model must receive the persisted message ID')
-  console.log('PASS Native Ante completed a delegated task and Bridge persisted its answer')
-
+  console.log('PASS Native Ante completed delegation, dispatched a Bridge message, and returned its persisted receipt')
 } finally {
   model.closeAllConnections()
   model.close()
