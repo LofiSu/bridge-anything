@@ -48,7 +48,7 @@
     },
     {
       "constructor": "deveco",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-mcp-registration-acp-refusal"
     },
     {
       "constructor": "pi",
