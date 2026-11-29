@@ -184,7 +184,7 @@
     },
     {
       "constructor": "empryo",
-      "bridgeVerification": "cli-contract-fixture-native-pending"
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker"
     },
     {
       "constructor": "nanobot",

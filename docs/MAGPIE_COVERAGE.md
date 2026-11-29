@@ -2858,8 +2858,12 @@ Empryo for stdio MCP, merge a server into its `mcpServers` array:
 }
 ```
 
-The Worker preset matches the documented stdin contract. Native
-Empryo Worker execution and MCP message calls remain unverified.
+The official Linux Empryo CLI `3.15.0-beta` completed a Worker turn
+with a loopback model and persisted the answer in SQLite. With
+`agentFeatures.toolLoading` set to `all` in the test profile, the model
+called the native Bridge send tool and received the persisted message
+ID. Native inbox reads and replies, and hosted model execution, remain
+unverified.
 
 [Empryo headless CLI](https://empryo.com/docs/surfaces/headless) ·
 [Empryo MCP configuration](https://empryo.com/docs/tools/mcp)
