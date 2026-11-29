@@ -25,7 +25,9 @@ const options = { cwd: workspace, env: { HOME: dir, PATH: process.env.PATH }, ti
 const prompt = 'Perform the Bridge Kun acceptance task'
 const answer = 'Kun completed the Bridge task'
 let requested = false
+const modelRoutes = new Set()
 const model = createServer(async (request, response) => {
+  modelRoutes.add(request.method + ' ' + request.url)
   if (request.method !== 'POST' || request.url !== '/v1/chat/completions') {
     return response.writeHead(404).end()
   }
@@ -74,10 +76,11 @@ try {
   console.log('PASS Native Kun discovered Bridge tools and enforced interactive approval')
   await new Promise((resolve, reject) => model.once('error', reject).listen(0, '127.0.0.1', resolve))
   const endpoint = 'http://127.0.0.1:' + model.address().port + '/v1'
+  const runArgs = [entry, 'run', '--config', kunConfig, '--data-dir', data, '--workspace', workspace,
+    '--api-key', 'fixture', '--base-url', endpoint, '--model', 'deepseek-v4-pro', '--sandbox-mode', 'read-only', '--']
   writeFileSync(config, JSON.stringify({ database, grants, commands: { kun: {
     command: process.execPath,
-    args: [entry, 'run', '--config', kunConfig, '--data-dir', data, '--workspace', workspace,
-      '--api-key', 'fixture', '--base-url', endpoint, '--model', 'deepseek-v4-pro', '--sandbox-mode', 'read-only', '--'],
+    args: runArgs,
     promptMode: 'argument', cwd: workspace, timeoutMs: 25_000, inheritEnv: Object.keys(options.env),
   } } }), { mode: 0o600 })
   const worker = new Bridge(database, grants, ['kun'])
@@ -91,6 +94,13 @@ try {
   const reopened = new Bridge(database, grants, ['kun'])
   try {
     const result = reopened.taskStatus('peer', id)
+    if (result.status !== 'succeeded') {
+      const direct = run(process.execPath, [...runArgs, prompt], options)
+      direct.child.stdin.end()
+      await direct.catch(error => console.error(JSON.stringify({
+        modelRoutes: [...modelRoutes], stderr: error.stderr?.slice(-4000), stdout: error.stdout?.slice(-4000),
+      })))
+    }
     assert.ok(requested, JSON.stringify(result))
     assert.equal(result.status, 'succeeded', JSON.stringify(result))
     assert.ok(result.result?.includes(answer), JSON.stringify(result))
