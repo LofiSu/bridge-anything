@@ -70,7 +70,8 @@ max_tokens = 1000
   server = spawn(binary, ['server'], { cwd: workspace, env: { ...env, PORT: '0' },
     stdio: ['ignore', 'ignore', 'inherit'] })
   closed = once(server, 'close')
-  for (let attempt = 0; !existsSync(join(dir, 'server.lock')); attempt++) {
+  const startupFiles = ['server.lock', 'api-token'].map(name => join(dir, name))
+  for (let attempt = 0; !startupFiles.every(path => existsSync(path)); attempt++) {
     assert.ok(attempt < 100 && server.exitCode === null, 'Penguin server did not start')
     await delay(100)
   }
