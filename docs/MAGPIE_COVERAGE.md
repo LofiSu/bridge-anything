@@ -1694,3 +1694,41 @@ session remains to be identified.
 
 [Magpie reference](https://github.com/yetone/magpie/blob/6dcac2a08bef7ff03ff0c4e7876ff2b8117cf1b8/docs/reference.md) ·
 [Copilot Connectors](https://docs.obsidiancopilot.com/connectors/#add-a-custom-connector)
+
+### VS Code, VS Code Insiders, and VSCodium
+
+For Copilot sessions, add Bridge to the workspace-root `.mcp.json` or
+the Copilot user `mcp-config.json`. Use a separate workspace or Copilot
+profile for each edition when you want separate Bridge identities.
+VSCodium needs a compatible Copilot Chat extension. Grant each principal
+access to the relevant Bridge project.
+
+```json
+{
+  "mcpServers": {
+    "bridge": {
+      "type": "stdio",
+      "command": "/absolute/path/to/node",
+      "args": ["/absolute/path/to/bridge-anything/dist/cli.js", "mcp", "/absolute/path/to/bridge.json", "vscode"]
+    }
+  }
+}
+```
+
+Replace the last argument with `vscode-insiders` or `vscodium` for those
+editions. For editor-managed configurations, use the editor's `mcp.json`
+format with the top-level key `servers` and check whether the selected
+harness forwards the definition. Verify tool visibility in the intended
+chat and approve the connector according to the editor's trust prompts.
+
+The fixture starts the three generated stdio registrations with MCP SDK
+clients. Each identity sends to the next, reads its own inbox, and replies
+under the original conversation. Native editor execution and delegation
+into an editor chat remain pending. Copilot CLI has separate evidence.
+
+```sh
+node scripts/verify-vscode-mcp.mjs
+```
+
+[VS Code MCP configuration](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) ·
+[Magpie editor variants](https://github.com/yetone/magpie/blob/6dcac2a08bef7ff03ff0c4e7876ff2b8117cf1b8/internal/agent/vscode.go)

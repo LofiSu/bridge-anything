@@ -100,15 +100,15 @@
     },
     {
       "constructor": "vscode",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "connector-stdio-routing-fixture-native-pending"
     },
     {
       "constructor": "vscodeInsidersAgent",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "connector-stdio-routing-fixture-native-pending"
     },
     {
       "constructor": "vscodium",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "connector-stdio-routing-fixture-native-pending"
     },
     {
       "constructor": "zooCode",
