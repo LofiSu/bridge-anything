@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFile, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
@@ -78,6 +78,25 @@ max_tokens = 1000
     command: process.execPath, args: [adapter, binary], promptMode: 'argument',
     cwd: workspace, timeoutMs: 60_000, inheritEnv: Object.keys(env),
   } } }), { mode: 0o600 })
+  const { port } = JSON.parse(readFileSync(join(dir, 'server.lock'), 'utf8'))
+  const token = readFileSync(join(dir, 'api-token'), 'utf8').trim()
+  const agentConfig = 'http://localhost:' + port + '/api/projects/default_project/agents/default_agent/config'
+  const entry = { name: 'bridge', config: {
+    command: process.execPath, args: [cli, 'mcp', config, 'penguin'],
+  } }
+  const probe = await fetch(agentConfig + '/mcp-test', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+    body: JSON.stringify(entry),
+    signal: AbortSignal.timeout(15_000),
+  })
+  assert.ok(probe.ok, 'Penguin MCP probe returned HTTP ' + probe.status)
+  const discovery = await probe.json()
+  assert.equal(discovery.ok, true, JSON.stringify(discovery))
+  for (const tool of ['send_message', 'inbox_list', 'reply']) {
+    assert.ok(discovery.tools?.includes('mcp__bridge__' + tool), JSON.stringify(discovery))
+  }
+  console.log('PASS Native Penguin discovered Bridge message tools')
   bridge = new Bridge(database, grants, ['penguin'])
   const { id } = bridge.delegate('peer', 'smoke', 'penguin', prompt, 'native')
   await promisify(execFile)(process.execPath, [cli, 'worker', config, '--once'],
