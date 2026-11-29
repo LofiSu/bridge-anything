@@ -80,7 +80,7 @@ try {
   assert.equal(task.result?.trim(), answer)
   console.log('PASS Native Paimon completed a delegated task and Bridge persisted its answer')
   if (python) {
-    const integration = fileURLToPath(new URL('../docs/integrations/paimon.py', import.meta.url))
+    const integration = fileURLToPath(new URL('../docs/integrations/paimon_bridge.py', import.meta.url))
     const turn = run(python, [integration, process.execPath, cli, config, 'paimon', 'smoke'],
       { cwd, env, timeout: 25_000 })
     turn.child.stdin.end(prompt)
