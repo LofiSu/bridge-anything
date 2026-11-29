@@ -26,7 +26,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      - run: npm install --prefix "$RUNNER_TEMP/penguin" --no-audit --no-fund @prismshadow/penguin-cli@0.2.18
+      - run: npm install --prefix "$RUNNER_TEMP/penguin" --no-audit --no-fund @prismshadow/penguin-cli@0.2.20
       - run: node scripts/verify-penguin-worker.mjs "$RUNNER_TEMP/penguin/node_modules/.bin/penguin" "$PROBE"
         env:
           PROBE: ${{ github.event_name == 'workflow_dispatch' && inputs.probe_dispatch && '--probe-dispatch' || '' }}
