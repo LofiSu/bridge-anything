@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { execFile } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { execFile, spawn } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -46,6 +46,64 @@ test('local CLI calls share MCP schemas, principal checks, and durable state', a
     await assert.rejects(call('outsider', 'inbox_list', { project: 'demo' }), /forbidden/)
     await assert.rejects(call('unknown', 'inbox_list', { project: 'demo' }), /unknown configured identity/)
     await assert.rejects(call('peer', 'reply', { id: sent.id }), /Invalid arguments/)
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+test('a restarted CLI Worker interrupts claimed work and executes queued work once', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'bridge-cli-recovery-'))
+  const config = join(directory, 'bridge.json')
+  const journal = join(directory, 'attempts.txt')
+  const agent = join(directory, 'agent.mjs')
+  const { setTimeout: delay } = await import('node:timers/promises')
+  writeFileSync(agent, `
+import { appendFileSync } from 'node:fs'
+const [journal, task] = process.argv.slice(2)
+appendFileSync(journal, task + '\\n')
+if (task === 'active') {
+  const workerPid = process.ppid
+  setInterval(() => { if (process.ppid !== workerPid) process.exit() }, 50)
+} else {
+  console.log('finished ' + task)
+}
+`)
+  writeFileSync(journal, '')
+  writeFileSync(config, JSON.stringify({
+    database: 'bridge.sqlite',
+    grants: { requester: ['demo'], agent: ['demo'] },
+    commands: {
+      agent: { command: process.execPath, args: [agent, journal], cwd: '.', promptMode: 'argument' },
+    },
+  }))
+  const call = async (tool: string, args: object) =>
+    JSON.parse((await run(process.execPath, [cli, 'call', config, 'requester', tool, JSON.stringify(args)],
+      { timeout: 5000 })).stdout).task
+  const delegate = (prompt: string) => call('delegate_task', { project: 'demo', target: 'agent', prompt, key: prompt })
+  const workerArgs = [cli, 'worker', config, '--once']
+  try {
+    const active = await delegate('active')
+    const child = spawn(process.execPath, workerArgs, { stdio: 'ignore' })
+    const closed = new Promise<void>(resolve => child.once('close', () => resolve()))
+    let queued
+    try {
+      for (let attempt = 0; attempt < 100 && !readFileSync(journal, 'utf8'); attempt++) await delay(50)
+      assert.equal(readFileSync(journal, 'utf8'), 'active\n')
+      const claimed = await call('task_get', { id: active.id })
+      assert.equal(claimed.status, 'running')
+      queued = await delegate('queued')
+      await assert.rejects(run(process.execPath, workerArgs, { timeout: 5000 }), /worker already running/)
+      assert.equal((await call('task_get', { id: active.id })).status, 'running')
+    } finally {
+      child.kill('SIGKILL')
+      await closed
+    }
+    await run(process.execPath, workerArgs, { timeout: 5000 })
+    assert.equal((await call('task_get', { id: active.id })).status, 'interrupted')
+    const finished = await call('task_get', { id: queued.id })
+    assert.equal(finished.status, 'succeeded')
+    assert.equal(finished.result?.trim(), 'finished queued')
+    assert.equal(readFileSync(journal, 'utf8'), 'active\nqueued\n')
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }
