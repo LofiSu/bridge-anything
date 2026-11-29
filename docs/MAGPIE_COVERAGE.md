@@ -2,7 +2,7 @@
 
 The [inventory](inventory/magpie-agents.json) tracks all 96 statically
 registered built-in constructors from Magpie commit
-[`e6cfc43`](https://github.com/yetone/magpie/blob/e6cfc4335ba4019dd48b89c6c4417e41b20980e1/internal/agent/agents.go).
+[`8137fd6`](https://github.com/yetone/magpie/blob/8137fd64c5bdc043539d8120b8773de0113f1d04/internal/agent/agents.go).
 Magpie can add profile variants and plugin agents at runtime. Those entries
 must be inventoried where installed; each registered Bridge identity still
 gets its own connection. The inventory is a coverage checklist.
@@ -155,8 +155,9 @@ targets one Magpie agent and marks the entry local to this machine. Review
 the arguments before running a registration, then verify the connection
 in that agent.
 
-The inventory also records 43 literal Agent IDs with a direct MCP file
-mapping in the pinned Magpie Library source. This count excludes dynamic
+The inventory also records 44 literal Agent IDs with an MCP file mapping
+in the pinned Magpie Library source. This includes PI-Desktop and the
+`omp` mapping delegated to its profile-aware helper. This count excludes dynamic
 profiles, plugins, aliases, shared configurations and WSL targets. It
 describes configuration paths; each Agent still needs a connection check.
 The planner accepts profile IDs such as `hermes#profile-name`. Magpie
