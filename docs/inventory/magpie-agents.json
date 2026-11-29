@@ -192,7 +192,7 @@
     },
     {
       "constructor": "miniq",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "cli-contract-fixture-native-pending"
     },
     {
       "constructor": "paimon",

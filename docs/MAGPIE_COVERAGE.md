@@ -2643,3 +2643,26 @@ delegation remain unverified.
 
 [OpenBot MCP connector contract](https://github.com/nightly-labs/openbot/blob/00e49e3d7597d646a6ba44f5639a904e64a55a02/packages/contracts/src/ipc-mcp-servers.ts) ·
 [Magpie OpenBot integration](https://usemagpie.ai/docs/openbot)
+
+### miniQ
+
+In miniQ's MCP settings, add a stdio server named `bridge`. Set its
+command to the absolute Node.js executable and its arguments to the
+absolute Bridge CLI path, `mcp`, the absolute Bridge configuration
+path, and `miniq`. Give that Bridge principal a grant to the project.
+The desktop form splits its argument field on whitespace, so use
+paths without spaces for this form.
+
+For delegation, set the Worker target's `preset` to `miniq`,
+`command` to the absolute miniQ CLI executable, and `cwd` to the
+intended project directory. The preset uses `miniq exec -` with the
+task on stdin and returns the final answer from stdout. It keeps miniQ's
+default unattended approval behavior.
+
+The connector and command were checked against the upstream source and
+the command preset has a fixture. Native miniQ MCP delivery and Worker
+execution remain unverified. The upstream release inspected for this
+check only provided a Windows installer.
+
+[miniQ desktop MCP form](https://github.com/LeadingThink/miniQ/blob/46d70809df120e20da2cc3e2a40fec931ab26155/apps/desktop/src/components/Mcp.tsx) ·
+[miniQ CLI argument contract](https://github.com/LeadingThink/miniQ/blob/46d70809df120e20da2cc3e2a40fec931ab26155/crates/miniq-cli/src/args.rs)

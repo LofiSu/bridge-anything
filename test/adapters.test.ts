@@ -187,3 +187,7 @@ test('Open Code Review binds delegated context to its background option', () => 
     promptMode: 'argument', promptFlag: '--background=',
   })
 })
+
+test('miniQ runs the delegated prompt over stdin with default unattended permissions', () => {
+  assert.deepEqual(cliPreset('miniq'), { args: ['exec', '-'], promptMode: 'stdin' })
+})
