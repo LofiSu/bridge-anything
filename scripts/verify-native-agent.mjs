@@ -11,8 +11,8 @@ import { cliPreset } from '../src/adapters/cli-presets.ts'
 import { Bridge } from '../src/core/bridge.ts'
 
 const [target, binary, profileOption] = process.argv.slice(2)
-if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'opencode-acp-mcp', 'dsh', 'dsh-mcp', 'dsh-acp-mcp', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'hermes-acp-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy', 'codebuddy-mcp', 'cline', 'cline-mcp', 'zcode', 'zcode-mcp', 'crush', 'crush-mcp', 'vibe', 'vibe-acp', 'vibe-acp-mcp', 'vibe-acp-inbox', 'vibe-mcp', 'copilot-acp', 'copilot-mcp', 'copilot-memory', 'openclaw', 'openclaw-mcp', 'jcode', 'jcode-mcp', 'stepcode-mcp', 'mimocode-mcp', 'mimocode-acp-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
-  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|opencode-acp-mcp|dsh|dsh-mcp|dsh-acp-mcp|pi|pi-mcp|hermes|hermes-mcp|hermes-acp-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline|cline-mcp|zcode|zcode-mcp|crush|crush-mcp|vibe|vibe-acp|vibe-acp-mcp|vibe-acp-inbox|vibe-mcp|copilot-acp|copilot-mcp|copilot-memory|openclaw|openclaw-mcp|jcode|jcode-mcp|stepcode-mcp|mimocode-mcp|mimocode-acp-mcp> <absolute-agent-bin> [--named-profile|--grok-app]')
+if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'opencode-acp-mcp', 'dsh', 'dsh-mcp', 'dsh-acp-mcp', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'hermes-acp-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy', 'codebuddy-mcp', 'cline', 'cline-mcp', 'zcode', 'zcode-mcp', 'crush', 'crush-mcp', 'vibe', 'vibe-acp', 'vibe-acp-mcp', 'vibe-acp-inbox', 'vibe-mcp', 'copilot-acp', 'copilot-mcp', 'copilot-memory', 'openclaw', 'openclaw-mcp', 'jcode', 'jcode-mcp', 'stepcode-mcp', 'mimocode-mcp', 'mimocode-acp-mcp', 'prime-agent'].includes(target) || !binary || !isAbsolute(binary)) {
+  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|opencode-acp-mcp|dsh|dsh-mcp|dsh-acp-mcp|pi|pi-mcp|hermes|hermes-mcp|hermes-acp-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline|cline-mcp|zcode|zcode-mcp|crush|crush-mcp|vibe|vibe-acp|vibe-acp-mcp|vibe-acp-inbox|vibe-mcp|copilot-acp|copilot-mcp|copilot-memory|openclaw|openclaw-mcp|jcode|jcode-mcp|stepcode-mcp|mimocode-mcp|mimocode-acp-mcp|prime-agent> <absolute-agent-bin> [--named-profile|--grok-app]')
 }
 const stepWorkerMcp = target === 'stepcode-mcp'
 const mimoWorkerMcp = target === 'mimocode-mcp'
@@ -373,6 +373,7 @@ context_window = 16000
       DEEPSEEK_BASE_URL: new URL(endpoint).origin,
       NO_PROXY: '127.0.0.1,localhost',
     },
+    'prime-agent': { HOME: profile, PRIME_AGENT_CODING_AGENT_DIR: join(profile, 'agent'), NO_PROXY: '127.0.0.1,localhost' },
     mimocode: {
       HOME: profile, XDG_CONFIG_HOME: profile, XDG_DATA_HOME: profile,
       XDG_CACHE_HOME: profile, XDG_STATE_HOME: profile, NO_PROXY: '127.0.0.1,localhost',
@@ -395,7 +396,7 @@ context_window = 16000
       }),
     },
   }[agent]
-  const preset = { 'mimocode-mcp': 'mimocode', pi: 'pi', hermes: 'hermes', grok: 'grok-build', gemini: 'gemini', codebuddy: 'codebuddy', cline: 'cline', crush: 'crush', zcode: 'zcode', vibe: 'vibe', openclaw: 'openclaw', jcode: 'jcode' }[target]
+  const preset = { 'prime-agent': 'prime-agent', 'mimocode-mcp': 'mimocode', pi: 'pi', hermes: 'hermes', grok: 'grok-build', gemini: 'gemini', codebuddy: 'codebuddy', cline: 'cline', crush: 'crush', zcode: 'zcode', vibe: 'vibe', openclaw: 'openclaw', jcode: 'jcode' }[target]
   const args = { 'copilot-acp': ['--acp', '--disable-builtin-mcps'], 'vibe-acp': [], 'vibe-acp-mcp': [], 'vibe-acp-inbox': [], qwen: ['--acp'], dsh: ['--profile', 'acp'], 'dsh-acp-mcp': ['--profile', 'acp'], 'grok-acp': ['--no-auto-update', 'agent', 'stdio'] }[target] ?? ['acp']
   const separateProject = workerMcp || agent === 'mimocode'
   const project = separateProject ? join(directory, 'project') : directory
@@ -452,6 +453,17 @@ context_window = 16000
       '--no-update', 'provider', 'add', 'fixture', '--base-url', endpoint,
       '--model', 'gpt-4o-mini', '--no-api-key', '--set-default',
     ], { cwd: directory, env: { PATH: process.env.PATH, ...env }, timeout: timeoutMs })
+  }
+  if (agent === 'prime-agent') {
+    const agentDir = env.PRIME_AGENT_CODING_AGENT_DIR
+    mkdirSync(agentDir)
+    writeFileSync(join(agentDir, 'models.json'), JSON.stringify({
+      providers: { fixture: { baseUrl: endpoint, apiKey: 'synthetic-fixture',
+        api: 'openai-completions', models: [{ id: 'gpt-4o-mini', name: 'Fixture' }] } },
+    }))
+    writeFileSync(join(agentDir, 'settings.json'), JSON.stringify({
+      defaultProvider: 'fixture', defaultModel: 'gpt-4o-mini',
+    }))
   }
   bridge = new Bridge(database, grants, [principal])
   if (verifyInbox) inboxMessage = bridge.send('peer', 'smoke', principal, messageBody, 'seed')
