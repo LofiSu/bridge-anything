@@ -2899,8 +2899,10 @@ v0.1.187 server with its simulated Claude engine, created a bot-scoped
 API key, delegated through Bridge, and verified the reply after
 reopening SQLite. The same server registered and started Bridge as a
 stdio connector and discovered `send_message`, `inbox_list`, and
-`reply` through the native MCP host. Model-driven MCP dispatch in an
-OpenMausBot session and hosted model execution remain unverified.
+`reply` through the native MCP host. A regular conversation then used
+the simulated engine to dispatch `send_message` to Bridge over stdio.
+The recipient inbox contained exactly one message from the OpenMausBot
+principal. Hosted model execution remains unverified.
 
 [OpenMausBot Bot API](https://github.com/milind-soni/OpenMausBot/blob/HEAD/docs/bot-api.md) ·
 [OpenMausBot custom MCP servers](https://github.com/milind-soni/OpenMausBot/blob/HEAD/docs/custom-mcp-servers.md)
