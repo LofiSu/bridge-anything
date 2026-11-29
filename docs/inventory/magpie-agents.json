@@ -384,7 +384,7 @@
     },
     {
       "constructor": "lody",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "upstream-mcp-configuration"
     }
   ],
   "additionalScopes": [
