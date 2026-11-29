@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFile, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
@@ -10,7 +10,8 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { Bridge } from '../dist/core/bridge.js'
 
-const [binary] = process.argv.slice(2)
+const [binary, option] = process.argv.slice(2)
+const probeDispatch = option === '--probe-dispatch'
 assert.ok(binary && isAbsolute(binary), 'Pass the absolute Penguin executable path')
 const dir = mkdtempSync(join(tmpdir(), 'bridge-penguin-'))
 const workspace = join(dir, 'workspace')
@@ -24,29 +25,41 @@ const prompt = 'Perform the Bridge Penguin acceptance task'
 const answer = 'Penguin completed the Bridge task'
 const env = { HOME: dir, PENGUIN_HOME: dir, PATH: process.env.PATH }
 let sawPrompt = false
+let receipt
+let modelRequests = 0
 const model = createServer(async (request, response) => {
-  if (request.method !== 'POST' || request.url !== '/v1/responses') return response.writeHead(404).end()
+  if (request.method !== 'POST' || request.url !== '/v1/chat/completions') return response.writeHead(404).end()
   let body = ''
   for await (const chunk of request) body += chunk
   sawPrompt ||= body.includes(prompt)
-  const metadata = { id: 'resp_bridge', object: 'response', created_at: 1,
-    model: 'fixture', status: 'completed', usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 } }
-  const part = { type: 'output_text', text: answer, annotations: [] }
-  const item = { id: 'msg_bridge', type: 'message', role: 'assistant', status: 'completed', content: [part] }
-  const location = { item_id: item.id, output_index: 0, content_index: 0 }
-  let sequence = 0
-  const event = (type, data) => response.write('event: ' + type + '\ndata: ' +
-    JSON.stringify({ type, sequence_number: sequence++, ...data }) + '\n\n')
+  const payload = JSON.parse(body)
+  modelRequests++
+  const output = payload.messages?.find(message => message.role === 'tool' && message.tool_call_id === 'call_bridge')
+  if (output) receipt = JSON.stringify(output.content)
+  const name = 'mcp__bridge__send_message'
+  const send = !output && payload.tools?.some(tool => tool.function?.name === name)
+  const message = send ? { role: 'assistant', content: null, tool_calls: [{
+    id: 'call_bridge', type: 'function', function: { name, arguments: JSON.stringify({
+      project: 'smoke', recipient: 'peer', body: 'Penguin native MCP delivery', key: 'native-send',
+    }) },
+  }] } : { role: 'assistant', content: answer }
+  const reason = send ? 'tool_calls' : 'stop'
+  const base = { id: 'fixture-' + modelRequests, created: 1, model: 'fixture' }
+  const usage = { prompt_tokens: 30, completion_tokens: 10, total_tokens: 40 }
+  if (!payload.stream) {
+    return response.setHeader('content-type', 'application/json').end(JSON.stringify({
+      ...base, object: 'chat.completion', choices: [{ index: 0, message, finish_reason: reason }], usage,
+    }))
+  }
+  const first = send ? { ...message, tool_calls: [{ ...message.tool_calls[0], index: 0 }] } : message
   response.setHeader('content-type', 'text/event-stream')
-  event('response.created', { response: { ...metadata, status: 'in_progress', output: [] } })
-  event('response.output_item.added', { output_index: 0, item: { ...item, status: 'in_progress', content: [] } })
-  event('response.content_part.added', { ...location, part: { ...part, text: '' } })
-  event('response.output_text.delta', { ...location, delta: answer, logprobs: [] })
-  event('response.output_text.done', { ...location, text: answer, logprobs: [] })
-  event('response.content_part.done', { ...location, part })
-  event('response.output_item.done', { output_index: 0, item })
-  event('response.completed', { response: { ...metadata, output: [item] } })
-  response.end()
+  for (const [delta, finish_reason] of [[first, null], [{}, reason]]) {
+    response.write('data: ' + JSON.stringify({
+      ...base, object: 'chat.completion.chunk', choices: [{ index: 0, delta, finish_reason }],
+      ...(finish_reason ? { usage } : {}),
+    }) + '\n\n')
+  }
+  response.end('data: [DONE]\n\n')
 })
 
 let server, closed, bridge
@@ -58,7 +71,7 @@ try {
 default_model = { provider = "fixture", model_id = "fixture" }
 [providers.fixture]
 base_url = "http://127.0.0.1:${model.address().port}/v1"
-client_type = "openai-responses"
+client_type = "openai-chat"
 api_key = "fixture"
 [[models]]
 provider = "fixture"
@@ -70,7 +83,8 @@ max_tokens = 1000
   server = spawn(binary, ['server'], { cwd: workspace, env: { ...env, PORT: '0' },
     stdio: ['ignore', 'ignore', 'inherit'] })
   closed = once(server, 'close')
-  for (let attempt = 0; !existsSync(join(dir, 'server.lock')); attempt++) {
+  const startupFiles = ['server.lock', 'api-token'].map(name => join(dir, name))
+  for (let attempt = 0; !startupFiles.every(path => existsSync(path)); attempt++) {
     assert.ok(attempt < 100 && server.exitCode === null, 'Penguin server did not start')
     await delay(100)
   }
@@ -87,8 +101,47 @@ max_tokens = 1000
   const task = bridge.taskStatus('peer', id)
   assert.equal(task.status, 'succeeded', JSON.stringify(task))
   assert.ok(sawPrompt, 'The local model did not receive the delegated task')
-  assert.equal(task.result?.trim(), answer)
+  assert.equal(task.result?.trim(), answer, 'Unexpected reply after ' + modelRequests + ' model requests')
   console.log('PASS Native Penguin completed a delegated task and Bridge persisted its answer')
+  const { port } = JSON.parse(readFileSync(join(dir, 'server.lock'), 'utf8'))
+  const token = readFileSync(join(dir, 'api-token'), 'utf8').trim()
+  const agentConfig = 'http://localhost:' + port + '/api/projects/default_project/agents/default_agent/config'
+  const entry = { name: 'bridge', config: {
+    command: process.execPath, args: [cli, 'mcp', config, 'penguin'],
+  } }
+  const probe = await fetch(agentConfig + '/mcp-test', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+    body: JSON.stringify(entry),
+    signal: AbortSignal.timeout(15_000),
+  })
+  const discovery = await probe.json()
+  assert.ok(probe.ok, 'Penguin MCP probe returned HTTP ' + probe.status + ' (' +
+    (discovery.error?.code ?? 'no error code') + ')')
+  assert.equal(discovery.ok, true, JSON.stringify(discovery))
+  for (const tool of ['send_message', 'inbox_list', 'reply']) {
+    assert.ok(discovery.tools?.includes('mcp__bridge__' + tool), JSON.stringify(discovery))
+  }
+  console.log('PASS Native Penguin discovered Bridge message tools')
+  if (probeDispatch) {
+    const saved = await fetch(agentConfig, {
+      method: 'PUT',
+      headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      body: JSON.stringify({ config: { mcpServers: [entry] } }),
+      signal: AbortSignal.timeout(15_000),
+    })
+    assert.ok(saved.ok, 'Penguin connector registration returned HTTP ' + saved.status)
+    const delegated = bridge.delegate('peer', 'smoke', 'penguin', 'Send one Bridge message', 'native-mcp')
+    await promisify(execFile)(process.execPath, [cli, 'worker', config, '--once'],
+      { cwd: workspace, env, timeout: 65_000 })
+    assert.equal(bridge.taskStatus('peer', delegated.id).status, 'succeeded')
+    const inbox = bridge.inbox('peer', 'smoke')
+    assert.equal(inbox.length, 1, receipt)
+    assert.equal(inbox[0].sender, 'penguin')
+    assert.equal(inbox[0].body, 'Penguin native MCP delivery')
+    assert.ok(receipt?.includes(inbox[0].id), 'Penguin model must receive the persisted message ID')
+    console.log('PASS Native Penguin dispatched a Bridge message and received its persisted receipt')
+  }
 } finally {
   server?.kill()
   await closed?.catch(() => {})
