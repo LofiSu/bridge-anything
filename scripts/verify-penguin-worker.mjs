@@ -79,6 +79,17 @@ max_tokens = 1000
     command: process.execPath, args: [adapter, binary], promptMode: 'argument',
     cwd: workspace, timeoutMs: 60_000, inheritEnv: Object.keys(env),
   } } }), { mode: 0o600 })
+  bridge = new Bridge(database, grants, ['penguin'])
+  const { id } = bridge.delegate('peer', 'smoke', 'penguin', prompt, 'native')
+  await promisify(execFile)(process.execPath, [cli, 'worker', config, '--once'],
+    { cwd: workspace, env, timeout: 65_000 })
+  bridge.close()
+  bridge = new Bridge(database, grants, ['penguin'])
+  const task = bridge.taskStatus('peer', id)
+  assert.equal(task.status, 'succeeded', JSON.stringify(task))
+  assert.ok(sawPrompt, 'The local model did not receive the delegated task')
+  assert.equal(task.result?.trim(), answer)
+  console.log('PASS Native Penguin completed a delegated task and Bridge persisted its answer')
   const { port } = JSON.parse(readFileSync(join(dir, 'server.lock'), 'utf8'))
   const token = readFileSync(join(dir, 'api-token'), 'utf8').trim()
   const agentConfig = 'http://localhost:' + port + '/api/projects/default_project/agents/default_agent/config'
@@ -91,24 +102,14 @@ max_tokens = 1000
     body: JSON.stringify(entry),
     signal: AbortSignal.timeout(15_000),
   })
-  assert.ok(probe.ok, 'Penguin MCP probe returned HTTP ' + probe.status)
   const discovery = await probe.json()
+  assert.ok(probe.ok, 'Penguin MCP probe returned HTTP ' + probe.status + ' (' +
+    (discovery.error?.code ?? 'no error code') + ')')
   assert.equal(discovery.ok, true, JSON.stringify(discovery))
   for (const tool of ['send_message', 'inbox_list', 'reply']) {
     assert.ok(discovery.tools?.includes('mcp__bridge__' + tool), JSON.stringify(discovery))
   }
   console.log('PASS Native Penguin discovered Bridge message tools')
-  bridge = new Bridge(database, grants, ['penguin'])
-  const { id } = bridge.delegate('peer', 'smoke', 'penguin', prompt, 'native')
-  await promisify(execFile)(process.execPath, [cli, 'worker', config, '--once'],
-    { cwd: workspace, env, timeout: 65_000 })
-  bridge.close()
-  bridge = new Bridge(database, grants, ['penguin'])
-  const task = bridge.taskStatus('peer', id)
-  assert.equal(task.status, 'succeeded', JSON.stringify(task))
-  assert.ok(sawPrompt, 'The local model did not receive the delegated task')
-  assert.equal(task.result?.trim(), answer)
-  console.log('PASS Native Penguin completed a delegated task and Bridge persisted its answer')
 } finally {
   server?.kill()
   await closed?.catch(() => {})
