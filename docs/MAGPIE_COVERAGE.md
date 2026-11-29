@@ -3153,6 +3153,28 @@ Live provider execution remains unverified.
 
 [Mister Morph MCP documentation](https://github.com/quailyquaily/mistermorph/blob/v0.3.151/web/vitepress/docs/guide/mcp.md)
 
+### NewMax desktop
+
+In NewMax, open **Extensions → MCP**, add a server named `bridge`, and
+choose stdio. Use the absolute path to Node as the command and enter four
+arguments in order:
+
+```json
+["/absolute/path/to/bridge-cli.js", "mcp", "/absolute/path/to/bridge.json", "newmax"]
+```
+
+Grant the `newmax` identity access to the Bridge project before enabling the
+server. NewMax checks initialization and tool discovery when it enables a
+server. In a conversation, mention the `bridge` server to load its tools.
+For a smoke test, call `inbox_list` in a granted project, send a message to
+a second Bridge identity, and reply from that identity.
+
+This is the documented desktop registration path. Native NewMax discovery,
+message delivery, and Worker delegation remain unverified.
+
+[NewMax MCP administration](https://newmax.cc/docs/features/settings#mcp-管理) ·
+[NewMax MCP transport fields](https://www.newmax.cc/docs/features/skills-mcp)
+
 ### Zoo Code
 
 Register Bridge under `mcpServers` in Zoo Code's `.roo/mcp.json` or its
