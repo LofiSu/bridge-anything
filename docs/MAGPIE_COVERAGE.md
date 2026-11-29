@@ -1533,3 +1533,17 @@ discovery and dispatch remain pending for this version.
 
 [DimAgent ACP documentation](https://www.dimcode.dev/en/docs/acp/) ·
 [DimAgent CLI documentation](https://dimagent.com/en/docs/cli/)
+
+To distinguish MCP transport and discovery failures, run the stdio
+probe using the installed DimCode binary.
+
+```sh
+pnpm build
+node scripts/probe-dimcode-mcp.mjs /absolute/path/to/dim
+```
+
+On DimCode 0.5.35 the probe negotiated MCP 2025-11-25 and observed
+Bridge returning 11 tools to `tools/list`. DimCode reported zero tools.
+The probe exits nonzero when the counts disagree. In a separate
+diagnostic run DimCode also reported zero when the relay returned only
+one minimal tool.
