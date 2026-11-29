@@ -2524,9 +2524,18 @@ result.
 
 The official macOS ARM64 Open Code Review 1.14.4 binary completed a
 Bridge delegation for a one-file synthetic Git diff. The loopback
-scripted model received the exact delegated background, and Bridge
-persisted a completed JSON report showing one reviewed file. Direct
-OCR-to-Bridge MCP dispatch and hosted model execution remain unverified.
+scripted model received the exact delegated background, including its
+leading dashes. After reopening SQLite, Bridge read a completed JSON
+report showing one reviewed file. To reproduce:
+
+```sh
+pnpm build
+node scripts/verify-ocr-worker.mjs /absolute/path/to/ocr
+```
+
+The script creates a disposable Git repository and configures a local
+fixture provider. Direct OCR-to-Bridge MCP dispatch and hosted model
+execution remain unverified.
 
 [Open Code Review CLI reference](https://github.com/alibaba/open-code-review/blob/main/pages/src/content/docs/en/cli-reference.md) ·
 [Open Code Review provider configuration](https://github.com/alibaba/open-code-review/blob/main/pages/src/content/docs/en/configuration.md)
