@@ -1,0 +1,32 @@
+name: Native K-brain
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/kbrain-native.yml'
+      - 'scripts/verify-kbrain-worker.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  kbrain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Download and verify the upstream executable
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          origin=https://github.com/Stack-Cairn/K-brain/releases/download/v0.107.50
+          curl -fsSLO "$origin/k-brain-linux-x64"
+          curl -fsSLO "$origin/SHA256SUMS"
+          grep -E '  k-brain-linux-x64$' SHA256SUMS | sha256sum -c -
+          chmod +x k-brain-linux-x64
+      - run: node scripts/verify-kbrain-worker.mjs "$RUNNER_TEMP/k-brain-linux-x64"
