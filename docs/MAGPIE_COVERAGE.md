@@ -2236,3 +2236,45 @@ node scripts/verify-orca-worker.mjs /absolute/path/to/orca /absolute/path/to/tes
 This opens a chat on the local Orca host, then checks that the exact
 random marker survives reopening the isolated Bridge database. A
 completed transcript containing only a provider notice fails the check.
+
+### AionUi
+
+In AionUi's MCP settings, add a stdio server with the absolute Node
+executable as its command. Set the arguments to the absolute Bridge CLI
+path, `mcp`, the absolute Bridge configuration path, and `aionui`. Grant
+the corresponding Bridge principal access to the intended project.
+Configure a distinct principal for each underlying Agent whose messages
+need separate attribution.
+
+The official macOS arm64 AionCore v0.2.2 binary passed the native
+`config mcp test-connection` check in a temporary loopback-only instance.
+It discovered 11 tools, including messaging, shared memory, and
+delegation. The same probe passed over Streamable HTTP using the
+`http` transport type and the bearer credential for `aionui`. The
+credential-free probe was rejected. To reproduce, build Bridge and run
+the following with
+`AIONUI_BASE_URL`, `AIONUI_CONVERSATION_ID`, and `AIONUI_USER_ID` set for
+a local AionCore test instance on the same machine:
+
+```sh
+pnpm build
+node scripts/verify-aionui-mcp.mjs /absolute/path/to/aioncore
+```
+
+A separate check in an isolated AionCore v0.2.2 instance created the
+stdio connector with `config mcp servers create`, enabled it using
+`config mcp servers toggle`, and read it back using
+`config mcp servers list`. The active connector retained the
+`aionui` principal in its arguments. The CLI accepts a JSON object with
+`name` and `transport` on stdin for creation and a JSON object with the
+returned `server_id` for toggling. Inspect the enabled state before
+toggling an existing connector.
+
+A tool dispatch from an AionUi Agent session and Bridge Worker execution
+through AionUi remain unverified. The native `session send-message`
+command needs an AionUi-issued conversation runtime token. Its receipt
+reports delivery or queueing. Reading a correlated model reply requires
+additional verification.
+
+[AionUi MCP configuration](https://github.com/iOfficeAI/AionUi/wiki/MCP-Configuration-Guide) ·
+[AionCore v0.2.2 release](https://github.com/iOfficeAI/AionCore/releases/tag/v0.2.2)
