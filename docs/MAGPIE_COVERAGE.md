@@ -1753,3 +1753,30 @@ Cherry Studio's Unified Gateway exposes model capabilities, so this
 test does not use it as an interface for delegating into a Cherry Agent.
 
 [Cherry Studio MCP setup](https://www.cherryai.com/docs/en/advanced-basic/extensions/mcp/)
+
+### Kiro Crew
+
+Run a configured Kiro Crew gateway on the Worker host and grant a
+dedicated `kiro-crew` principal access to the Bridge project. Set the
+target's command to the absolute `kirocrew` executable and its preset to
+`kiro-crew`. The preset calls `spawn run` in foreground mode and saves
+the result it prints. For an explicitly selected Crew agent, use a
+custom target with `promptMode: "argument"` and
+`args: ["spawn", "run", "--agent", "your-agent", "--"]`. Pass the Crew
+environment needed to find the intended local gateway and workspace.
+A Bridge task cancellation terminates the local CLI. A run already
+submitted to the gateway may continue there.
+
+In the Crew dashboard's **MCP Servers** page, add a stdio connector with
+the absolute Node executable and these arguments:
+
+```json
+["/absolute/path/to/bridge-anything/dist/cli.js", "mcp", "/absolute/path/to/bridge.json", "kiro-crew"]
+```
+
+Enable it for the selected Crew agent under its existing tool permission
+policy. The preset is covered by offline command construction tests.
+Native gateway execution and an MCP round trip remain pending.
+
+[Kiro Crew command parser](https://github.com/kirodotdev/KiroCrew/blob/main/src/kiro_crew/cli_parser_agent.py) ·
+[Kiro Crew MCP integrations](https://kiro.dev/docs/crew/capabilities/mcp-tools/)
