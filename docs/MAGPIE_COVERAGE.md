@@ -1732,3 +1732,24 @@ node scripts/verify-vscode-mcp.mjs
 
 [VS Code MCP configuration](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) ·
 [Magpie editor variants](https://github.com/yetone/magpie/blob/6dcac2a08bef7ff03ff0c4e7876ff2b8117cf1b8/internal/agent/vscode.go)
+
+### Cherry Studio
+
+In Cherry Studio, open **Settings → MCP → MCP Servers → Add → Import from
+JSON** and paste the generated `mcpServers` object. Bind the resulting
+server to the test Agent, choose a model that supports tool calls, and
+send the prompt produced by the fixture.
+
+```sh
+node scripts/verify-workbuddy.mjs prepare cherry-studio
+node scripts/verify-workbuddy.mjs check /absolute/path/to/generated-fixture
+```
+
+The connector runs Bridge's stdio MCP server under the dedicated
+`cherry-studio` principal. The SDK fixture discovered all 11 tools and
+verified that the reply appears once in the peer's inbox in the original
+conversation. Native desktop execution and delegation remain pending.
+Cherry Studio's Unified Gateway exposes model capabilities, so this
+test does not use it as an interface for delegating into a Cherry Agent.
+
+[Cherry Studio MCP setup](https://www.cherryai.com/docs/en/advanced-basic/extensions/mcp/)
