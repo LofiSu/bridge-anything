@@ -32,13 +32,12 @@ jobs:
             const dir = process.env.DEVECO_CONFIG_DIR;
             const config = join(dir, "bridge.json");
             writeFileSync(config, JSON.stringify({ database: join(dir, "bridge.sqlite"), grants: { deveco: ["smoke"] } }));
-            writeFileSync(join(dir, "deveco.json"), JSON.stringify({ mcp: { bridge: {
+            writeFileSync(join(dir, "deveco.jsonc"), JSON.stringify({ mcp: { bridge: {
               type: "local", enabled: true,
               command: [process.execPath, resolve("src/cli.ts"), "mcp", config, "deveco"],
             } } }));
           '
           "$RUNNER_TEMP/deveco/node_modules/.bin/deveco" mcp list | tee "$RUNNER_TEMP/deveco-mcp.log"
-          grep -i 'bridge' "$RUNNER_TEMP/deveco-mcp.log"
-          grep -i 'connected' "$RUNNER_TEMP/deveco-mcp.log"
+          grep -iE 'bridge.*[[:space:]]connected([[:space:]]|$)' "$RUNNER_TEMP/deveco-mcp.log"
       - name: Verify ACP delegation and message persistence
         run: node scripts/verify-native-agent.mjs deveco-acp-mcp "$RUNNER_TEMP/deveco/node_modules/.bin/deveco"

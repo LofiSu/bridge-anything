@@ -401,7 +401,11 @@ context_window = 16000
   }[agent]
   if (target === 'deveco-acp-mcp') {
     env.DEVECO_CONFIG_DIR = profile
-    writeFileSync(join(profile, 'deveco.json'), env.OPENCODE_CONFIG_CONTENT)
+    const settings = JSON.parse(env.OPENCODE_CONFIG_CONTENT)
+    Object.assign(settings.provider.fixture.models['gpt-4o-mini'], {
+      id: 'gpt-4o-mini', tool_call: true, limit: { context: 16000, output: 1000 },
+    })
+    writeFileSync(join(profile, 'deveco.jsonc'), JSON.stringify(settings))
     delete env.OPENCODE_CONFIG_CONTENT
   }
   const preset = { 'prime-agent': 'prime-agent', 'mimocode-mcp': 'mimocode', pi: 'pi', hermes: 'hermes', grok: 'grok-build', gemini: 'gemini', codebuddy: 'codebuddy', cline: 'cline', crush: 'crush', zcode: 'zcode', vibe: 'vibe', openclaw: 'openclaw', jcode: 'jcode' }[target]
