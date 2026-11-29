@@ -1812,9 +1812,13 @@ node scripts/verify-workbuddy.mjs check /absolute/path/to/generated-fixture
 The connector runs Bridge's stdio MCP server under the dedicated
 `cherry-studio` principal. The SDK fixture discovered all 11 tools and
 verified that the reply appears once in the peer's inbox in the original
-conversation. Native desktop execution and delegation remain pending.
-Cherry Studio's Unified Gateway exposes model capabilities, so this
-test does not use it as an interface for delegating into a Cherry Agent.
+conversation. Linux CI also ran Cherry Studio's own stdio connection at
+`835beb3` against two Bridge identities. It discovered the tools, sent
+a message, and read the correlated reply. The test uses the upstream
+test harness for Electron. Model-driven desktop execution and delegation
+into a Cherry Agent remain unverified.
+
+[Native Cherry Studio acceptance run](https://github.com/LofiSu/bridge-anything/actions/runs/46291647180)
 
 [Cherry Studio MCP setup](https://www.cherryai.com/docs/en/advanced-basic/extensions/mcp/)
 
