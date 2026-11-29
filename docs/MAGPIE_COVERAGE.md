@@ -2076,7 +2076,14 @@ preset passes one task via `--single=` and captures plain output.
 The official SHA-256-verified macOS arm64 Kigi 0.1.20 registered and
 listed Bridge in an isolated home. The same CLI completed a delegated
 Worker task with a local scripted Chat Completions endpoint and Bridge
-saved the reply. Native tool dispatch and hosted execution remain pending.
+saved the reply. In a separate headless turn, the native MCP tool
+dispatched a message as `kigi`. The local model received the exact message
+ID found in the peer inbox. The fixture allows the one named send tool.
+Hosted model execution remains pending.
+
+```sh
+node scripts/verify-native-agent.mjs kigi-mcp /absolute/path/to/kigi
+```
 
 [Kigi CLI](https://www.kigicli.dev/) ·
 [Kigi 0.1.20](https://github.com/ZacharyZhang-NY/Kigi-CLI/releases/tag/v0.1.20)
