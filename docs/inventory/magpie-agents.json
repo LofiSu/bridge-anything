@@ -312,7 +312,7 @@
     },
     {
       "constructor": "liveAgent",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-kbrain-acp-mcp-dispatch-and-fixture-worker"
     },
     {
       "constructor": "raycast",

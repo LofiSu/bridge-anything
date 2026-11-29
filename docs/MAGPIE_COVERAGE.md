@@ -2939,3 +2939,30 @@ principal. Hosted model execution remains unverified.
 
 [OpenMausBot Bot API](https://github.com/milind-soni/OpenMausBot/blob/HEAD/docs/bot-api.md) ·
 [OpenMausBot custom MCP servers](https://github.com/milind-soni/OpenMausBot/blob/HEAD/docs/custom-mcp-servers.md)
+
+### LiveAgent and K-brain
+
+LiveAgent uses K-brain as its agent engine. Grant the Bridge principal
+`liveagent` access to the project. In the intended K-brain profile, use
+the native MCP commands to register the stdio connector:
+
+```sh
+kn mcp add bridge -- /absolute/path/to/node /absolute/path/to/bridge-cli.js mcp /absolute/path/to/bridge.json liveagent
+kn mcp test bridge
+```
+
+Set `LIVEAGENT_HOME` to the intended profile when using a non-default data
+directory. K-brain v0.107.50 discovered 11 Bridge tools. Its headless
+`run` completed a task against a loopback model. For headless delegation,
+configure the Worker with the K-brain executable, `promptMode: "argument"`,
+and `args: ["run", "--quiet", "--no-session", "--"]`.
+
+For model-driven MCP calls, the native test used an ACP session with a
+stdio server supplied in `acpMcpServers`. K-brain connects that server
+asynchronously after session creation. The acceptance waits before
+prompting, then checks that the model receives the same message ID that
+Bridge persisted in the peer inbox. LiveAgent desktop and hosted model
+execution remain unverified.
+
+[K-brain CLI and MCP documentation](https://github.com/Stack-Cairn/K-brain/blob/v0.107.50/README.md) ·
+[Native acceptance](https://github.com/LofiSu/bridge-anything/actions/runs/46276226168)
