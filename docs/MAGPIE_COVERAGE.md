@@ -3140,8 +3140,8 @@ mailboxes. Live provider execution remains unverified.
 ### Mister Morph
 
 Set the Bridge Worker command to the `morph` executable with
-`args: ["run", "--config", "/absolute/path/to/morph.yaml"]` and
-`promptMode: "stdin"`. Add a Bridge stdio server to Morph's `mcp.servers`
+`args: ["run", "--config", "/absolute/path/to/morph.yaml", "--"]` and
+`promptMode: "argument"`. Add a Bridge stdio server to Morph's `mcp.servers`
 using the Bridge CLI arguments `mcp /absolute/path/to/bridge.json morph`.
 Grant the `morph` identity access to the intended project.
 

@@ -65,8 +65,8 @@ try {
     }))
     return [principal, {
       command: launcher, cwd: home, args: [diagnostics, morph, 'run', '--config', runtimeConfig, '--state-dir', state,
-        '--no-workspace', '--skills-enabled=false', '--log-level', 'error'],
-      promptMode: 'stdin', timeoutMs: 30_000, inheritEnv: ['HOME', 'PATH', 'NO_PROXY'],
+        '--no-workspace', '--skills-enabled=false', '--log-level', 'error', '--'],
+      promptMode: 'argument', timeoutMs: 30_000, inheritEnv: ['HOME', 'PATH', 'NO_PROXY'],
     }]
   }))
   writeFileSync(config, JSON.stringify({ database, grants, commands }))
