@@ -308,7 +308,7 @@
     },
     {
       "constructor": "newMax",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "documented-stdio-mcp-native-pending"
     },
     {
       "constructor": "liveAgent",
