@@ -9,13 +9,14 @@ const [operation, value, extra] = process.argv.slice(2)
 const editions = {
   workbuddy: { project: 'workbuddy-smoke', marker: 'BRIDGEWORKBUDDYOK', type: 'stdio' },
   'workbuddy-ai': { project: 'workbuddy-smoke', marker: 'BRIDGEWORKBUDDYOK', type: 'stdio' },
+  raycast: { project: 'raycast-smoke', marker: 'BRIDGERAYCASTOK', type: 'stdio' },
   obsidian: { project: 'obsidian-smoke', marker: 'BRIDGEOBSIDIANOK' },
   'cherry-studio': { project: 'cherry-studio-smoke', marker: 'BRIDGECHERRYSTUDIOOK', type: 'stdio' },
 }
 const validPrepare = operation === 'prepare' && Object.hasOwn(editions, value ?? 'workbuddy')
 const validCheck = operation === 'check' && Boolean(value)
 if (extra !== undefined || (!validPrepare && !validCheck)) {
-  throw new Error('Usage: node scripts/verify-workbuddy.mjs prepare [workbuddy|workbuddy-ai|obsidian|cherry-studio] | check <fixture-directory>')
+  throw new Error('Usage: node scripts/verify-workbuddy.mjs prepare [workbuddy|workbuddy-ai|obsidian|cherry-studio|raycast] | check <fixture-directory>')
 }
 const directory = operation === 'prepare' ? mkdtempSync(join(tmpdir(), 'bridge-workbuddy-')) : value
 const database = join(directory, 'bridge.sqlite')
