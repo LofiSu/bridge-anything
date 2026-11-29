@@ -1,0 +1,28 @@
+name: Native Pi
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/pi-native.yml'
+      - 'scripts/verify-native-agent.mjs'
+      - 'src/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  interoperability:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: npm install --prefix "$RUNNER_TEMP/pi" --no-audit --no-fund @earendil-works/pi-coding-agent@1.7.0
+      - run: |
+          pi="$RUNNER_TEMP/pi/node_modules/.bin/pi"
+          "$pi" --version | grep -F '1.7.0'
+          node scripts/verify-native-agent.mjs pi "$pi"
+          node scripts/verify-native-agent.mjs pi-mcp "$pi"

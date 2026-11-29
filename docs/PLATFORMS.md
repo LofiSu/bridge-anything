@@ -119,6 +119,7 @@ from Pi and that Pi returned the MCP tool result to the model.
 node scripts/verify-native-agent.mjs pi-mcp /absolute/path/to/pi
 ```
 
+[Native Pi Linux acceptance](https://github.com/LofiSu/bridge-anything/actions/runs/46294509128) ·
 [Pi MCP CLI reference](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/cli.md#mcp-commands)
 
 
