@@ -2659,10 +2659,17 @@ intended project directory. The preset uses `miniq exec -` with the
 task on stdin and returns the final answer from stdout. It keeps miniQ's
 default unattended approval behavior.
 
-The connector and command were checked against the upstream source and
-the command preset has a fixture. Native miniQ MCP delivery and Worker
-execution remain unverified. The upstream release inspected for this
-check only provided a Windows installer.
+Linux CI built the upstream miniQ 0.1.251 daemon at `46d7080`. Its
+native agent discovered `send_message`, requested approval, and called
+Bridge over stdio after approval. Bridge reopened the SQLite database
+and found exactly one message attributed to `miniq` in the peer inbox.
+The acceptance used miniQ's scripted model. A separate test ran the
+official CLI through the Bridge Worker preset against an isolated
+daemon and a loopback Chat Completions model. Bridge reopened SQLite
+and recovered the successful task and its exact answer. Native desktop
+delivery and hosted model execution remain unverified.
+
+[Native Linux acceptance](https://github.com/LofiSu/bridge-anything/actions/runs/46272313340)
 
 [miniQ desktop MCP form](https://github.com/LeadingThink/miniQ/blob/46d70809df120e20da2cc3e2a40fec931ab26155/apps/desktop/src/components/Mcp.tsx) ·
 [miniQ CLI argument contract](https://github.com/LeadingThink/miniQ/blob/46d70809df120e20da2cc3e2a40fec931ab26155/crates/miniq-cli/src/args.rs)
