@@ -60,7 +60,7 @@ try {
   }))
   const diagnostic = join(fixture, 'codely-stderr.txt')
   const wrapper = join(fixture, 'capture-codely')
-  writeFileSync(wrapper, '#!/bin/sh\nexec "$CODELY_FIXTURE_BINARY" "$@" 2>"$CODELY_FIXTURE_STDERR"\n', { mode: 0o700 })
+  writeFileSync(wrapper, '#!/bin/sh\nexec "$CODELY_FIXTURE_BINARY" --auth openai --wire-api chat --model gpt-4o "$@" 2>"$CODELY_FIXTURE_STDERR"\n', { mode: 0o700 })
   const env = {
     HOME: home, CODELY_FIXTURE_BINARY: binary, CODELY_FIXTURE_STDERR: diagnostic, PATH: process.env.PATH, CUSTOM_AUTH: '1', OPENAI_API_KEY: 'fixture',
     OPENAI_BASE_URL: 'http://127.0.0.1:' + model.address().port + '/v1', OPENAI_MODEL: 'gpt-4o',
