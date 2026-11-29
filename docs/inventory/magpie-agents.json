@@ -140,7 +140,7 @@
     },
     {
       "constructor": "dsbot",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "mcp-worker-contract-fixture-native-pending"
     },
     {
       "constructor": "reasonix",

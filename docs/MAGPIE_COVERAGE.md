@@ -2414,3 +2414,39 @@ the scripted model. Hosted model execution remains unverified.
 
 [T3 Code v0.1.13 outside agents and local CLI](https://github.com/pingdotgg/t3code/blob/v0.1.13/docs/user/outside-agents.md) ·
 [T3 Code v0.1.13 CLI result implementation](https://github.com/pingdotgg/t3code/blob/v0.1.13/apps/server/src/cli/thread.ts)
+
+### DS Bot
+
+DS Bot by Fei-Craft runs as an independent desktop app or a DeepSeek
+Harness plugin. Enable its external API on loopback and issue a token
+scoped to the intended Bot with read and message access. The Worker uses
+the authenticated MCP endpoint, starts a background task, polls the
+returned run ID, and saves complete text. It requests cancellation for
+unfinished runs when the Worker stops and rejects runs waiting for human
+input.
+
+```json
+{
+  "ds-bot": {
+    "command": "/absolute/path/to/node",
+    "args": ["/absolute/path/to/bridge-anything/dist/adapters/dsbot-worker.js", "http://127.0.0.1:8080/mcp", "bot-id"],
+    "cwd": "/absolute/path/to/project",
+    "timeoutMs": 135000,
+    "stopGraceMs": 12000,
+    "inheritEnv": ["DSBOT_MCP_TOKEN"]
+  }
+}
+```
+
+Use the actual external API port and supply the token through
+`DSBOT_MCP_TOKEN`. For the reverse direction, the Magpie Library maps
+`ds-bot` to the separate DS Bot home and writes DSH MCP configuration
+to its profile patches. Use the dedicated `ds-bot` Bridge identity.
+
+The DS Bot 0.4.2 plugin installed in an isolated DeepSeek Harness
+0.2.2-rc.5 profile. Worker completion and handling of a human-input
+request passed the offline API contract fixture. Native tool dispatch
+and a real DS Bot task reply remain unverified.
+
+[DS Bot v0.4.2 MCP interface](https://github.com/Fei-Craft/DS-Bot/blob/v0.4.2/ds-bot/src/host/api/mcp.js) ·
+[Magpie DS Bot setup](https://usemagpie.ai/docs/ds-bot)
