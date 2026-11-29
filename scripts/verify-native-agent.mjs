@@ -11,8 +11,8 @@ import { cliPreset } from '../src/adapters/cli-presets.ts'
 import { Bridge } from '../src/core/bridge.ts'
 
 const [target, binary, profileOption] = process.argv.slice(2)
-if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'opencode-acp-mcp', 'dsh', 'dsh-mcp', 'dsh-acp-mcp', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'hermes-acp-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy', 'codebuddy-mcp', 'cline', 'cline-mcp', 'zcode', 'zcode-mcp', 'crush', 'crush-mcp', 'vibe', 'vibe-acp', 'vibe-acp-mcp', 'vibe-acp-inbox', 'vibe-mcp', 'copilot-acp', 'copilot-mcp', 'copilot-memory', 'openclaw', 'openclaw-mcp', 'jcode', 'jcode-mcp', 'stepcode-mcp', 'mimocode-mcp', 'mimocode-acp-mcp', 'prime-agent', 'prime-agent-acp'].includes(target) || !binary || !isAbsolute(binary)) {
-  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|opencode-acp-mcp|dsh|dsh-mcp|dsh-acp-mcp|pi|pi-mcp|hermes|hermes-mcp|hermes-acp-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline|cline-mcp|zcode|zcode-mcp|crush|crush-mcp|vibe|vibe-acp|vibe-acp-mcp|vibe-acp-inbox|vibe-mcp|copilot-acp|copilot-mcp|copilot-memory|openclaw|openclaw-mcp|jcode|jcode-mcp|stepcode-mcp|mimocode-mcp|mimocode-acp-mcp|prime-agent|prime-agent-acp> <absolute-agent-bin> [--named-profile|--grok-app]')
+if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'opencode-acp-mcp', 'dsh', 'dsh-mcp', 'dsh-acp-mcp', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'hermes-acp-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy', 'codebuddy-mcp', 'cline', 'cline-mcp', 'zcode', 'zcode-mcp', 'crush', 'crush-mcp', 'vibe', 'vibe-acp', 'vibe-acp-mcp', 'vibe-acp-inbox', 'vibe-mcp', 'copilot-acp', 'copilot-mcp', 'copilot-memory', 'openclaw', 'openclaw-mcp', 'jcode', 'jcode-mcp', 'stepcode-mcp', 'mimocode-mcp', 'mimocode-acp-mcp', 'prime-agent', 'prime-agent-acp', 'prime-agent-acp-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
+  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|opencode-acp-mcp|dsh|dsh-mcp|dsh-acp-mcp|pi|pi-mcp|hermes|hermes-mcp|hermes-acp-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline|cline-mcp|zcode|zcode-mcp|crush|crush-mcp|vibe|vibe-acp|vibe-acp-mcp|vibe-acp-inbox|vibe-mcp|copilot-acp|copilot-mcp|copilot-memory|openclaw|openclaw-mcp|jcode|jcode-mcp|stepcode-mcp|mimocode-mcp|mimocode-acp-mcp|prime-agent|prime-agent-acp|prime-agent-acp-mcp> <absolute-agent-bin> [--named-profile|--grok-app]')
 }
 const stepWorkerMcp = target === 'stepcode-mcp'
 const mimoWorkerMcp = target === 'mimocode-mcp'
@@ -41,6 +41,7 @@ const prompt = verifyInbox ? 'Read the synthetic inbox, then reply BRIDGE_ACP_OK
 const messageBody = 'Native MCP fixture message'
 let toolResultObserved = false
 let sessionToolResult
+let primeDirectBridgeTools = false
 let inboxMessage
 let promptObserved = false
 let requests = 0
@@ -130,6 +131,7 @@ const server = createServer(async (req, res) => {
   if (verifyMcp) {
     const request = JSON.parse(body)
     const tools = request.tools?.map(tool => tool.function.name) ?? []
+    if (agent === 'prime-agent') primeDirectBridgeTools ||= tools.some(name => name.includes('bridge'))
     const directTool = tools.find(name => (verifyMemory ? /memory_put$/ : /send[_-]message$/).test(name))
     const lookup = request.messages.find(message => message.tool_call_id === 'call_bridge_lookup')
     const input = verifyMemory
@@ -397,7 +399,9 @@ context_window = 16000
     },
   }[agent]
   const preset = { 'prime-agent': 'prime-agent', 'mimocode-mcp': 'mimocode', pi: 'pi', hermes: 'hermes', grok: 'grok-build', gemini: 'gemini', codebuddy: 'codebuddy', cline: 'cline', crush: 'crush', zcode: 'zcode', vibe: 'vibe', openclaw: 'openclaw', jcode: 'jcode' }[target]
-  const args = { 'prime-agent-acp': ['--mode', 'acp'], 'copilot-acp': ['--acp', '--disable-builtin-mcps'], 'vibe-acp': [], 'vibe-acp-mcp': [], 'vibe-acp-inbox': [], qwen: ['--acp'], dsh: ['--profile', 'acp'], 'dsh-acp-mcp': ['--profile', 'acp'], 'grok-acp': ['--no-auto-update', 'agent', 'stdio'] }[target] ?? ['acp']
+  const args = agent === 'prime-agent'
+    ? ['--mode', 'acp', '--offline', '--daemon-socket', join(directory, 'prime.sock')]
+    : { 'copilot-acp': ['--acp', '--disable-builtin-mcps'], 'vibe-acp': [], 'vibe-acp-mcp': [], 'vibe-acp-inbox': [], qwen: ['--acp'], dsh: ['--profile', 'acp'], 'dsh-acp-mcp': ['--profile', 'acp'], 'grok-acp': ['--no-auto-update', 'agent', 'stdio'] }[target] ?? ['acp']
   const separateProject = workerMcp || agent === 'mimocode'
   const project = separateProject ? join(directory, 'project') : directory
   if (separateProject) mkdirSync(project)
@@ -627,6 +631,10 @@ context_window = 16000
       assert.match(String(sessionToolResult), /Tool execution denied by approval callback/)
       assert.equal(bridge.inbox('peer', 'smoke').length, 0)
       console.log(JSON.stringify({ connectorDiscovered: true, writeDenied: true }))
+    } else if (target === 'prime-agent-acp-mcp') {
+      assert.equal(primeDirectBridgeTools, false)
+      assert.equal(bridge.inbox('peer', 'smoke').length, 0)
+      console.log(JSON.stringify({ sessionConnectorAccepted: true, directBridgeTools: false }))
     } else if (sessionMcp || workerMcp) {
       assert.ok(toolResultObserved, 'the agent must return the MCP result to the model')
       const messages = bridge.inbox('peer', 'smoke')
