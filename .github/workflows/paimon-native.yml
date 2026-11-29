@@ -1,0 +1,28 @@
+name: Native Paimon
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/paimon-native.yml'
+      - 'scripts/verify-paimon-worker.mjs'
+      - 'src/adapters/cli-presets.ts'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: python -m pip install 'paimon==0.3.1'
+      - run: node scripts/verify-paimon-worker.mjs "$(command -v paimon)"
