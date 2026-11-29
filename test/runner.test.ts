@@ -149,3 +149,43 @@ test('ACP authenticates only with the explicitly configured advertised method', 
     bridge.close()
   }
 })
+
+test('Worker forces a stuck cleanup to stop and can claim the next task', async () => {
+  const { existsSync, mkdtempSync, rmSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  const { tmpdir } = await import('node:os')
+  const { setTimeout: delay } = await import('node:timers/promises')
+  const directory = mkdtempSync(join(tmpdir(), 'bridge-stop-'))
+  const bridge = new Bridge(':memory:', { alice: ['demo'], fixture: ['demo'] }, ['fixture'])
+  try {
+    const running = bridge.delegate('alice', 'demo', 'fixture', 'wait', 'stuck')
+    const execution = runNext(bridge.tasks, new Map([['fixture', {
+      command: process.execPath,
+      args: ['-e', `
+        const { writeFileSync } = require('node:fs')
+        process.on('SIGTERM', () => writeFileSync('stopping', ''))
+        writeFileSync('ready', '')
+        setInterval(() => {}, 1000)
+      `],
+      cwd: directory, timeoutMs: 5000, stopGraceMs: 150,
+    }]]))
+    const deadline = Date.now() + 3000
+    const ready = join(directory, 'ready')
+    while (!existsSync(ready) && Date.now() < deadline) await delay(20)
+    bridge.cancelTask('alice', running.id)
+    await execution
+    assert.ok(existsSync(ready), 'the fixture started')
+    assert.ok(existsSync(join(directory, 'stopping')), 'SIGTERM reached the stuck cleanup')
+    assert.equal(bridge.taskStatus('alice', running.id).status, 'cancelled')
+
+    const next = bridge.delegate('alice', 'demo', 'fixture', 'next', 'after-cancel')
+    await runNext(bridge.tasks, new Map([['fixture', {
+      command: process.execPath, args: ['-e', 'process.stdin.pipe(process.stdout)'],
+      cwd: directory, timeoutMs: 2000,
+    }]]))
+    assert.equal(bridge.taskStatus('alice', next.id).result, 'next')
+  } finally {
+    bridge.close()
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
