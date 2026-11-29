@@ -118,8 +118,11 @@ max_tokens = 1000
   const { port } = JSON.parse(readFileSync(join(dir, 'server.lock'), 'utf8'))
   const token = readFileSync(join(dir, 'api-token'), 'utf8').trim()
   const agentConfig = 'http://localhost:' + port + '/api/projects/default_project/agents/default_agent/config'
+  const wireAudit = join(dir, 'mcp-wire.jsonl')
+  const wire = fileURLToPath(new URL('./fixtures/penguin-mcp-wire.mjs', import.meta.url))
+  const bridgeArgs = [cli, 'mcp', config, 'penguin']
   const entry = { name: 'bridge', config: {
-    command: process.execPath, args: [cli, 'mcp', config, 'penguin'],
+    command: process.execPath, args: probeDispatch ? [wire, wireAudit, ...bridgeArgs] : bridgeArgs,
   } }
   const probe = await fetch(agentConfig + '/mcp-test', {
     method: 'POST',
@@ -148,7 +151,7 @@ max_tokens = 1000
       { cwd: workspace, env, timeout: 65_000 })
     assert.equal(bridge.taskStatus('peer', delegated.id).status, 'succeeded')
     const inbox = bridge.inbox('peer', 'smoke')
-    assert.equal(inbox.length, 1, JSON.stringify({ returnedArgumentKeys, receipt }))
+    assert.equal(inbox.length, 1, JSON.stringify({ returnedArgumentKeys, receipt, wire: existsSync(wireAudit) ? readFileSync(wireAudit, 'utf8') : null }))
     assert.equal(inbox[0].sender, 'penguin')
     assert.equal(inbox[0].body, 'Penguin native MCP delivery')
     assert.ok(receipt?.includes(inbox[0].id), 'Penguin model must receive the persisted message ID')
