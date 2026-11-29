@@ -2009,8 +2009,17 @@ pnpm build
 node scripts/verify-pi-desktop-worker.mjs /absolute/path/to/mcp-control.json /absolute/path/to/test-project provider-id model-id
 ```
 
-Native Bridge MCP dispatch from a PI-Desktop chat and hosted model
-execution remain unverified.
+The official desktop also loaded the stdio connector under
+`PI_DESKTOP_AGENTS_DIR/servers`. In a separate disposable chat, a
+loopback scripted model activated `mcp_bridge_pi_desktop_send_message`
+via `ToolSearch` and invoked it. The model received a receipt containing
+the exact ID persisted in the peer inbox under `pi-desktop`.
+
+The first probe encountered PI-Desktop's normal approval prompt. The
+successful dispatch used PI-Desktop's explicit session permission mode
+in a disposable profile whose local scripted model only requested the
+test send. The Worker does not configure the approval mode. Hosted
+model execution remains unverified.
 
 [Magpie PI-Desktop entry](https://github.com/yetone/magpie/blob/de0d0831724d269aab12fb78ec48f85f00be18df/internal/agent/pidesktop.go) ·
 [PI-Desktop MCP configuration](https://github.com/vastsa/PI-Desktop/blob/main/docs/spec/07-plugins/01-plugin-system.md) ·

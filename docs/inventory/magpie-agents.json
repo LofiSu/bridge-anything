@@ -280,7 +280,7 @@
     },
     {
       "constructor": "piDesktop",
-      "bridgeVerification": "magpie-config-sdk-round-trip-and-native-fixture-worker"
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker"
     },
     {
       "constructor": "paseo",
