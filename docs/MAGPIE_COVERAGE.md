@@ -21,6 +21,9 @@ for multiple clients would give them the same Bridge identity.
   configuration. The `opencode` Worker preset uses `run` with one positional
   prompt. The ACP Worker completed a task with a local streaming model, and
   OpenCode executed a model-requested Bridge MCP send with durable delivery.
+  OpenCode 2.2.6 also completed an ACP task with a stdio connector
+  supplied only through `acpMcpServers`. Its native tool call returned the
+  exact persisted Bridge message ID to the local scripted model.
   Authenticated provider execution remains pending.
 - DeepSeek Harness 0.2.2-rc.5 ships a CLI that documents stdin in the
   headless profile. The `deepseek-harness` preset uses that entry point.
@@ -40,6 +43,17 @@ for multiple clients would give them the same Bridge identity.
 [DeepSeek Harness CLI reference](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/cli/reference/README.md) ·
 [Magpie WorkBuddy guide](https://usemagpie.ai/docs/workbuddy)
 
+
+## OpenCode ACP session registration
+
+Set `args: ["acp"]` and `promptMode: "acp"` on the OpenCode target. Declare
+the stdio connector under `acpMcpServers` with the `opencode` principal.
+The isolated fixture authorizes only `bridge_send_message` in OpenCode's
+permission settings and has no preconfigured MCP server.
+
+```sh
+node scripts/verify-native-agent.mjs opencode-acp-mcp /absolute/path/to/opencode
+```
 
 ## DeepSeek Harness MCP
 
