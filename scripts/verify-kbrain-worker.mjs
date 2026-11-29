@@ -22,6 +22,7 @@ const answer = 'K-brain completed the Bridge task'
 const env = { HOME: dir, LIVEAGENT_HOME: dir }
 let sawPrompt = false
 let receipt
+const offeredTools = new Set()
 const model = createServer(async (request, response) => {
   if (request.method !== 'POST' || request.url !== '/v1/chat/completions') {
     return response.writeHead(404).end()
@@ -34,6 +35,7 @@ const model = createServer(async (request, response) => {
   const toolResult = payload.messages.find(message => message.role === 'tool')
   if (toolResult) receipt = JSON.stringify(toolResult.content)
   const name = 'mcp__bridge__send_message'
+  for (const tool of payload.tools ?? []) offeredTools.add(tool.function?.name)
   const shouldCall = !toolResult && payload.tools?.some(tool => tool.function?.name === name)
   const message = shouldCall
     ? { role: 'assistant', content: null, tool_calls: [{
@@ -71,13 +73,21 @@ try {
     } },
   }))
   writeFileSync(config, JSON.stringify({ database, grants, commands: { liveagent: {
-    command: binary, args: ['run', '--quiet', '--no-session', '--max-turns', '2', '--timeout', '20s', '--'],
-    promptMode: 'argument', cwd, timeoutMs: 25_000, inheritEnv: Object.keys(env),
+    command: binary, args: ['acp'], promptMode: 'acp',
+    acpMcpServers: [{ name: 'bridge', command: process.execPath, args: [cli, 'mcp', config, 'liveagent'] }],
+    cwd, timeoutMs: 25_000, inheritEnv: Object.keys(env),
   } } }), { mode: 0o600 })
   await run(binary, ['mcp', 'add', 'bridge', '--', process.execPath, cli, 'mcp', config, 'liveagent'],
     { cwd, env, timeout: 15_000 })
   const discovery = await run(binary, ['mcp', 'test', 'bridge'], { cwd, env, timeout: 15_000 })
   assert.match(discovery.stdout + discovery.stderr, /connected .*11 tools/)
+  await run(binary, ['mcp', 'remove', 'bridge'], { cwd, env, timeout: 15_000 })
+  const headless = await run(binary, ['run', '--quiet', '--no-session', '--timeout', '20s', '--', prompt],
+    { cwd, env, timeout: 25_000 })
+  assert.equal(headless.stdout.trim(), answer)
+  assert.ok(sawPrompt)
+  sawPrompt = false
+  offeredTools.clear()
   bridge = new Bridge(database, grants, ['liveagent'])
   const { id } = bridge.delegate('peer', 'smoke', 'liveagent', prompt, 'native')
   await run(process.execPath, [cli, 'worker', config, '--once'], { cwd, env, timeout: 30_000 })
@@ -88,7 +98,7 @@ try {
   assert.ok(sawPrompt)
   assert.equal(task.result?.trim(), answer)
   const inbox = bridge.inbox('peer', 'smoke')
-  assert.equal(inbox.length, 1, receipt)
+  assert.equal(inbox.length, 1, JSON.stringify({ receipt, offeredTools: [...offeredTools] }))
   assert.equal(inbox[0].sender, 'liveagent')
   assert.equal(inbox[0].body, 'K-brain native delivery')
   assert.ok(receipt?.includes(inbox[0].id), 'K-brain model must receive the persisted message ID')
