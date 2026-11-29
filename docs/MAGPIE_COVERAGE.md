@@ -1944,9 +1944,30 @@ project, use the absolute Node executable and these arguments in
 
 Grant the dedicated `pi-desktop` principal access to that project and use
 the desktop's **Test connection** before testing a chat tool call.
-PI-Desktop also documents an opt-in loopback control server for session
-and agent operations. Native connector discovery, dispatch, and a
-delegation adapter for that control server are still pending.
+To delegate to an explicitly enabled PI-Desktop control server, start the
+app with `PI_DESKTOP_MCP_CONTROL=1` and set
+`PI_DESKTOP_MCP_MANIFEST` to the absolute path of its generated
+`mcp-control.json`. Configure this Worker target:
+
+```json
+{
+  "pi-desktop": {
+    "command": "/absolute/path/to/node",
+    "args": ["/absolute/path/to/bridge-anything/dist/adapters/pi-desktop-worker.js"],
+    "cwd": "/absolute/path/to/project",
+    "timeoutMs": 85000,
+    "inheritEnv": ["PI_DESKTOP_MCP_MANIFEST"]
+  }
+}
+```
+
+The Worker uses the manifest's loopback endpoint and bearer token,
+creates a fresh desktop session, and waits for assistant text. If it
+observes an approval request, it fails the task and requests an abort.
+Bridge cancellation terminates the local Worker process, so a turn
+already accepted by the desktop can continue until stopped there.
+The authenticated MCP contract passed a loopback fixture. Native
+desktop delegation, connector discovery and dispatch remain pending.
 
 [Magpie PI-Desktop entry](https://github.com/yetone/magpie/blob/de0d0831724d269aab12fb78ec48f85f00be18df/internal/agent/pidesktop.go) ·
 [PI-Desktop MCP configuration](https://github.com/vastsa/PI-Desktop/blob/main/docs/spec/07-plugins/01-plugin-system.md) ·

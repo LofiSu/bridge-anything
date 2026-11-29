@@ -280,7 +280,7 @@
     },
     {
       "constructor": "piDesktop",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "mcp-control-worker-fixture-native-pending"
     },
     {
       "constructor": "paseo",
