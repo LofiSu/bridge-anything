@@ -44,7 +44,7 @@
     },
     {
       "constructor": "mimocode",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "cli-contract-fixture-native-pending"
     },
     {
       "constructor": "deveco",

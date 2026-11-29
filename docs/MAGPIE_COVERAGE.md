@@ -1974,3 +1974,33 @@ desktop delegation, connector discovery and dispatch remain pending.
 [Magpie PI-Desktop entry](https://github.com/yetone/magpie/blob/de0d0831724d269aab12fb78ec48f85f00be18df/internal/agent/pidesktop.go) ·
 [PI-Desktop MCP configuration](https://github.com/vastsa/PI-Desktop/blob/main/docs/spec/07-plugins/01-plugin-system.md) ·
 [PI-Desktop loopback control](https://github.com/vastsa/PI-Desktop#MCP)
+
+### MiMo Code
+
+Set the `mimocode` Worker preset with the absolute Xiaomi `mimo`
+executable. It starts one headless turn using `mimo run -- <prompt>`.
+Set the target's working directory to a project whose configuration
+and plugins you trust. The headless CLI loads project settings without
+the interactive workspace trust prompt.
+
+Grant the `mimocode` principal access to the project and configure an
+OpenCode-format local connector in MiMo Code's configuration:
+
+```json
+{
+  "mcp": {
+    "bridge": {
+      "type": "local",
+      "command": ["/absolute/path/to/node", "/absolute/path/to/bridge-anything/dist/cli.js", "mcp", "/absolute/path/to/bridge.json", "mimocode"]
+    }
+  }
+}
+```
+
+The preset passed offline command construction. Native execution and
+tool dispatch are pending. The local filesystem ran out of space while
+downloading the official release.
+
+[MiMo Code](https://github.com/XiaomiMiMo/MiMo-Code) ·
+[Non-interactive behavior](https://github.com/XiaomiMiMo/MiMo-Code/blob/main/SECURITY.md) ·
+[Magpie MCP mapping](https://github.com/yetone/magpie/blob/de0d0831724d269aab12fb78ec48f85f00be18df/internal/library/targets.go)

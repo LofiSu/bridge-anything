@@ -1,4 +1,4 @@
-export const cliKinds = ['claude-code', 'codex', 'hermes', 'pi', 'grok-build', 'opencode', 'deepseek-harness', 'cursor', 'codebuddy', 'gemini', 'qwen', 'goose', 'cline', 'kimi', 'crush', 'zcode', 'vibe', 'openclaw', 'jcode', 'muse-code', 'omp', 'command-code', 'reasonix', 'nanobot', 'minimax-code', 'fx', 'kiro-crew', 'devin', 'stepcode'] as const
+export const cliKinds = ['claude-code', 'codex', 'hermes', 'pi', 'grok-build', 'opencode', 'deepseek-harness', 'cursor', 'codebuddy', 'gemini', 'qwen', 'goose', 'cline', 'kimi', 'crush', 'zcode', 'vibe', 'openclaw', 'jcode', 'muse-code', 'omp', 'command-code', 'reasonix', 'nanobot', 'minimax-code', 'fx', 'kiro-crew', 'devin', 'stepcode', 'mimocode'] as const
 type CliKind = typeof cliKinds[number]
 
 export function cliPreset(kind: CliKind): {
@@ -73,6 +73,7 @@ export function cliPreset(kind: CliKind): {
       }
     case 'openclaw':
       return { args: ['agent', 'exec', '--json', '--'], promptMode: 'argument' }
+    case 'mimocode':
     case 'opencode':
       return { args: ['run', '--'], promptMode: 'argument' }
     case 'deepseek-harness':
