@@ -1,8 +1,8 @@
 # Magpie agent coverage
 
-The [inventory](inventory/magpie-agents.json) tracks all 95 statically
+The [inventory](inventory/magpie-agents.json) tracks all 96 statically
 registered built-in constructors from Magpie commit
-[`6dcac2a`](https://github.com/yetone/magpie/blob/6dcac2a08bef7ff03ff0c4e7876ff2b8117cf1b8/internal/agent/agents.go).
+[`de0d083`](https://github.com/yetone/magpie/blob/de0d0831724d269aab12fb78ec48f85f00be18df/internal/agent/agents.go).
 Magpie can add profile variants and plugin agents at runtime. Those entries
 must be inventoried where installed; each registered Bridge identity still
 gets its own connection. The inventory is a coverage checklist.
@@ -1929,3 +1929,25 @@ node scripts/verify-native-agent.mjs stepcode-mcp /absolute/path/to/step
 
 [Step Code CLI usage](https://github.com/stepfun-ai/Step-Code/blob/main/packages/coding-agent/docs/usage.md) ·
 [Step Code MCP settings](https://github.com/stepfun-ai/Step-Code/blob/main/docs/step-unified-config-and-mcp.md)
+
+
+### Pi Desktop
+
+Magpie's new `piDesktop` entry refers to PI-Desktop by vastsa. Its
+desktop MCP settings accept project-scoped stdio servers. For a test
+project, use the absolute Node executable and these arguments in
+**Settings → Agent → MCP**:
+
+```json
+["/absolute/path/to/bridge-anything/dist/cli.js", "mcp", "/absolute/path/to/bridge.json", "pi-desktop"]
+```
+
+Grant the dedicated `pi-desktop` principal access to that project and use
+the desktop's **Test connection** before testing a chat tool call.
+PI-Desktop also documents an opt-in loopback control server for session
+and agent operations. Native connector discovery, dispatch, and a
+delegation adapter for that control server are still pending.
+
+[Magpie PI-Desktop entry](https://github.com/yetone/magpie/blob/de0d0831724d269aab12fb78ec48f85f00be18df/internal/agent/pidesktop.go) ·
+[PI-Desktop MCP configuration](https://github.com/vastsa/PI-Desktop/blob/main/docs/spec/07-plugins/01-plugin-system.md) ·
+[PI-Desktop loopback control](https://github.com/vastsa/PI-Desktop#MCP)
