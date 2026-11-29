@@ -1587,7 +1587,12 @@ read-only policy denied the test send. With the workspace-write policy,
 the same configured client exposed the eleven Bridge tools, called
 `bridge__send_message`, and returned the persisted message ID to the
 scripted model. Bridge saved the delegated CLI turn's final reply.
-Native MCP dispatch within an ACP turn remains unverified.
+With DimCode 0.5.35 and an isolated provider profile, Bridge also passed
+the stdio connector directly in `session/new` using `acpMcpServers`. The ACP
+task completed against the local Responses model. A launch probe saw no
+connector process, the model request contained only built-in tools, and the
+peer inbox was empty. Use the verified `exec --mcp-server bridge` entry point
+when the delegated turn needs Bridge tools.
 
 [DimAgent ACP documentation](https://www.dimcode.dev/en/docs/acp/) ·
 [DimAgent CLI documentation](https://dimagent.com/en/docs/cli/)
