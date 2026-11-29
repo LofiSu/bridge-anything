@@ -8,16 +8,17 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 
 const [magpie, option, extra] = process.argv.slice(2)
-const desktopOnly = option === '--claude-desktop'
-const zedOnly = option === '--zed'
+const requestedPair = new Map([
+  ['--claude-desktop', ['claude-desktop', 'workbuddy']],
+  ['--zed', ['zed', 'workbuddy']],
+  ['--antigravity', ['agy', 'antigravity']],
+]).get(option)
 const nativeAgent = { '--droid': 'droid', '--openclaw': 'openclaw' }[option]
-if (!magpie || !isAbsolute(magpie) || (option !== undefined && !nativeAgent && !desktopOnly && !zedOnly) || extra !== undefined) {
-  throw new Error('Usage: node scripts/verify-magpie-registrations.mjs <absolute-magpie-bin> [--droid|--openclaw|--claude-desktop|--zed]')
+if (!magpie || !isAbsolute(magpie) || (option !== undefined && !nativeAgent && !requestedPair) || extra !== undefined) {
+  throw new Error('Usage: node scripts/verify-magpie-registrations.mjs <absolute-magpie-bin> [--droid|--openclaw|--claude-desktop|--zed|--antigravity]')
 }
 const inventory = JSON.parse(readFileSync(new URL('../docs/inventory/magpie-agents.json', import.meta.url), 'utf8'))
-const agents = desktopOnly ? ['claude-desktop', 'workbuddy']
-  : zedOnly ? ['zed', 'workbuddy']
-  : nativeAgent ? [nativeAgent] : inventory.libraryMcpTargets.literalIds
+const agents = requestedPair ?? (nativeAgent ? [nativeAgent] : inventory.libraryMcpTargets.literalIds)
 const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
 const home = mkdtempSync(join(tmpdir(), 'bridge-magpie-registrations-'))
 const config = join(home, 'bridge.json')
@@ -26,10 +27,14 @@ const claudeDesktopFile = {
     win32: 'Claude/claude_desktop_config.json',
   }[platform()]
 const zedFile = 'zed/settings.json'
+const antigravityFile = '.gemini/config/mcp_config.json'
 try {
   if (agents.includes('zed')) mkdirSync(join(home, 'zed'))
-  if (desktopOnly && !claudeDesktopFile) throw new Error('Claude Desktop fixture requires macOS or Windows')
-  if (!nativeAgent && claudeDesktopFile) mkdirSync(dirname(join(home, claudeDesktopFile)), { recursive: true })
+  if (option === '--claude-desktop' && !claudeDesktopFile) throw new Error('Claude Desktop fixture requires macOS or Windows')
+  if (agents.includes('agy') && agents.includes('antigravity')) {
+    mkdirSync(dirname(join(home, antigravityFile)), { recursive: true })
+  }
+  if (agents.includes('claude-desktop') && claudeDesktopFile) mkdirSync(dirname(join(home, claudeDesktopFile)), { recursive: true })
   const env = {
     HOME: home, APPDATA: home, MAGPIE_ZED_CONFIG_DIR: join(home, 'zed'), XDG_CONFIG_HOME: home, XDG_DATA_HOME: home, XDG_STATE_HOME: home, PATH: process.env.PATH,
   }
@@ -70,6 +75,7 @@ try {
   const pairs = [
     [['claude', '.claude.json'], ['workbuddy', '.workbuddy/mcp.json']],
     [['zed', zedFile, 'context_servers'], ['workbuddy', '.workbuddy/mcp.json']],
+    [['agy', antigravityFile], ['antigravity', antigravityFile]],
   ]
   if (claudeDesktopFile) pairs.push([['claude-desktop', claudeDesktopFile], ['workbuddy', '.workbuddy/mcp.json']])
   for (const peers of pairs) {
@@ -128,8 +134,10 @@ try {
       await client.close()
     }
   }
-  if (desktopOnly) assert.deepEqual(routedPairs, [{ sender: 'claude-desktop', recipient: 'workbuddy' }])
-  if (zedOnly) assert.deepEqual(routedPairs, [{ sender: 'zed', recipient: 'workbuddy' }])
+  if (requestedPair) {
+    const [sender, recipient] = requestedPair
+    assert.deepEqual(routedPairs, [{ sender, recipient }])
+  }
   const routedReply = routedPairs.length > 0
   console.log(JSON.stringify({
     version: run('--version').trim(), registrations: registeredAgents, unavailable, unconfirmedApplications, routedReply, routedPairs,
