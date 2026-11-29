@@ -60,7 +60,7 @@
     },
     {
       "constructor": "mothx",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-acp-worker-and-mcp-round-trip"
     },
     {
       "constructor": "penguin",

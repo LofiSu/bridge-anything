@@ -3121,3 +3121,18 @@ Inspect the tools with `vibe mcp bridge --list --format json`. Grant the
 `avibe` identity access to the intended Bridge project first.
 
 [Avibe MCP CLI source](https://github.com/avibe-bot/avibe/blob/bbd439c6ba10a605fc95ebc0296061e6743bb63f/vibe/mcp_cli.py)
+
+### MothX
+
+MothX v1.3.108 runs as a Bridge Worker with `command` set to the MothX
+executable, `args: ["acp", "--mode", "agent"]`, and `promptMode: "acp"`.
+Add the Bridge stdio command to `acpMcpServers` and grant its identity access to
+the intended project. If using a custom settings directory, include
+`MOTHX_DIR` in `inheritEnv`.
+
+The native acceptance test delegates two turns to the official binary. A
+loopback model requests MCP send and reply from different Bridge identities.
+The test verifies the tool receipts and conversation ID in the durable
+mailboxes. Live provider execution remains unverified.
+
+[MothX ACP documentation](https://github.com/oschina/mothx/blob/v1.3.108/docs/en/acp.md)
