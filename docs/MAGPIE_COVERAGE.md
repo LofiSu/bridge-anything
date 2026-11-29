@@ -2355,9 +2355,12 @@ pnpm build
 node scripts/verify-t3code-worker.mjs /absolute/path/to/t3 gpt-6.2-sol
 ```
 
-The verifier starts an isolated local T3 host and a disposable project.
-T3-hosted native Bridge MCP dispatch and hosted model execution remain
-unverified.
+The verifier starts an isolated T3 host and project. The T3-hosted
+Codex turn also calls Bridge's native `send_message` over stdio. The
+model receives the same durable ID that appears in the peer inbox
+under the `t3code` identity. The fixture registers the tool with
+`omit_tools_from = ["code_mode", "deferred"]` to expose it directly to
+the scripted model. Hosted model execution remains unverified.
 
 [T3 Code v0.1.13 outside agents and local CLI](https://github.com/pingdotgg/t3code/blob/v0.1.13/docs/user/outside-agents.md) ·
 [T3 Code v0.1.13 CLI result implementation](https://github.com/pingdotgg/t3code/blob/v0.1.13/apps/server/src/cli/thread.ts)
