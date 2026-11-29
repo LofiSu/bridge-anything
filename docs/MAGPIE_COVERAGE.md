@@ -2782,3 +2782,19 @@ format. A native JetBrains Copilot message round trip and Worker
 delegation to the plugin remain unverified.
 
 [GitHub Copilot MCP configuration for JetBrains](https://docs.github.com/en/copilot/how-tos/copilot-in-your-ide/customize-copilot/extend-copilot-with-tools-and-context/extend-copilot-chat-with-mcp?tool=jetbrains)
+
+### OpenPencil desktop
+
+Create a Bridge principal named `openpencil`, grant it access to the
+intended project, and assign it a dedicated HTTP bearer token. Add an
+enabled external connection in OpenPencil's MCP settings using the
+[Bridge Streamable HTTP URL](../README.md#connect-over-http). Choose
+Bearer authentication and enter the token in the credential field.
+Open a new coding-agent session with an ACP runtime that supports HTTP
+MCP.
+
+OpenPencil passes enabled external HTTP servers alongside the built-in
+canvas server when creating an ACP session. Native Bridge message calls
+and Worker delegation through OpenPencil remain unverified.
+
+[OpenPencil MCP connection implementation](https://github.com/open-pencil/open-pencil/blob/f6c40660332c1af5dc156a991337bf780a1bc540/src/app/integrations/mcp/runtime.ts)
