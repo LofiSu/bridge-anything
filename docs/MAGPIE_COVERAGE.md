@@ -2443,10 +2443,21 @@ Use the actual external API port and supply the token through
 `ds-bot` to the separate DS Bot home and writes DSH MCP configuration
 to its profile patches. Use the dedicated `ds-bot` Bridge identity.
 
-The DS Bot 0.4.2 plugin installed in an isolated DeepSeek Harness
-0.2.2-rc.5 profile. Worker completion and handling of a human-input
-request passed the offline API contract fixture. Native tool dispatch
-and a real DS Bot task reply remain unverified.
+DS Bot 0.4.2 ran in an isolated DeepSeek Harness 0.2.2-rc.5 web
+profile with `ds-bot` enabled in `dsh.profile.bundles`. Bridge
+submitted a background task to the authenticated native MCP API
+using a token scoped to the test Bot. The Bot sent the task to a
+scripted local DeepSeek Messages endpoint. Bridge reopened SQLite
+and recovered the exact reply. With a dedicated Bot and test model
+configured, export its scoped token as `DSBOT_MCP_TOKEN` and run:
+
+```sh
+pnpm build
+node scripts/verify-dsbot-worker.mjs http://127.0.0.1:8080/mcp bot-id
+```
+
+Bot-to-Bridge native MCP calls and hosted model execution remain
+unverified.
 
 [DS Bot v0.4.2 MCP interface](https://github.com/Fei-Craft/DS-Bot/blob/v0.4.2/ds-bot/src/host/api/mcp.js) ·
 [Magpie DS Bot setup](https://usemagpie.ai/docs/ds-bot)
