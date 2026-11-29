@@ -288,7 +288,7 @@
     },
     {
       "constructor": "openPencil",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "upstream-mcp-configuration"
     },
     {
       "constructor": "openBot",
