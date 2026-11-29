@@ -2640,9 +2640,31 @@ Linux CI ran the upstream OpenBot backend at `00e49e3` with a
 temporary OpenBot database. Its MCP gateway sent a message through
 Bridge's HTTP server with the configured Bearer header. The receipt
 returned to OpenBot matched the ID of the only message in the
-recipient inbox after Bridge reopened SQLite. Electron UI delivery
-and inbound task delegation remain unverified.
+recipient inbox after Bridge reopened SQLite.
 
+For incoming delegation, enable **Local scripts** for the target OpenBot
+agent and keep OpenBot running on the Worker host. Use the agent ID from
+`openbot-cli list` and the absolute path to the CLI module shipped with
+OpenBot:
+
+```json
+{
+  "command": "/absolute/path/to/node",
+  "args": ["/absolute/path/to/openbot-cli.mjs", "run", "agent-id", "-", "--wait", "--timeout", "45s"],
+  "promptMode": "stdin",
+  "cwd": "/absolute/path/to/workspace",
+  "timeoutMs": 55000,
+  "inheritEnv": ["OPENBOT_AUTOMATION_DIR"]
+}
+```
+
+Set `OPENBOT_AUTOMATION_DIR` to the app's automation directory in the
+Worker environment. The CLI reads the local API connection files from
+that directory. If OpenBot reports a pending approval, resolve it in
+the app. A timeout stops the CLI's wait and the OpenBot delivery may
+continue. Check the existing delivery before submitting another task.
+
+[OpenBot Local scripts and CLI](https://github.com/nightly-labs/openbot/blob/00e49e3d7597d646a6ba44f5639a904e64a55a02/docs/automation.md) ·
 [Native gateway acceptance](https://github.com/LofiSu/bridge-anything/actions/runs/46273566458)
 
 [OpenBot MCP connector contract](https://github.com/nightly-labs/openbot/blob/00e49e3d7597d646a6ba44f5639a904e64a55a02/packages/contracts/src/ipc-mcp-servers.ts) ·

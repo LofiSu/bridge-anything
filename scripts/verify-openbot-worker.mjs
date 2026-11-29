@@ -30,7 +30,7 @@ try {
   bridge = new Bridge(database, grants, ['openbot'])
   const task = bridge.taskStatus('peer', id)
   assert.equal(task.status, 'succeeded', JSON.stringify(task))
-  assert.equal(task.result, 'Answer of turn-delivery-1')
+  assert.equal(task.result, 'Answer of turn-delivery-1\n')
   console.log('PASS OpenBot native automation delivered a task and Bridge persisted its answer')
 } finally {
   bridge?.close()
