@@ -1855,3 +1855,24 @@ writes. Native MCP discovery, a tool call, and task execution remain pending.
 [Devin CLI commands](https://docs.devin.ai/cli/reference/commands) ·
 [Devin CLI MCP configuration](https://docs.devin.ai/cli/extensibility/mcp/configuration) ·
 [Magpie Devin entry](https://github.com/yetone/magpie/blob/6dcac2a08bef7ff03ff0c4e7876ff2b8117cf1b8/internal/agent/devin.go)
+
+### Raycast AI
+
+On desktop, open Raycast's **Install MCP Server** command and choose
+**Standard Input/Output**. Use the generated connector name, paste its
+`command` into Command, and paste its `args` JSON array into Arguments.
+Open **Manage MCP Servers** to check the connection. In AI Chat, mention
+the connector with `@` and submit the fixture prompt. Approve the reply
+tool when Raycast asks.
+
+```sh
+node scripts/verify-workbuddy.mjs prepare raycast
+node scripts/verify-workbuddy.mjs check /absolute/path/to/generated-fixture
+```
+
+The Bridge SDK fixture discovers all 11 tools and checks that one reply
+from `raycast` is persisted in the original conversation. Native validation
+requires Raycast Pro with an enabled AI model. Delegation into a Raycast AI
+session remains pending.
+
+[Raycast MCP manual](https://manual.raycast.com/ai/model-context-protocol)
