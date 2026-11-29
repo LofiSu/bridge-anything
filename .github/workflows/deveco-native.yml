@@ -5,6 +5,11 @@ on:
       - '.github/workflows/deveco-native.yml'
       - 'scripts/verify-native-agent.mjs'
   workflow_dispatch:
+    inputs:
+      probe_acp:
+        description: Run the unauthenticated ACP model probe
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -39,5 +44,6 @@ jobs:
           '
           "$RUNNER_TEMP/deveco/node_modules/.bin/deveco" mcp list | tee "$RUNNER_TEMP/deveco-mcp.log"
           perl -pe 's/\e\[[0-9;]*m//g' "$RUNNER_TEMP/deveco-mcp.log" | grep -iE 'bridge[[:space:]]+connected([[:space:]]|$)'
-      - name: Verify ACP delegation and message persistence
+      - name: Probe ACP delegation and message persistence
+        if: github.event_name == 'workflow_dispatch' && inputs.probe_acp
         run: node scripts/verify-native-agent.mjs deveco-acp-mcp "$RUNNER_TEMP/deveco/node_modules/.bin/deveco"

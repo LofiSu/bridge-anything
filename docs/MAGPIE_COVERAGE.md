@@ -2966,3 +2966,21 @@ execution remain unverified.
 
 [K-brain CLI and MCP documentation](https://github.com/Stack-Cairn/K-brain/blob/v0.107.50/README.md) ·
 [Native acceptance](https://github.com/LofiSu/bridge-anything/actions/runs/46276226168)
+
+
+### DevEco Code
+
+Grant the Bridge principal `deveco` access to the project. Add a local MCP
+server named `bridge` in `deveco.jsonc` with the command array
+`["/absolute/path/to/node", "/absolute/path/to/bridge-cli.js", "mcp", "/absolute/path/to/bridge.json", "deveco"]`.
+
+Huawei DevEco Code `0.3.0-stable` on macOS reported Bridge connected in
+`deveco mcp list`. An unauthenticated ACP probe created a session and
+returned `refusal` without sending a request to the configured loopback
+model. Native tool dispatch and Worker delegation remain unverified.
+Huawei's startup guide describes signing in with a Huawei account.
+The ACP probe remains available via workflow dispatch.
+
+[Huawei MCP configuration](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-deveco-code-common-configure/) ·
+[Huawei installation and sign-in](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-deveco-code-install/) ·
+[Native registration and ACP probe](https://github.com/LofiSu/bridge-anything/actions/runs/46276932743)
