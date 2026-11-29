@@ -368,7 +368,7 @@
     },
     {
       "constructor": "shelley",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-cli-mcp-dispatch-and-fixture-worker"
     },
     {
       "constructor": "cindy",
