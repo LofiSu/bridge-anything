@@ -160,7 +160,7 @@
     },
     {
       "constructor": "devin",
-      "bridgeVerification": "cli-contract-fixture-native-pending"
+      "bridgeVerification": "native-mcp-registration-and-cli-login-boundary"
     },
     {
       "constructor": "hermes",
