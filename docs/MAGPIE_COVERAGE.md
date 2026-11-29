@@ -1500,3 +1500,36 @@ completed the Bridge Worker task. The desktop app and hosted model
 services remain unverified.
 
 [mu CLI and permission modes](https://github.com/qybaihe/mu)
+
+### DimCode
+
+Configure a provider and select its model with `dim provider switch`.
+Grant the `dim` principal access to the Bridge project and add a
+command target under Bridge's `commands` configuration.
+
+```json
+{
+  "dim": {
+    "command": "/absolute/path/to/dim",
+    "args": ["acp"],
+    "promptMode": "acp",
+    "cwd": "/absolute/path/to/project",
+    "timeoutMs": 45000,
+    "inheritEnv": ["PATH", "HOME"]
+  }
+}
+```
+
+Verified with official DimCode 0.5.35 on macOS using an isolated home and
+a local scripted OpenAI Responses endpoint. The Bridge Worker delegated
+a real ACP turn and persisted the returned assistant text.
+
+For the reverse path, DimCode accepted a stdio registration through
+`dim mcp add bridge -- <command> <args...>` and an authenticated
+Streamable HTTP registration through `dim mcp add --transport http`.
+However, its native test reported zero tools on both transports and
+the HTTP-configured ACP turn made no Bridge MCP call. Native tool
+discovery and dispatch remain pending for this version.
+
+[DimAgent ACP documentation](https://www.dimcode.dev/en/docs/acp/) ·
+[DimAgent CLI documentation](https://dimagent.com/en/docs/cli/)
