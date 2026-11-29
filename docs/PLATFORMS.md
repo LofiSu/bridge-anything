@@ -224,3 +224,24 @@ message IDs from the Bot API. It consumes updates on the test Bot.
 The local WorkBuddy-backed routes used for Pi and Hermes returned quota
 errors during live testing on 2026-11-28. The native transport and direct
 MCP tool checks above remain reproducible without model credentials.
+
+## Released CLI interoperability with deepseek-super-agent
+
+The published Bridge Anything v0.13.0 tarball passed the downstream MCP
+contract check using Node.js 22.23.4. The test uses deepseek-super-agent's
+MCP client and configuration parser to start the installed Bridge CLI as
+two separate stdio subprocesses. It verifies tool discovery, identity
+routing, message and reply correlation, acknowledgement, project memory
+across identities, task cancellation, and a persisted Worker result.
+The Worker uses a local echo process, so this check needs no model account.
+
+Run from the Bridge Anything checkout after installing the release tarball
+and the dependencies of your deepseek-super-agent checkout:
+
+```sh
+node --experimental-transform-types scripts/verify-deepseek-mcp.mjs \
+  /absolute/path/to/deepseek-super-agent \
+  /absolute/path/to/node_modules/bridge-anything/dist/cli.js
+```
+
+[Bridge Anything v0.13.0](https://github.com/LofiSu/bridge-anything/releases/tag/v0.13.0)
