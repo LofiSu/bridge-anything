@@ -1979,8 +1979,17 @@ received a reply from `workbuddy` on the same conversation.
 node scripts/verify-magpie-registrations.mjs /absolute/path/to/magpie --pi-desktop
 ```
 
-Native PI-Desktop app discovery, tool dispatch, and desktop delegation
-remain pending.
+The official macOS ARM64 PI-Desktop v0.23.0 release exposed the native
+control tools, created a session, and returned its idle status and empty
+transcript over authenticated loopback MCP. For a dedicated test
+instance, use the generated manifest and a disposable project:
+
+```sh
+node scripts/verify-pi-desktop-control.mjs /absolute/path/to/mcp-control.json /absolute/path/to/test-project
+```
+
+A completed native desktop delegation and native Bridge MCP dispatch
+from a PI-Desktop chat remain pending.
 
 [Magpie PI-Desktop entry](https://github.com/yetone/magpie/blob/de0d0831724d269aab12fb78ec48f85f00be18df/internal/agent/pidesktop.go) ·
 [PI-Desktop MCP configuration](https://github.com/vastsa/PI-Desktop/blob/main/docs/spec/07-plugins/01-plugin-system.md) ·

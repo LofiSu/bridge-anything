@@ -8,7 +8,9 @@ const manifest = z.object({
   active: z.literal(true), protocol: z.literal('streamable-http'), url: z.url(), token: z.string().min(1),
 })
 const createdSession = z.object({ session: z.object({ id: z.string().min(1) }) })
-const runtimeStatus = z.object({ isRunning: z.boolean(), pendingToolConfirmations: z.number() })
+const runtimeStatus = z.object({
+  status: z.object({ sessionId: z.string(), isRunning: z.boolean(), pendingToolConfirmations: z.number() }),
+})
 const transcript = z.object({ session: z.object({ messages: z.array(z.object({
   role: z.string(), content: z.string(),
 })) }) })
@@ -51,7 +53,8 @@ async function main() {
     await call('pi_agent_prompt', { sessionId, content: prompt })
     const deadline = Date.now() + 60_000
     while (!stopping && Date.now() < deadline) {
-      const status = runtimeStatus.parse(await call('pi_agent_status', { sessionId }))
+      const { status } = runtimeStatus.parse(await call('pi_agent_status', { sessionId }))
+      if (status.sessionId !== sessionId) throw new Error('PI-Desktop returned another session')
       if (stopping) return
       if (status.pendingToolConfirmations > 0) throw new Error('PI-Desktop is waiting for approval')
       if (!status.isRunning) {
