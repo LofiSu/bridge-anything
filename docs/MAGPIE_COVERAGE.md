@@ -2154,10 +2154,20 @@ pnpm build
 node scripts/verify-craft-mcp.mjs /absolute/path/to/craft-agents-oss/packages/shared/src/mcp/client.ts
 ```
 
-This exercises Craft's stdio MCP client directly. Workspace source loading
-in the desktop app, a model-driven tool call, and Worker delegation remain
-pending.
+For delegation, set the Worker target's `preset` to `craft-agents`,
+`command` to the absolute `craft-cli` executable, and `cwd` to the intended
+workspace directory. The preset selects Craft's `safe` permission mode and
+passes the prompt over stdin. Explicitly include any required provider
+environment variable names in the target's `inheritEnv` list. For a
+delegated turn that needs a workspace MCP source, use an explicit command
+configuration with the same arguments and add `--source bridge`, where
+`bridge` is the Craft source slug.
+
+The MCP test exercises Craft's stdio client directly. Workspace source
+loading in the desktop app, a model-driven tool call, and execution
+through the Worker with an installed Craft server remain pending.
 
 [Craft MCP source configuration](https://thecraftagents.com/docs/sources/mcp-servers/overview/) ·
+[Craft v0.16.2 headless CLI](https://github.com/craft-ai-agents/craft-agents-oss/blob/v0.16.2/apps/cli/src/index.ts) ·
 [Craft v0.16.2 MCP client source](https://github.com/craft-ai-agents/craft-agents-oss/blob/v0.16.2/packages/shared/src/mcp/client.ts) ·
 [Magpie workspace mapping](https://github.com/yetone/magpie/blob/e6cfc4335ba4019dd48b89c6c4417e41b20980e1/internal/library/targets.go)

@@ -166,3 +166,10 @@ test('Kigi preset keeps a literal leading dash in the single prompt', () => {
     args: ['--output-format', 'plain'], promptMode: 'argument', promptFlag: '--single=',
   })
 })
+
+test('Craft Agents preset uses the configured workspace and keeps prompts out of CLI options', () => {
+  assert.deepEqual(cliPreset('craft-agents'), {
+    args: ['run', '--stdin', '--workspace-dir', '.', '--mode', 'safe', '--output-format', 'text'],
+    promptMode: 'stdin',
+  })
+})
