@@ -184,7 +184,7 @@
     },
     {
       "constructor": "empryo",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "cli-contract-fixture-native-pending"
     },
     {
       "constructor": "nanobot",

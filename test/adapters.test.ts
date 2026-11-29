@@ -198,3 +198,7 @@ test('Codely uses one literal prompt and retains normal tool approvals', () => {
     promptMode: 'argument', promptFlag: '--prompt=',
   })
 })
+
+test('Empryo reads one headless task from stdin', () => {
+  assert.deepEqual(cliPreset('empryo'), { args: ['--headless', '--quiet'], promptMode: 'stdin' })
+})

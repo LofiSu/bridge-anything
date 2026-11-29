@@ -2836,3 +2836,30 @@ those sessions, and Worker delegation into Air remain unverified.
 
 [Magpie JetBrains Air configuration](https://usemagpie.ai/docs/jetbrains-air) ·
 [OpenCode MCP configuration](https://opencode.ai/docs/mcp-servers/)
+
+### Empryo
+
+Set the Worker target preset to `empryo`, set its command to the
+absolute Empryo executable, and set its working directory to the
+intended project. Configure the model for the Worker account. This
+preset sends the prompt over stdin to `empryo --headless --quiet`
+and returns the answer from stdout.
+
+Give the `empryo` principal a Bridge project grant. To configure
+Empryo for stdio MCP, merge a server into its `mcpServers` array:
+
+```json
+{
+  "mcpServers": [{
+    "name": "bridge",
+    "command": "/absolute/path/to/node",
+    "args": ["/absolute/path/to/bridge-cli.js", "mcp", "/absolute/path/to/bridge.json", "empryo"]
+  }]
+}
+```
+
+The Worker preset matches the documented stdin contract. Native
+Empryo Worker execution and MCP message calls remain unverified.
+
+[Empryo headless CLI](https://empryo.com/docs/surfaces/headless) ·
+[Empryo MCP configuration](https://empryo.com/docs/tools/mcp)
