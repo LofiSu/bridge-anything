@@ -131,7 +131,25 @@ WorkBuddy desktop 5.11.3 saved and trusted the generated connector and
 reported all 11 tools enabled. A live desktop task then called Bridge's
 `reply` tool. The peer inbox contained one reply attributed to WorkBuddy,
 with the same conversation ID and the marker sent in the desktop prompt.
-Worker delegation to WorkBuddy desktop remains pending.
+The CodeBuddy Lite runtime bundled with WorkBuddy 5.11.3 also completed
+a Bridge Worker task and sent a model-requested MCP message with an
+isolated loopback provider. For this build on macOS, use the absolute Node
+executable and the installed bundle as an explicit Worker command:
+
+```json
+{
+  "command": "/absolute/path/to/node",
+  "args": ["/Applications/WorkBuddy.app/Contents/Resources/app.asar.unpacked/cli/dist/codebuddy-lite-wb.mjs", "--print", "--tools", "", "--output-format", "text"],
+  "promptMode": "stdin",
+  "cwd": "/absolute/path/to/project",
+  "inheritEnv": ["PATH", "HOME", "CODEBUDDY_CONFIG_DIR", "CODEBUDDY_API_KEY", "CODEBUDDY_MODEL", "CODEBUDDY_BASE_URL"]
+}
+```
+
+The acceptance test used the CodeBuddy fixture identity and separate
+profiles. The entry point is an app bundle path specific to that build.
+Delegation into the running WorkBuddy graphical app and the separately
+hosted Managed Agents API remain unverified.
 
 [Magpie's pinned MCP target configuration](https://github.com/yetone/magpie/blob/6dcac2a08bef7ff03ff0c4e7876ff2b8117cf1b8/internal/library/targets.go)
 
