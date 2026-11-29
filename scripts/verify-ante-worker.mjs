@@ -21,6 +21,7 @@ const prompt = 'Perform the Bridge Ante acceptance task'
 const answer = 'Ante completed the Bridge task'
 const env = { HOME: dir, ANTE_HOME: dir, PATH: process.env.PATH }
 let sawPrompt = false
+let receipt
 const model = createServer(async (request, response) => {
   if (request.method !== 'POST' || request.url !== '/v1/chat/completions') {
     return response.writeHead(404).end()
@@ -30,8 +31,17 @@ const model = createServer(async (request, response) => {
   sawPrompt ||= body.includes(prompt)
   const base = { id: 'fixture', created: 1, model: 'gpt-4o-mini' }
   const payload = JSON.parse(body)
-  const message = { role: 'assistant', content: answer }
-  const reason = 'stop'
+  const callId = 'call_bridge'
+  const result = payload.messages?.find(message => message.role === 'tool' && message.tool_call_id === callId)
+  if (result) receipt = JSON.stringify(result.content)
+  const name = 'mcp__bridge__send_message'
+  const send = !result && payload.tools?.some(tool => tool.function?.name === name)
+  const call = { id: callId, type: 'function', function: { name, arguments: JSON.stringify({
+    project: 'smoke', recipient: 'peer', body: 'Ante native MCP delivery', key: 'native-send',
+  }) } }
+  const message = send ? { role: 'assistant', content: null, tool_calls: [call] }
+    : { role: 'assistant', content: answer }
+  const reason = send ? 'tool_calls' : 'stop'
   const usage = { prompt_tokens: 30, completion_tokens: 10, total_tokens: 40 }
   if (!payload.stream) {
     return response.setHeader('content-type', 'application/json').end(JSON.stringify({
@@ -66,6 +76,9 @@ try {
   writeFileSync(config, JSON.stringify({ database, grants, commands: { ante: {
     command: launcher, preset: 'ante', cwd, timeoutMs: 25_000, inheritEnv: Object.keys(env),
   } } }), { mode: 0o600 })
+  writeFileSync(join(dir, 'mcp.json'), JSON.stringify({ mcpServers: { bridge: {
+    command: process.execPath, args: [cli, 'mcp', config, 'ante'], enabled_tools: ['send_message'],
+  } } }))
   bridge = new Bridge(database, grants, ['ante'])
   const { id } = bridge.delegate('peer', 'smoke', 'ante', prompt, 'native')
   await run(process.execPath, [cli, 'worker', config, '--once'], { cwd, env, timeout: 30_000 })
@@ -77,7 +90,12 @@ try {
   }
   assert.equal(task.status, 'succeeded', JSON.stringify(task))
   assert.ok(sawPrompt, 'The configured provider did not receive the delegated task')
-  assert.equal(task.result?.trim(), answer)
+  assert.ok(task.result?.split(/\r?\n/).some(line => line.trim() === answer), task.result)
+  const inbox = bridge.inbox('peer', 'smoke')
+  assert.equal(inbox.length, 1, receipt)
+  assert.equal(inbox[0].sender, 'ante')
+  assert.equal(inbox[0].body, 'Ante native MCP delivery')
+  assert.ok(receipt?.includes(inbox[0].id), 'Ante model must receive the persisted message ID')
   console.log('PASS Native Ante completed a delegated task and Bridge persisted its answer')
 
 } finally {
