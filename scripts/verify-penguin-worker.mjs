@@ -26,6 +26,7 @@ const answer = 'Penguin completed the Bridge task'
 const env = { HOME: dir, PENGUIN_HOME: dir, PATH: process.env.PATH }
 let sawPrompt = false
 let receipt
+let returnedArgumentKeys
 let modelRequests = 0
 const model = createServer(async (request, response) => {
   if (request.method !== 'POST' || request.url !== '/v1/chat/completions') return response.writeHead(404).end()
@@ -35,7 +36,12 @@ const model = createServer(async (request, response) => {
   const payload = JSON.parse(body)
   modelRequests++
   const output = payload.messages?.find(message => message.role === 'tool' && message.tool_call_id === 'call_bridge')
-  if (output) receipt = JSON.stringify(output.content)
+  if (output) {
+    receipt = JSON.stringify(output.content)
+    const call = payload.messages.flatMap(message => message.tool_calls ?? [])
+      .find(tool => tool.id === 'call_bridge')
+    returnedArgumentKeys = Object.keys(JSON.parse(call?.function?.arguments || '{}'))
+  }
   const name = 'mcp__bridge__send_message'
   const send = !output && payload.tools?.some(tool => tool.function?.name === name)
   const message = send ? { role: 'assistant', content: null, tool_calls: [{
@@ -142,7 +148,7 @@ max_tokens = 1000
       { cwd: workspace, env, timeout: 65_000 })
     assert.equal(bridge.taskStatus('peer', delegated.id).status, 'succeeded')
     const inbox = bridge.inbox('peer', 'smoke')
-    assert.equal(inbox.length, 1, receipt)
+    assert.equal(inbox.length, 1, JSON.stringify({ returnedArgumentKeys, receipt }))
     assert.equal(inbox[0].sender, 'penguin')
     assert.equal(inbox[0].body, 'Penguin native MCP delivery')
     assert.ok(receipt?.includes(inbox[0].id), 'Penguin model must receive the persisted message ID')
