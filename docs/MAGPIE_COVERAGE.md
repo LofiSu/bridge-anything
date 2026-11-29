@@ -3136,3 +3136,19 @@ The test verifies the tool receipts and conversation ID in the durable
 mailboxes. Live provider execution remains unverified.
 
 [MothX ACP documentation](https://github.com/oschina/mothx/blob/v1.3.108/docs/en/acp.md)
+
+### Mister Morph
+
+Set the Bridge Worker command to the `morph` executable with
+`args: ["run", "--config", "/absolute/path/to/morph.yaml", "--"]` and
+`promptMode: "argument"`. Add a Bridge stdio server to Morph's `mcp.servers`
+using the Bridge CLI arguments `mcp /absolute/path/to/bridge.json morph`.
+Grant the `morph` identity access to the intended project.
+
+The v0.3.151 acceptance test delegates two turns to the official binary
+with a loopback model. Morph calls the send and reply tools through its
+native MCP host. The test checks both tool receipts and the durable
+conversation ID. The Worker preserves Morph's structured JSON output.
+Live provider execution remains unverified.
+
+[Mister Morph MCP documentation](https://github.com/quailyquaily/mistermorph/blob/v0.3.151/web/vitepress/docs/guide/mcp.md)

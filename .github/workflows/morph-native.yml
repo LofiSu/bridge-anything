@@ -1,0 +1,31 @@
+name: Native Mister Morph
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/morph-native.yml'
+      - 'scripts/verify-morph-worker.mjs'
+      - 'src/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: |
+          asset=morph_0.3.151_linux_amd64.tar.gz
+          base=https://github.com/quailyquaily/mistermorph/releases/download/v0.3.151
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "$base/$asset"
+          curl -fsSLO "$base/checksums.txt"
+          grep -F "  $asset" checksums.txt | sha256sum -c
+          tar -xzf "$asset"
+      - run: node scripts/verify-morph-worker.mjs "$RUNNER_TEMP/morph"
