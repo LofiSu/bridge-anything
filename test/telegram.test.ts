@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -136,6 +136,66 @@ test('Telegram CLI finishes and acknowledges an active reply on SIGTERM', async 
     } finally {
       reopened.close()
     }
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+test('Telegram CLI imports a replayed update once and sends an MCP reply after restart', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'bridge-telegram-round-trip-'))
+  const config = join(directory, 'bridge.json')
+  const fixture = join(directory, 'telegram-fetch.mjs')
+  const calls = join(directory, 'deliveries.jsonl')
+  const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
+  const run = promisify(execFile)
+  try {
+    writeFileSync(config, JSON.stringify({
+      database: 'bridge.sqlite', grants: { telegram: ['demo'], agent: ['demo'] },
+      telegram: {
+        chatId: 42, userIds: [4], identity: 'telegram', project: 'demo', target: 'agent',
+        tokenEnv: 'TEST_TELEGRAM_TOKEN',
+      },
+    }))
+    writeFileSync(fixture, `
+      import assert from 'node:assert/strict'
+      import { appendFileSync } from 'node:fs'
+      globalThis.fetch = async (url, request) => {
+        assert.equal(request.method, 'POST')
+        assert.equal(request.redirect, 'error')
+        if (url === 'https://api.telegram.org/bot123:fixture/getUpdates') {
+          return Response.json({ ok: true, result: [
+            { update_id: 1, message: { message_id: 7, chat: { id: 42 }, from: { id: 4 }, text: 'Question' } },
+            { update_id: 2, message: { message_id: 8, chat: { id: 42 }, from: { id: 5 }, text: 'Ignored' } },
+          ] })
+        }
+        assert.equal(url, 'https://api.telegram.org/bot123:fixture/sendMessage')
+        appendFileSync(${JSON.stringify(calls)}, request.body + '\\n')
+        return Response.json({ ok: true, result: { message_id: 9 } })
+      }
+    `)
+    const tick = () => run(process.execPath, ['--import', fixture, cli, 'telegram', config, '--once'], {
+      env: { TEST_TELEGRAM_TOKEN: '123:fixture' }, timeout: 5000,
+    })
+    const call = async (identity: string, tool: string, args: object) =>
+      JSON.parse((await run(process.execPath, [cli, 'call', config, identity, tool, JSON.stringify(args)],
+        { timeout: 5000 })).stdout)
+
+    await tick()
+    const original = await call('agent', 'inbox_list', { project: 'demo' })
+    assert.equal(original.messages.length, 1)
+    const [message] = original.messages
+    assert.equal(message.body, 'Question')
+    assert.equal(message.sender, 'telegram')
+    const reply = await call('agent', 'reply', { id: message.id, body: 'Answer', key: 'answer' })
+    assert.equal(reply.conversation, message.conversation)
+
+    await tick()
+    await tick()
+    assert.deepEqual(await call('agent', 'inbox_list', { project: 'demo' }), original)
+    assert.deepEqual(await call('telegram', 'inbox_list', { project: 'demo' }), { messages: [], nextCursor: null })
+    assert.deepEqual(readFileSync(calls, 'utf8').trim().split('\n').map(line => JSON.parse(line)), [
+      { chat_id: 42, text: 'Answer', reply_parameters: { message_id: 7 } },
+    ])
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }
