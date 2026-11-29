@@ -1,0 +1,25 @@
+name: Native PenguinHarness
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/penguin-native.yml'
+      - 'scripts/verify-penguin-worker.mjs'
+      - 'src/adapters/penguin-worker.ts'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: npm install --prefix "$RUNNER_TEMP/penguin" --no-audit --no-fund @prismshadow/penguin-cli@0.2.18
+      - run: node scripts/verify-penguin-worker.mjs "$RUNNER_TEMP/penguin/node_modules/.bin/penguin"

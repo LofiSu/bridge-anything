@@ -64,7 +64,7 @@
     },
     {
       "constructor": "penguin",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-fixture-worker"
     },
     {
       "constructor": "aside",

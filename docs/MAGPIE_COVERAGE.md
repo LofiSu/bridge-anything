@@ -3013,3 +3013,32 @@ message. Hosted model execution remains unverified.
 
 [Paimon CLI and Python API](https://github.com/aisk/paimon) ·
 [Native Worker and connector acceptance](https://github.com/LofiSu/bridge-anything/actions/runs/46278254107)
+
+
+### PenguinHarness
+
+Point the Worker at the official Penguin CLI and set the intended
+`PENGUIN_HOME` in its inherited environment. Configure the model in
+the intended Penguin project. Use a dedicated Bridge identity and
+explicit project grants.
+
+```json
+{
+  "command": "/absolute/path/to/node",
+  "args": ["/absolute/path/to/bridge-anything/dist/adapters/penguin-worker.js", "/absolute/path/to/penguin"],
+  "promptMode": "argument",
+  "cwd": "/absolute/path/to/workspace",
+  "inheritEnv": ["PATH", "PENGUIN_HOME"],
+  "timeoutMs": 60000
+}
+```
+
+Linux CI ran the official 0.2.18 server and CLI with an isolated project
+and a loopback Responses model. Bridge received the reply and recovered
+it after reopening SQLite. The adapter saves a successful result only
+after a completed CLI receipt. After a soft timeout, the original task
+may still be running in Penguin. Native MCP message calls and hosted
+model execution remain unverified.
+
+[Penguin CLI documentation](https://penguin.ooo/docs/quickstart-cli/) ·
+[Native Worker acceptance](https://github.com/LofiSu/bridge-anything/actions/runs/46278834911)
