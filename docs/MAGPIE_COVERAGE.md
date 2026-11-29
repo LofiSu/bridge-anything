@@ -1861,9 +1861,11 @@ through Devin's normal login flow. The documented stdio ACP entry point
 can also be selected explicitly with `args: ["acp"]` and
 `promptMode: "acp"`.
 
-The preset's command construction passed offline. Downloading the official
-macOS CLI did not complete because the local filesystem refused further
-writes. Native MCP discovery, a tool call, and task execution remain pending.
+The official macOS CLI 3000.15.14 passed SHA-256 verification against
+Cognition's release manifest. In a fresh profile, `mcp add` saved the Bridge
+command and `mcp list` returned it. A headless prompt stopped at Devin's login
+gate. MCP tool discovery, tool calls, and authenticated task completion
+remain unverified.
 
 [Devin CLI commands](https://docs.devin.ai/cli/reference/commands) ·
 [Devin CLI MCP configuration](https://docs.devin.ai/cli/extensibility/mcp/configuration) ·
