@@ -2311,3 +2311,40 @@ unverified.
 
 [AionUi MCP configuration](https://github.com/iOfficeAI/AionUi/wiki/MCP-Configuration-Guide) ·
 [AionCore v0.2.2 release](https://github.com/iOfficeAI/AionCore/releases/tag/v0.2.2)
+
+### T3 Code
+
+Run T3 Code on the Worker host, register the project in T3 Code, and
+configure its default provider and permissions. Set the Bridge target's
+`cwd` to that project:
+
+```json
+{
+  "t3code": {
+    "command": "/absolute/path/to/node",
+    "args": ["/absolute/path/to/bridge-anything/dist/adapters/t3code-worker.js", "/absolute/path/to/t3"],
+    "cwd": "/absolute/path/to/registered/project",
+    "timeoutMs": 250000,
+    "stopGraceMs": 1000,
+    "inheritEnv": ["HOME", "PATH"]
+  }
+}
+```
+
+The adapter uses T3 Code v0.1.13's host-side `thread start` command and
+passes the task over stdin. It saves assistant text only when T3 Code
+returns a thread ID, run ID, and completed status. A run that waits for
+input returns a Bridge task failure. The CLI can exit before the
+server-side thread stops. Verify the thread in T3 Code before
+resubmitting a task after cancellation.
+
+For calls back into Bridge, configure Bridge MCP in the underlying
+Agent and assign a distinct principal for that Agent. T3 Code also
+offers its own OAuth MCP endpoint for external callers. The Worker
+uses the local CLI and its existing connection to the T3 host.
+
+The Worker has an offline CLI contract fixture. Execution with an
+installed T3 server and native Bridge MCP dispatch remain unverified.
+
+[T3 Code v0.1.13 outside agents and local CLI](https://github.com/pingdotgg/t3code/blob/v0.1.13/docs/user/outside-agents.md) ·
+[T3 Code v0.1.13 CLI result implementation](https://github.com/pingdotgg/t3code/blob/v0.1.13/apps/server/src/cli/thread.ts)
