@@ -77,6 +77,12 @@ Apply an explicit Cordis patch to the desired profile:
 Use `dsh --profile headless --patch ./bridge.patch.yml --dump-config` to
 check composition. The installed 0.2.2-rc.5 client sent initialization and
 `tools/list` over stdio with this patch in a temporary Harness home.
+For ACP delegation, set `args: ["--profile", "acp"]`,
+`promptMode: "acp"`, and pass the stdio Bridge connector in
+`acpMcpServers`. DeepSeek Harness 0.2.2-rc.5 completed the task without a
+Cordis patch or a globally registered connector. Its local scripted
+DeepSeek Messages model received the exact ID persisted in the peer inbox.
+
 The headless test reached the DeepSeek credential check. See the ACP
 verification below for the successful local model round trip. In a separate
 headless test a local model requested a Bridge MCP send, the peer inbox
@@ -84,6 +90,7 @@ received one message, and the model received the tool result.
 
 ```sh
 node scripts/verify-native-agent.mjs dsh-mcp /absolute/path/to/dsh
+node scripts/verify-native-agent.mjs dsh-acp-mcp /absolute/path/to/dsh
 ```
 
 ## WorkBuddy and WorkBuddy AI MCP
