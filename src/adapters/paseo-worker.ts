@@ -5,7 +5,7 @@ import { z } from 'zod'
 
 const run = promisify(execFile)
 const output = z.object({ reply: z.string().trim().min(1) })
-const schema = JSON.stringify(z.toJSONSchema(output))
+const schema = JSON.stringify(z.toJSONSchema(output, { target: 'draft-7' }))
 
 async function main() {
   const [binary, provider, prompt] = process.argv.slice(2)

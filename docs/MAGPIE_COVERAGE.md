@@ -1725,12 +1725,11 @@ the stdio connector in the daemon host's Claude Code configuration under
 the `paseo` principal. Use a separate provider configuration if direct
 Claude Code sessions need a different Bridge identity.
 
-The Worker passed its CLI contract fixture against the published Paseo
-0.18.1 command and output contract. The official npm CLI also started an
-isolated local daemon and sent the structured-output request to it. The
-daemon returned `AGENT_CREATE_FAILED` for a deliberately unconfigured
-provider. A successful daemon task and a native provider MCP round trip
-remain unverified.
+The official Paseo 0.18.1 daemon delegated a Bridge Worker task through
+Claude Code 2.1.332 to a local model fixture and returned the expected
+structured reply. The Worker emits Draft 7 JSON Schema because the native
+Paseo compiler rejects Draft 2020-12. A native provider MCP round trip and
+live model execution remain unverified.
 
 [Paseo CLI](https://github.com/getpaseo/paseo/blob/v0.18.1/public-docs/cli.md) ·
 [Magpie Paseo integration](https://github.com/yetone/magpie/blob/6dcac2a08bef7ff03ff0c4e7876ff2b8117cf1b8/internal/agent/paseo.go)

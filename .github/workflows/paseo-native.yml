@@ -1,0 +1,24 @@
+name: Native Paseo
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/paseo-native.yml'
+      - 'scripts/verify-paseo-worker.mjs'
+      - 'src/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile && pnpm build
+      - run: npm install --prefix "$RUNNER_TEMP/paseo" --no-audit --no-fund @getpaseo/cli@0.18.1 @anthropic-ai/claude-code@2.1.332
+      - run: node scripts/verify-paseo-worker.mjs "$RUNNER_TEMP/paseo/node_modules/.bin/paseo" "$RUNNER_TEMP/paseo/node_modules/.bin/claude"
