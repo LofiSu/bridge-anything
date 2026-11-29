@@ -25,12 +25,14 @@ const answer = 'Penguin completed the Bridge task'
 const env = { HOME: dir, PENGUIN_HOME: dir, PATH: process.env.PATH }
 let sawPrompt = false
 let receipt
+let modelRequests = 0
 const model = createServer(async (request, response) => {
   if (request.method !== 'POST' || request.url !== '/v1/chat/completions') return response.writeHead(404).end()
   let body = ''
   for await (const chunk of request) body += chunk
   sawPrompt ||= body.includes(prompt)
   const payload = JSON.parse(body)
+  modelRequests++
   const output = payload.messages?.find(message => message.role === 'tool' && message.tool_call_id === 'call_bridge')
   if (output) receipt = JSON.stringify(output.content)
   const name = 'mcp__bridge__send_message'
@@ -41,10 +43,11 @@ const model = createServer(async (request, response) => {
     }) },
   }] } : { role: 'assistant', content: answer }
   const reason = send ? 'tool_calls' : 'stop'
-  const base = { id: 'fixture', created: 1, model: 'fixture' }
+  const base = { id: 'fixture-' + modelRequests, created: 1, model: 'fixture' }
+  const usage = { prompt_tokens: 30, completion_tokens: 10, total_tokens: 40 }
   if (!payload.stream) {
     return response.setHeader('content-type', 'application/json').end(JSON.stringify({
-      ...base, object: 'chat.completion', choices: [{ index: 0, message, finish_reason: reason }],
+      ...base, object: 'chat.completion', choices: [{ index: 0, message, finish_reason: reason }], usage,
     }))
   }
   const first = send ? { ...message, tool_calls: [{ ...message.tool_calls[0], index: 0 }] } : message
@@ -52,6 +55,7 @@ const model = createServer(async (request, response) => {
   for (const [delta, finish_reason] of [[first, null], [{}, reason]]) {
     response.write('data: ' + JSON.stringify({
       ...base, object: 'chat.completion.chunk', choices: [{ index: 0, delta, finish_reason }],
+      ...(finish_reason ? { usage } : {}),
     }) + '\n\n')
   }
   response.end('data: [DONE]\n\n')
@@ -96,7 +100,7 @@ max_tokens = 1000
   const task = bridge.taskStatus('peer', id)
   assert.equal(task.status, 'succeeded', JSON.stringify(task))
   assert.ok(sawPrompt, 'The local model did not receive the delegated task')
-  assert.equal(task.result?.trim(), answer)
+  assert.equal(task.result?.trim(), answer, 'Unexpected reply after ' + modelRequests + ' model requests')
   console.log('PASS Native Penguin completed a delegated task and Bridge persisted its answer')
   const { port } = JSON.parse(readFileSync(join(dir, 'server.lock'), 'utf8'))
   const token = readFileSync(join(dir, 'api-token'), 'utf8').trim()
