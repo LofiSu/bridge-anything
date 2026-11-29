@@ -36,9 +36,10 @@ const model = createServer(async (request, response) => {
   const payload = JSON.parse(body)
   for (const entry of payload.messages) {
     if (entry.role !== 'tool') continue
-    const result = typeof entry.content === 'string'
-      ? entry.content
-      : entry.content?.map(part => part.text ?? '').join('') ?? ''
+    const blocks = typeof entry.content === 'string' ? JSON.parse(entry.content) : entry.content
+    const result = Array.isArray(blocks)
+      ? blocks.filter(part => part.type === 'text').map(part => part.text).join('')
+      : JSON.stringify(blocks)
     receipts.set(entry.tool_call_id, result)
   }
   for (const entry of payload.tools ?? []) if (entry.function?.name) toolNames.add(entry.function.name)
@@ -46,7 +47,7 @@ const model = createServer(async (request, response) => {
   const name = 'mcp__bridge__' + step
   const available = payload.tools?.some(entry => entry.function?.name === name)
   const inbox = receipts.get('call_inbox_list')
-  const inboxId = inbox?.includes(inboxBody) && inbox.match(/"id"\s*:\s*"([0-9a-f-]{36})"/i)?.[1]
+  const inboxId = inbox && JSON.parse(inbox).messages?.find(message => message.body === inboxBody)?.id
   const args = {
     inbox_list: { project: 'smoke' },
     reply: inboxId ? { id: inboxId, body: answer, key: 'fixture-reply' } : null,
