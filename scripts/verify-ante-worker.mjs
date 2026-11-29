@@ -51,12 +51,14 @@ let bridge
 try {
   mkdirSync(cwd)
   await new Promise((resolve, reject) => model.once('error', reject).listen(0, '127.0.0.1', resolve))
-  env.BRIDGE_ANTE_FIXTURE_KEY = 'fixture'
   writeFileSync(join(dir, 'catalog.json'), JSON.stringify({ providers: { fixture: {
     display_name: 'Fixture', base_url: 'http://127.0.0.1:' + model.address().port + '/v1',
-    wire_style: 'OpenAiCompatible', auth: { bearer: { env_key: 'BRIDGE_ANTE_FIXTURE_KEY' } },
+    wire_style: 'OpenAiCompatible', credential: null,
     preferred_models: [{ id: 'gpt-4o-mini', display_name: 'Fixture', context_limit: 16000, max_tokens: 1000 }],
   } } }))
+  const catalog = await run(binary, ['catalog'], { cwd, env, timeout: 10_000 })
+  assert.ok(JSON.parse(catalog.stdout).providers.some(provider =>
+    Object.values(provider).includes('fixture')), 'Ante did not load the isolated model catalog')
   const launcher = join(dir, 'ante-fixture')
   env.BRIDGE_ANTE_FIXTURE_BIN = binary
   env.BRIDGE_ANTE_FIXTURE_LOG = join(dir, 'ante-stderr')
