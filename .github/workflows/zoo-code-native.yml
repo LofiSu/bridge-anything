@@ -1,0 +1,36 @@
+name: Native Zoo Code
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/zoo-code-native.yml'
+      - 'scripts/verify-zoo-code-mcp.spec.ts'
+      - 'docs/inventory/magpie-agents.json'
+      - 'src/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mcp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - uses: actions/checkout@v4
+        with:
+          repository: Zoo-Code-Org/Zoo-Code
+          ref: dd30249147159dad2d410845527a14a8e55d1463
+          path: upstream-zoo
+          persist-credentials: false
+      - working-directory: upstream-zoo
+        run: |
+          pnpm install --frozen-lockfile --filter ./src...
+          pnpm --filter './src^...' --if-present build
+          cp "$GITHUB_WORKSPACE/scripts/verify-zoo-code-mcp.spec.ts" src/services/mcp/__tests__/BridgeAnything.spec.ts
+          BRIDGE_CLI="$GITHUB_WORKSPACE/dist/cli.js" pnpm --dir src exec vitest run services/mcp/__tests__/BridgeAnything.spec.ts
