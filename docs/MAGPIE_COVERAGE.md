@@ -2718,3 +2718,38 @@ tools.
 [Nowledge MCP client setup](https://github.com/nowledge-co/community#direct-mcp) ·
 [Nowledge API reference](https://mem.nowledge.co/docs/api) ·
 [Magpie Nowledge adapter](https://github.com/yetone/magpie/blob/main/internal/agent/nowledgemem.go)
+
+### Cursor Private Inference
+
+Magpie's `cursor-local` entry detects the Cursor Private Inference
+build from its product metadata. Cursor documents remote MCP
+availability in Admin Private Inference. Allow the Bridge endpoint
+under the team's MCP policy if the workspace uses an allowlist.
+
+For a configured Bridge HTTP endpoint, grant a dedicated principal
+such as `cursor-local` access to the project and map it to
+`BRIDGE_CURSOR_LOCAL_TOKEN` under `http.tokenEnvByPrincipal`. Configure
+a Streamable HTTP MCP server in Cursor with its own token:
+
+```json
+{
+  "mcpServers": {
+    "bridge-anything": {
+      "url": "https://bridge.example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${env:BRIDGE_CURSOR_LOCAL_TOKEN}"
+      }
+    }
+  }
+}
+```
+
+Set the variable in Cursor's launch environment and replace the URL
+with the [Bridge HTTPS endpoint](../README.md#connect-over-http).
+Connection and model-driven tool calls in the exact Magpie-detected
+Private Inference build remain unverified, along with Worker execution
+through that editor build.
+
+[Magpie Cursor Local detection](https://github.com/yetone/magpie/blob/21a0644c10fa306c0aea60a62f7dca5cd1b05192/internal/agent/cursorlocal.go) ·
+[Cursor Private Inference release notes](https://cursor.com/docs/release-notes/ide) ·
+[Cursor HTTP MCP configuration](https://cursor.com/docs/mcp)
