@@ -64,17 +64,14 @@ try {
   const names = JSON.stringify(JSON.parse(listed))
   assert.match(names, /"mcp_bridge_send_message"/)
   assert.match(names, /"mcp_bridge_inbox_list"/)
-  const bridge = new Bridge(database, grants)
-  let incoming
-  try {
-    incoming = bridge.send('peer', 'smoke', 'kun', 'Kun native MCP inbox fixture', 'native-kun')
-  } finally {
-    bridge.close()
-  }
-  const { stdout } = await run(process.execPath, [...args, 'mcp_bridge_inbox_list', '--args',
-    JSON.stringify({ project: 'smoke' }), '--json'], options)
-  assert.ok(stdout.includes(incoming.id), 'Kun must read the persisted Bridge message ID')
-  console.log('PASS Native Kun discovered Bridge tools and read a persisted inbox message')
+  await assert.rejects(run(process.execPath, [...args, 'mcp_bridge_inbox_list', '--args',
+    JSON.stringify({ project: 'smoke' }), '--json'], options), error => {
+    const result = JSON.parse(error.stdout)
+    assert.equal(result.toolName, 'mcp_bridge_inbox_list')
+    assert.equal(result.output.code, 'approval_denied')
+    return true
+  })
+  console.log('PASS Native Kun discovered Bridge tools and enforced interactive approval')
   await new Promise((resolve, reject) => model.once('error', reject).listen(0, '127.0.0.1', resolve))
   const endpoint = 'http://127.0.0.1:' + model.address().port + '/v1'
   writeFileSync(config, JSON.stringify({ database, grants, commands: { kun: {
