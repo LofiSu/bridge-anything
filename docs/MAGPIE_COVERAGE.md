@@ -2592,3 +2592,31 @@ runtime, and Worker delegation to Cindy remain unverified.
 
 [Cindy connector validation](https://github.com/makecindy/cindy/blob/57f3bce95d7e7e509b06dee7c24dc9c0d79eede0/apps/desktop/src/main/maker-host/custom-mcp-store.ts) ·
 [Cindy connector tests](https://github.com/makecindy/cindy/blob/57f3bce95d7e7e509b06dee7c24dc9c0d79eede0/apps/desktop/src/main/maker-host/__tests__/custom-mcp-store.test.ts)
+
+### Lody
+
+On the machine running the Lody daemon, configure a Bridge HTTP principal
+named `lody`, grant it the intended project, and add a mapping from
+`lody` to `BRIDGE_LODY_TOKEN` under `http.tokenEnvByPrincipal`. Start
+the [Bridge HTTP server](../README.md#connect-over-http). Make the same
+token available in the environment of the Lody daemon on that machine.
+
+Register the connector in your Lody workspace and select it for a session
+whose runtime supports Streamable HTTP MCP:
+
+```sh
+lody mcp add bridge-anything --workspace your-workspace \
+  --url http://127.0.0.1:8870/mcp \
+  --bearer-token '${BRIDGE_LODY_TOKEN}'
+```
+
+The single quotes preserve the environment reference when the workspace
+entry is written. Run the session on the Bridge host so the loopback URL
+resolves there. The published Lody CLI 0.117.1 declares this connector
+format. Native Lody message delivery and delegation remain unverified.
+Lody's documented session creation workflow requires a running daemon,
+and transcript observation requires workspace access.
+
+[Lody MCP CLI implementation](https://github.com/LodyAI/Lody/blob/main/apps/cli/src/commands/mcp.ts) ·
+[Lody ACP transport matrix](https://lody.ai/docs/acp-feature-support/) ·
+[Lody session CLI](https://lody.ai/docs/cli/#session-commands)
