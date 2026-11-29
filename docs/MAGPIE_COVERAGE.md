@@ -2224,3 +2224,15 @@ in a completed transcript is returned as text, exactly as Orca reports it.
 
 [Orca MCP settings](https://orca.dev/docs/cli/skills) ·
 [Orca CLI reference](https://github.com/stablyai/orca/blob/main/docs/site/content/docs/cli/reference.mdx)
+
+Run the live Worker check against a registered test workspace and an
+Agent with a working structured chat runtime and provider:
+
+```sh
+pnpm build
+node scripts/verify-orca-worker.mjs /absolute/path/to/orca /absolute/path/to/test-workspace cursor
+```
+
+This opens a chat on the local Orca host, then checks that the exact
+random marker survives reopening the isolated Bridge database. A
+completed transcript containing only a provider notice fails the check.
