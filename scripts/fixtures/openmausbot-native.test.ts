@@ -12,7 +12,7 @@ it('persists a delegated reply from the real OpenMausBot Bot API', async () => {
   if (!dist) throw new Error('BRIDGE_ACCEPTANCE_DIST is required')
   const { Bridge } = await import(pathToFileURL(join(dist, 'core/bridge.js')).href)
   const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: '2.1.284' })
-  let bridge
+  let bridge: InstanceType<typeof Bridge> | undefined
   try {
     const { url, dataDir } = fixture.info
     const { bot } = await runControlOmb(['new-bot', '--name', 'Bridge fixture', '--url', url]) as {
@@ -54,17 +54,26 @@ it('persists a delegated reply from the real OpenMausBot Bot API', async () => {
   }
 }, 180_000)
 
-it('discovers Bridge message tools through the real OpenMausBot MCP host', async () => {
+it('discovers and calls Bridge message tools through a regular OpenMausBot turn', async () => {
   const dist = process.env.BRIDGE_ACCEPTANCE_DIST
   if (!dist) throw new Error('BRIDGE_ACCEPTANCE_DIST is required')
-  const fixture = await launchVerificationServer()
+  const { Bridge } = await import(pathToFileURL(join(dist, 'core/bridge.js')).href)
+  const body = 'Message from a native OpenMausBot turn'
+  const grants = { openmausbot: ['smoke'], peer: ['smoke'] }
+  const fixture = await launchVerificationServer({
+    ...process.env,
+    FAKE_CLAUDE_VERSION: '2.1.284',
+    FAKE_CLAUDE_TOOL_CALLS: JSON.stringify([{
+      server: 'bridge', name: 'send_message',
+      input: { project: 'smoke', recipient: 'peer', body, key: 'native-send' },
+    }]),
+  })
+  let bridge: InstanceType<typeof Bridge> | undefined
   try {
     const { url, dataDir } = fixture.info
     const config = join(dataDir, 'bridge-mcp.json')
-    writeFileSync(config, JSON.stringify({
-      database: join(dataDir, 'bridge-mcp.sqlite'),
-      grants: { openmausbot: ['smoke'] },
-    }), { mode: 0o600 })
+    const database = join(dataDir, 'bridge-mcp.sqlite')
+    writeFileSync(config, JSON.stringify({ database, grants }), { mode: 0o600 })
     const api = async (method: string, path: string, body?: object) => {
       const response = await fetch(url + path, {
         method, headers: { 'content-type': 'application/json', origin: url },
@@ -85,7 +94,17 @@ it('discovers Bridge message tools through the real OpenMausBot MCP host', async
     for (const tool of ['send_message', 'inbox_list', 'reply']) {
       expect(report).toContain(tool)
     }
+    const { bot } = await api('POST', '/api/bots', { name: 'Bridge MCP fixture' })
+    bridge = new Bridge(database, grants)
+    await api('POST', '/api/bots/' + bot.id + '/messages', {
+      threadId: bot.threadId, text: 'Send a message via Bridge', sendId: 'bridge-native-send-0001',
+    })
+    const inbox = bridge
+    await expect.poll(() => inbox.inbox('peer', 'smoke'), { timeout: 45_000 }).toMatchObject([
+      { sender: 'openmausbot', recipient: 'peer', body },
+    ])
   } finally {
+    bridge?.close()
     await fixture.close()
   }
 }, 90_000)
