@@ -2666,3 +2666,27 @@ check only provided a Windows installer.
 
 [miniQ desktop MCP form](https://github.com/LeadingThink/miniQ/blob/46d70809df120e20da2cc3e2a40fec931ab26155/apps/desktop/src/components/Mcp.tsx) ·
 [miniQ CLI argument contract](https://github.com/LeadingThink/miniQ/blob/46d70809df120e20da2cc3e2a40fec931ab26155/crates/miniq-cli/src/args.rs)
+
+### Tuanjie Cowork and Codely
+
+Tuanjie Cowork uses Codely sessions. For Bridge delegation through the
+standalone CLI, set the target's `preset` to `codely`, `command` to
+the absolute Codely executable, and `cwd` to the intended workspace.
+Configure the model in Codely for the Worker account. The preset passes
+a single prompt, requests text output, and uses Codely's default
+approval mode.
+
+For stdio MCP in Codely, grant the Bridge principal `codely` access to
+the project, then add the connector from the intended workspace:
+
+```sh
+codely mcp add bridge /absolute/path/to/node /absolute/path/to/bridge-cli.js mcp /absolute/path/to/bridge.json codely
+```
+
+Cowork desktop also exposes custom MCP servers under **Manage MCP
+servers**. Native Codely execution, Cowork desktop delivery, and
+delegation into an existing Cowork session remain unverified.
+
+[Codely CLI reference](https://codely-docs.tuanjie.cn/en/features-introduction/command-line-arguments/) ·
+[Cowork MCP setup](https://codely-docs.tuanjie.cn/en/learn/cowork-generator-mcp/) ·
+[Magpie Cowork entry](https://usemagpie.ai/docs/tuanjie-cowork)

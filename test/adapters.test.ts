@@ -191,3 +191,10 @@ test('Open Code Review binds delegated context to its background option', () => 
 test('miniQ runs the delegated prompt over stdin with default unattended permissions', () => {
   assert.deepEqual(cliPreset('miniq'), { args: ['exec', '-'], promptMode: 'stdin' })
 })
+
+test('Codely uses one literal prompt and retains normal tool approvals', () => {
+  assert.deepEqual(cliPreset('codely'), {
+    args: ['--approval-mode', 'default', '--output-format', 'text'],
+    promptMode: 'argument', promptFlag: '--prompt=',
+  })
+})
