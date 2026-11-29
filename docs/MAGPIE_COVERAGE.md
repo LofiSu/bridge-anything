@@ -2868,3 +2868,33 @@ unverified.
 
 [Empryo headless CLI](https://empryo.com/docs/surfaces/headless) ·
 [Empryo MCP configuration](https://empryo.com/docs/tools/mcp)
+
+### OpenMausBot
+
+Enable Bot API for the target bot and store the bot-scoped key in
+`OPENMAUSBOT_API_KEY`. Point `OPENMAUSBOT_API_URL` at the HTTPS origin
+that exposes the bot's webhook API, or at an IPv4 loopback HTTP origin.
+Configure the Worker target as follows:
+
+```json
+{
+  "command": "/absolute/path/to/node",
+  "args": ["/absolute/path/to/bridge-anything/dist/adapters/openmausbot-worker.js"],
+  "promptMode": "stdin",
+  "timeoutMs": 95000,
+  "inheritEnv": ["OPENMAUSBOT_API_URL", "OPENMAUSBOT_API_KEY", "OPENMAUSBOT_BOT_ID"]
+}
+```
+
+Each task makes one submission and polls the returned thread if the bot
+is still working. If the Bot API reports an approval request, the
+Worker reports that the operator must respond in the app.
+
+For bot-initiated messaging, configure a Bridge MCP server in a regular
+OpenMausBot conversation and give its Bridge principal access to the
+project. Bot API threads run in a restricted mode with MCP tools
+unavailable. A loopback API fixture verifies the Worker contract.
+Real OpenMausBot server execution and native MCP dispatch remain unverified.
+
+[OpenMausBot Bot API](https://github.com/milind-soni/OpenMausBot/blob/HEAD/docs/bot-api.md) ·
+[OpenMausBot custom MCP servers](https://github.com/milind-soni/OpenMausBot/blob/HEAD/docs/custom-mcp-servers.md)
