@@ -11,10 +11,12 @@ import { cliPreset } from '../src/adapters/cli-presets.ts'
 import { Bridge } from '../src/core/bridge.ts'
 
 const [target, binary, profileOption] = process.argv.slice(2)
-if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'opencode-acp-mcp', 'dsh', 'dsh-mcp', 'dsh-acp-mcp', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'hermes-acp-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy', 'codebuddy-mcp', 'cline', 'cline-mcp', 'zcode', 'zcode-mcp', 'crush', 'crush-mcp', 'vibe', 'vibe-acp', 'vibe-acp-mcp', 'vibe-acp-inbox', 'vibe-mcp', 'copilot-acp', 'copilot-mcp', 'copilot-memory', 'openclaw', 'openclaw-mcp', 'jcode', 'jcode-mcp', 'stepcode-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
-  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|opencode-acp-mcp|dsh|dsh-mcp|dsh-acp-mcp|pi|pi-mcp|hermes|hermes-mcp|hermes-acp-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline|cline-mcp|zcode|zcode-mcp|crush|crush-mcp|vibe|vibe-acp|vibe-acp-mcp|vibe-acp-inbox|vibe-mcp|copilot-acp|copilot-mcp|copilot-memory|openclaw|openclaw-mcp|jcode|jcode-mcp|stepcode-mcp> <absolute-agent-bin> [--named-profile|--grok-app]')
+if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'opencode-acp-mcp', 'dsh', 'dsh-mcp', 'dsh-acp-mcp', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'hermes-acp-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy', 'codebuddy-mcp', 'cline', 'cline-mcp', 'zcode', 'zcode-mcp', 'crush', 'crush-mcp', 'vibe', 'vibe-acp', 'vibe-acp-mcp', 'vibe-acp-inbox', 'vibe-mcp', 'copilot-acp', 'copilot-mcp', 'copilot-memory', 'openclaw', 'openclaw-mcp', 'jcode', 'jcode-mcp', 'stepcode-mcp', 'mimocode-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
+  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|opencode-acp-mcp|dsh|dsh-mcp|dsh-acp-mcp|pi|pi-mcp|hermes|hermes-mcp|hermes-acp-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline|cline-mcp|zcode|zcode-mcp|crush|crush-mcp|vibe|vibe-acp|vibe-acp-mcp|vibe-acp-inbox|vibe-mcp|copilot-acp|copilot-mcp|copilot-memory|openclaw|openclaw-mcp|jcode|jcode-mcp|stepcode-mcp|mimocode-mcp> <absolute-agent-bin> [--named-profile|--grok-app]')
 }
 const stepWorkerMcp = target === 'stepcode-mcp'
+const mimoWorkerMcp = target === 'mimocode-mcp'
+const workerMcp = stepWorkerMcp || mimoWorkerMcp
 const verifyInbox = target === 'vibe-acp-inbox'
 const verifyMemory = target === 'copilot-memory'
 const verifyMcp = target.endsWith('-mcp') || verifyMemory || verifyInbox
@@ -138,6 +140,8 @@ const server = createServer(async (req, res) => {
       : lookup?.content ?? ''
     const deferredTool = lookupText.match(/[a-zA-Z0-9_-]*bridge[a-zA-Z0-9_-]*send[_-]message/)?.[0]
     const deferred = {
+      mimocode: ['mcp_tool_search', { query: 'bridge send_message' },
+        'mcp_tool_use', { name: deferredTool, arguments: input }],
       qwen: ['tool_search', { query: 'select:mcp__bridge__send_message' },
         'tool_call', { name: deferredTool, arguments: input }],
       codebuddy: ['ToolSearch', { tool_names: ['mcp__bridge__send_message'] },
@@ -148,7 +152,7 @@ const server = createServer(async (req, res) => {
     const toolName = directTool ?? (deferredTool ? deferred?.[2] : tools.find(name => name === deferred?.[0]))
     const toolInput = directTool ? input : deferredTool ? deferred?.[3] : deferred?.[1]
     const callId = directTool || deferredTool ? 'call_bridge_fixture' : 'call_bridge_lookup'
-    if (sessionMcp || stepWorkerMcp) {
+    if (sessionMcp || workerMcp) {
       sessionToolResult ??= request.messages.find(message =>
         message.role === 'tool' && message.tool_call_id === 'call_bridge_fixture')?.content
     }
@@ -369,6 +373,10 @@ context_window = 16000
       DEEPSEEK_BASE_URL: new URL(endpoint).origin,
       NO_PROXY: '127.0.0.1,localhost',
     },
+    mimocode: {
+      HOME: profile, XDG_CONFIG_HOME: profile, XDG_DATA_HOME: profile,
+      XDG_CACHE_HOME: profile, XDG_STATE_HOME: profile, NO_PROXY: '127.0.0.1,localhost',
+    },
     opencode: {
       HOME: profile,
       XDG_CONFIG_HOME: profile,
@@ -387,11 +395,11 @@ context_window = 16000
       }),
     },
   }[agent]
-  const preset = { pi: 'pi', hermes: 'hermes', grok: 'grok-build', gemini: 'gemini', codebuddy: 'codebuddy', cline: 'cline', crush: 'crush', zcode: 'zcode', vibe: 'vibe', openclaw: 'openclaw', jcode: 'jcode' }[target]
+  const preset = { 'mimocode-mcp': 'mimocode', pi: 'pi', hermes: 'hermes', grok: 'grok-build', gemini: 'gemini', codebuddy: 'codebuddy', cline: 'cline', crush: 'crush', zcode: 'zcode', vibe: 'vibe', openclaw: 'openclaw', jcode: 'jcode' }[target]
   const args = { 'copilot-acp': ['--acp', '--disable-builtin-mcps'], 'vibe-acp': [], 'vibe-acp-mcp': [], 'vibe-acp-inbox': [], qwen: ['--acp'], dsh: ['--profile', 'acp'], 'dsh-acp-mcp': ['--profile', 'acp'], 'grok-acp': ['--no-auto-update', 'agent', 'stdio'] }[target] ?? ['acp']
-  const project = stepWorkerMcp ? join(directory, 'project') : directory
-  if (stepWorkerMcp) mkdirSync(project)
-  const timeoutMs = stepWorkerMcp ? 65_000 : agent === 'hermes' || agent === 'openclaw' ? 45000 : 18000
+  const project = workerMcp ? join(directory, 'project') : directory
+  if (workerMcp) mkdirSync(project)
+  const timeoutMs = workerMcp ? 65_000 : agent === 'hermes' || agent === 'openclaw' ? 45000 : 18000
   const database = join(directory, 'bridge.sqlite')
   const config = join(directory, 'bridge.json')
   const grants = { peer: ['smoke'], [principal]: ['smoke'] }
@@ -446,12 +454,23 @@ context_window = 16000
   }
   bridge = new Bridge(database, grants, [principal])
   if (verifyInbox) inboxMessage = bridge.send('peer', 'smoke', principal, messageBody, 'seed')
+  if (mimoWorkerMcp) {
+    writeFileSync(join(project, 'mimocode.json'), JSON.stringify({
+      model: 'fixture/gpt-4o-mini',
+      provider: { fixture: { npm: '@ai-sdk/openai-compatible', name: 'Fixture',
+        options: { baseURL: endpoint, apiKey: 'fixture' },
+        models: { 'gpt-4o-mini': { name: 'Fixture' } },
+      } },
+      mcp: { bridge: { type: 'local', command: [process.execPath, cli, 'mcp', config, principal] } },
+      permission: { '*': 'deny', bridge_send_message: 'allow' },
+    }))
+  }
   if (stepWorkerMcp) {
     await promisify(execFile)(binary, ['mcp', 'add', 'bridge', '--', process.execPath, cli, 'mcp', config, principal], {
       cwd: project, env: { PATH: process.env.PATH, ...env }, timeout: timeoutMs,
     })
   }
-  if (verifyMcp && !sessionMcp && !stepWorkerMcp) {
+  if (verifyMcp && !sessionMcp && !workerMcp) {
     const run = promisify(execFile)
     const inherited = ['copilot', 'openclaw', 'jcode'].includes(agent) ? { PATH: process.env.PATH } : process.env
     const options = { cwd: directory, env: { ...inherited, ...env }, timeout: timeoutMs + 3000 }
@@ -595,7 +614,7 @@ context_window = 16000
       assert.match(String(sessionToolResult), /Tool execution denied by approval callback/)
       assert.equal(bridge.inbox('peer', 'smoke').length, 0)
       console.log(JSON.stringify({ connectorDiscovered: true, writeDenied: true }))
-    } else if (sessionMcp || stepWorkerMcp) {
+    } else if (sessionMcp || workerMcp) {
       assert.ok(toolResultObserved, 'the agent must return the MCP result to the model')
       const messages = bridge.inbox('peer', 'smoke')
       assert.equal(messages.length, 1)
