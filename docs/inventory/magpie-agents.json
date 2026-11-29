@@ -352,7 +352,7 @@
     },
     {
       "constructor": "atomcode",
-      "bridgeVerification": "native-mcp-registration-and-fixture-worker"
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker"
     },
     {
       "constructor": "ocr",

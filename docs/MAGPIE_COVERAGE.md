@@ -2494,8 +2494,20 @@ atomcode mcp add --global bridge /absolute/path/to/node /absolute/path/to/bridge
 The official AtomCode 5.2.9 macOS ARM CLI wrote the stdio command and
 arguments to an isolated `mcp.json`. In a separate Worker test, it sent
 a prompt starting with `--` unchanged to a local scripted OpenAI-compatible
-model, offered zero tools, and persisted the expected reply. Native
-MCP dispatch and hosted model execution remain unverified.
+model, offered zero tools, and persisted the expected reply.
+
+In an isolated native AtomCode session, the local scripted model found
+`mcp__bridge__send_message` through `mcp_search`. A headless run using
+default permissions denied the send. With only that tool allowed in the
+isolated AtomCode settings, the model received the durable ID matching
+the peer inbox entry under the `atomcode` identity. To reproduce:
+
+```sh
+pnpm build
+node scripts/verify-atomcode-mcp.mjs /absolute/path/to/atomcode
+```
+
+Hosted model execution remains unverified.
 
 [AtomCode documentation](https://atomcode.atomgit.com/docs/en/index.html) ·
 [Magpie AtomCode provider configuration](https://usemagpie.ai/docs/atomcode)
