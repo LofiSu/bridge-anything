@@ -3039,16 +3039,15 @@ it after reopening SQLite. The adapter saves a successful result only
 after a completed CLI receipt. After a soft timeout, the original task
 may still be running in Penguin.
 
-The native Agent config API discovered Bridge's `send_message`,
-`inbox_list`, and `reply` over stdio. A saved connector was also offered
-to the model and invoked in a real Penguin session. Bridge rejected
-the invocation because required arguments were missing in both the
-Responses and Chat Completions fixtures. Successful message delivery
-and hosted model execution remain unverified. The strict dispatch probe
-is available through workflow dispatch.
+The official Penguin 0.2.20 CLI and server discovered Bridge's
+`send_message`, `inbox_list`, and `reply` over stdio. A native session
+using the Chat Completions fixture sent one message, and the model
+received the matching persisted ID. The 0.2.18 probe showed an empty
+MCP argument object despite recording the provided fields in model
+history. Hosted model execution and desktop UI delivery remain unverified.
 
-[Native MCP discovery](https://github.com/LofiSu/bridge-anything/actions/runs/46279654588) ·
-[Dispatch probe result](https://github.com/LofiSu/bridge-anything/actions/runs/46280583214)
+[Native 0.2.20 dispatch acceptance](https://github.com/LofiSu/bridge-anything/actions/runs/46282751926) ·
+[0.2.18 argument forwarding trace](https://github.com/LofiSu/bridge-anything/actions/runs/46282626400)
 
 [Penguin CLI documentation](https://penguin.ooo/docs/quickstart-cli/) ·
 [Native Worker acceptance](https://github.com/LofiSu/bridge-anything/actions/runs/46278834911)
