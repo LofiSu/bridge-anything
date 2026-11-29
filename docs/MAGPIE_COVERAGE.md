@@ -3153,6 +3153,31 @@ Live provider execution remains unverified.
 
 [Mister Morph MCP documentation](https://github.com/quailyquaily/mistermorph/blob/v0.3.151/web/vitepress/docs/guide/mcp.md)
 
+### Claude Science
+
+In Claude Science, open **Settings → Connectors → Add connector → Local
+command**. Name it `bridge`, use the absolute Node executable as the
+command, and enter these arguments in order:
+
+```json
+["/absolute/path/to/bridge-cli.js", "mcp", "/absolute/path/to/bridge.json", "claude-science"]
+```
+
+The connector must be able to read the Bridge installation and configuration
+and write to the directory containing the Bridge SQLite database under
+Claude Science's normal connector permissions. Grant `claude-science` access
+to a scratch project. For acceptance, approve the connector normally and
+ask it to read the inbox and exchange a plain-text message with a second
+Bridge identity.
+
+Anthropic documents custom MCP support. The local-command setup is based on
+a published integration using the Claude Science connector UI. Bridge tool
+discovery and message delivery in Claude Science, and Bridge Worker
+delegation to Claude Science, remain unverified.
+
+[Anthropic's Claude Science integration overview](https://claude.com/resources/guides/claude-science-product-guide/frequently-asked-questions-for-cios-and-it-leaders) ·
+[Local-command connector example](https://hulacon.github.io/mmmdata/doc/claude-and-mcp.html)
+
 ### NewMax desktop
 
 In NewMax, open **Extensions → MCP**, add a server named `bridge`, and
