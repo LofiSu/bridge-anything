@@ -2022,3 +2022,26 @@ mode and checks the returned ID against the peer inbox.
 [MiMo Code](https://github.com/XiaomiMiMo/MiMo-Code) ·
 [Non-interactive behavior](https://github.com/XiaomiMiMo/MiMo-Code/blob/main/SECURITY.md) ·
 [Magpie MCP mapping](https://github.com/yetone/magpie/blob/de0d0831724d269aab12fb78ec48f85f00be18df/internal/library/targets.go)
+
+### Prime Agent
+
+Grant `prime-agent` access to the Bridge project, then configure its
+stdio registration:
+
+```sh
+prime-agent mcp add bridge -- /absolute/path/to/node /absolute/path/to/bridge-anything/dist/cli.js mcp /absolute/path/to/bridge.json prime-agent
+prime-agent mcp list
+```
+
+Use the `prime-agent` Worker preset with the absolute executable. It
+runs print mode in an ephemeral session and leaves Prime Agent's own
+tool and workspace policies in effect. Configure the intended model
+and credentials in the Worker profile.
+
+The SHA-256-verified official macOS arm64 Prime Agent 0.10.5 executable
+added and listed the Bridge stdio registration in an isolated home.
+The Worker command construction passed offline. Native model execution
+and durable tool dispatch remain pending.
+
+[Prime Agent CLI](https://github.com/PrimeIntellect-ai/prime-agent/tree/main/crates/pa-cli) ·
+[Prime Agent release](https://github.com/PrimeIntellect-ai/prime-agent/releases/tag/v0.10.5)
