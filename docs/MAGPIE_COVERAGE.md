@@ -159,6 +159,19 @@ node scripts/verify-native-agent.mjs hermes /absolute/path/to/hermes --named-pro
 node scripts/verify-native-agent.mjs hermes-mcp /absolute/path/to/hermes --named-profile
 ```
 
+For session-scoped registration, use a Worker with `args: ["acp"]`,
+`promptMode: "acp"`, and the stdio Bridge connector in `acpMcpServers`.
+For a named Hermes profile, use `args: ["--profile", "bridgefixture", "acp"]`.
+In both cases, Hermes 0.18.2 discovered the connector passed at session
+creation, sent through its native tool path, and returned the persisted
+message ID to the local scripted model. Bridge saved the final task
+reply. The test does not pre-register a global connector.
+
+```sh
+node scripts/verify-native-agent.mjs hermes-acp-mcp /absolute/path/to/hermes
+node scripts/verify-native-agent.mjs hermes-acp-mcp /absolute/path/to/hermes --named-profile
+```
+
 ## Cursor CLI
 
 Set the target's preset to `cursor` for one-shot read-only Ask-mode tasks.
