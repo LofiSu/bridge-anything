@@ -92,7 +92,7 @@
     },
     {
       "constructor": "cursorLocal",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "upstream-mcp-configuration"
     },
     {
       "constructor": "zed",
