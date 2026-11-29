@@ -49,7 +49,8 @@ const model = createServer(async (request, response) => {
     }))
   }
   response.setHeader('content-type', 'text/event-stream')
-  for (const [delta, finish_reason] of [[message, null], [{}, reason]]) {
+  const firstDelta = send ? { ...message, tool_calls: [{ ...call, index: 0 }] } : message
+  for (const [delta, finish_reason] of [[firstDelta, null], [{}, reason]]) {
     response.write('data: ' + JSON.stringify({
       ...base, object: 'chat.completion.chunk', choices: [{ index: 0, delta, finish_reason }], ...(finish_reason ? { usage } : {}),
     }) + '\n\n')
