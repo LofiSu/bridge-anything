@@ -11,8 +11,8 @@ import { cliPreset } from '../src/adapters/cli-presets.ts'
 import { Bridge } from '../src/core/bridge.ts'
 
 const [target, binary, profileOption] = process.argv.slice(2)
-if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'opencode-acp-mcp', 'dsh', 'dsh-mcp', 'dsh-acp-mcp', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'hermes-acp-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy', 'codebuddy-mcp', 'cline', 'cline-mcp', 'zcode', 'zcode-mcp', 'crush', 'crush-mcp', 'vibe', 'vibe-acp', 'vibe-acp-mcp', 'vibe-acp-inbox', 'vibe-mcp', 'copilot-acp', 'copilot-mcp', 'copilot-memory', 'openclaw', 'openclaw-mcp', 'jcode', 'jcode-mcp', 'stepcode-mcp', 'mimocode-mcp', 'mimocode-acp-mcp', 'prime-agent', 'prime-agent-acp', 'prime-agent-acp-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
-  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|opencode-acp-mcp|dsh|dsh-mcp|dsh-acp-mcp|pi|pi-mcp|hermes|hermes-mcp|hermes-acp-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline|cline-mcp|zcode|zcode-mcp|crush|crush-mcp|vibe|vibe-acp|vibe-acp-mcp|vibe-acp-inbox|vibe-mcp|copilot-acp|copilot-mcp|copilot-memory|openclaw|openclaw-mcp|jcode|jcode-mcp|stepcode-mcp|mimocode-mcp|mimocode-acp-mcp|prime-agent|prime-agent-acp|prime-agent-acp-mcp> <absolute-agent-bin> [--named-profile|--grok-app]')
+if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'opencode-acp-mcp', 'dsh', 'dsh-mcp', 'dsh-acp-mcp', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'hermes-acp-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy', 'codebuddy-mcp', 'cline', 'cline-mcp', 'zcode', 'zcode-mcp', 'crush', 'crush-mcp', 'vibe', 'vibe-acp', 'vibe-acp-mcp', 'vibe-acp-inbox', 'vibe-mcp', 'copilot-acp', 'copilot-mcp', 'copilot-memory', 'openclaw', 'openclaw-mcp', 'jcode', 'jcode-mcp', 'stepcode-mcp', 'mimocode-mcp', 'mimocode-acp-mcp', 'prime-agent', 'prime-agent-acp', 'prime-agent-acp-mcp', 'kigi-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
+  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|opencode-acp-mcp|dsh|dsh-mcp|dsh-acp-mcp|pi|pi-mcp|hermes|hermes-mcp|hermes-acp-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline|cline-mcp|zcode|zcode-mcp|crush|crush-mcp|vibe|vibe-acp|vibe-acp-mcp|vibe-acp-inbox|vibe-mcp|copilot-acp|copilot-mcp|copilot-memory|openclaw|openclaw-mcp|jcode|jcode-mcp|stepcode-mcp|mimocode-mcp|mimocode-acp-mcp|prime-agent|prime-agent-acp|prime-agent-acp-mcp|kigi-mcp> <absolute-agent-bin> [--named-profile|--grok-app]')
 }
 const stepWorkerMcp = target === 'stepcode-mcp'
 const mimoWorkerMcp = target === 'mimocode-mcp'
@@ -150,11 +150,11 @@ const server = createServer(async (req, res) => {
         'DeferExecuteTool', { toolName: deferredTool, params: input }],
       grok: ['search_tool', { query: 'bridge send_message' },
         'use_tool', { tool_name: deferredTool, tool_input: input }],
-    }[agent]
+    }[agent === 'kigi' ? 'grok' : agent]
     const toolName = directTool ?? (deferredTool ? deferred?.[2] : tools.find(name => name === deferred?.[0]))
     const toolInput = directTool ? input : deferredTool ? deferred?.[3] : deferred?.[1]
     const callId = directTool || deferredTool ? 'call_bridge_fixture' : 'call_bridge_lookup'
-    if (sessionMcp || workerMcp) {
+    if (sessionMcp || workerMcp || agent === 'kigi') {
       sessionToolResult ??= request.messages.find(message =>
         message.role === 'tool' && message.tool_call_id === 'call_bridge_fixture')?.content
     }
@@ -261,7 +261,7 @@ max_context_size = 16000
       security: { auth: { selectedType: 'gemini-api-key' } },
     }))
   }
-  if (agent === 'grok') {
+  if (agent === 'grok' || agent === 'kigi') {
     writeFileSync(join(profile, 'config.toml'), `[models]
 default = "fixture"
 [model.fixture]
@@ -349,6 +349,7 @@ context_window = 16000
       GOOGLE_GEMINI_BASE_URL: new URL(endpoint).origin,
       NO_PROXY: '127.0.0.1,localhost',
     },
+    kigi: { HOME: profile, KIGI_SHARE_DIR: profile, KIGI_AUTO_UPDATE: '0', NO_PROXY: '127.0.0.1,localhost' },
     grok: { HOME: profile, GROK_HOME: profile, NO_PROXY: '127.0.0.1,localhost' },
     hermes: { HERMES_HOME: profile, NO_PROXY: '127.0.0.1,localhost' },
     pi: { HOME: profile, PI_CODING_AGENT_DIR: profile },
@@ -496,7 +497,7 @@ context_window = 16000
       pi: ['--exposure', 'direct', '--', process.execPath, ...serverArgs],
       hermes: ['--command', process.execPath, '--args', ...serverArgs],
       grok: ['--scope', 'user', '--', process.execPath, ...serverArgs],
-    }[agent]
+    }[agent === 'kigi' ? 'grok' : agent]
     if (agent === 'jcode') {
       const settings = join(profile, '.jcode')
       mkdirSync(settings, { recursive: true })
@@ -581,6 +582,7 @@ context_window = 16000
       qwen: ['--output-format', 'text', '--allowed-mcp-server-names=bridge', '--allowed-tools=mcp__bridge__send_message'],
       gemini: ['--output-format', 'text', '--prompt', prompt],
       hermes: ['chat', '--quiet', '--ignore-rules', '--max-turns', '3', '--query=' + prompt],
+      kigi: ['--output-format', 'plain', '--allow', 'MCPTool(bridge__send_message)', '--single=' + prompt],
       grok: ['--no-auto-update', '--output-format', 'plain', '--allow', 'MCPTool(bridge__send_message)', '--single=' + prompt],
     }[agent]
     const turn = run(binary, [...profileArgs, ...turnArgs], options)
@@ -603,6 +605,7 @@ context_window = 16000
       assert.equal(messages.length, 1)
       assert.equal(messages[0].sender, principal)
       assert.equal(messages[0].body, messageBody)
+      if (agent === 'kigi') assert.ok(JSON.stringify(sessionToolResult)?.includes(messages[0].id))
       console.log(JSON.stringify({ agent, principal, requests, messageDelivered: true, toolResultObserved }))
     }
   } else {
