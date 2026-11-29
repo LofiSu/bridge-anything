@@ -2683,9 +2683,12 @@ the project, then add the connector from the intended workspace:
 codely mcp add bridge /absolute/path/to/node /absolute/path/to/bridge-cli.js mcp /absolute/path/to/bridge.json codely
 ```
 
-Cowork desktop also exposes custom MCP servers under **Manage MCP
-servers**. Native Codely execution, Cowork desktop delivery, and
-delegation into an existing Cowork session remain unverified.
+Cowork desktop exposes custom MCP servers under **Manage MCP servers**.
+The official Codely CLI 1.0.0-rc.74 on Linux reports the Bridge stdio
+server as reachable with `codely mcp list --test`. The same release
+requires a Codely OAuth sign-in before headless OpenAI authentication,
+even with a loopback provider. Authenticated Worker execution, native
+message calls, and Cowork desktop delivery remain unverified.
 
 [Codely CLI reference](https://codely-docs.tuanjie.cn/en/features-introduction/command-line-arguments/) ·
 [Cowork MCP setup](https://codely-docs.tuanjie.cn/en/learn/cowork-generator-mcp/) ·

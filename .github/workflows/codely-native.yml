@@ -1,0 +1,43 @@
+name: Native Codely connector
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/codely-native.yml'
+      - 'src/mcp/**'
+      - 'src/adapters/cli-presets.ts'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  connector:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Discover Bridge through the official Codely CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture="$(mktemp -d)"
+          trap 'rm -rf "$fixture"' EXIT
+          npm install --prefix "$fixture" --no-audit --no-fund --omit=optional @unity-china/codely-cli@1.0.0-rc.74
+          codely="$fixture/node_modules/.bin/codely"
+          mkdir "$fixture/home" "$fixture/project"
+          export HOME="$fixture/home"
+          export NO_COLOR=1
+          node_bin="$(command -v node)"
+          bridge_cli="$GITHUB_WORKSPACE/dist/cli.js"
+          config="$fixture/bridge.json"
+          printf '%s\n' '{"database":"bridge.sqlite","grants":{"codely":["smoke"]}}' > "$config"
+          cd "$fixture/project"
+          "$codely" --version
+          "$codely" mcp add bridge "$node_bin" "$bridge_cli" mcp "$config" codely --scope user
+          "$codely" mcp list --test | tee "$fixture/connectors.txt"
+          grep -Ei 'bridge: .*\(stdio\) - Reachable$' "$fixture/connectors.txt"
