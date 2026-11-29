@@ -324,7 +324,7 @@
     },
     {
       "constructor": "t3code",
-      "bridgeVerification": "native-fixture-worker"
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker"
     },
     {
       "constructor": "orca",
