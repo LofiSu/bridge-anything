@@ -2753,3 +2753,32 @@ through that editor build.
 [Magpie Cursor Local detection](https://github.com/yetone/magpie/blob/21a0644c10fa306c0aea60a62f7dca5cd1b05192/internal/agent/cursorlocal.go) ·
 [Cursor Private Inference release notes](https://cursor.com/docs/release-notes/ide) ·
 [Cursor HTTP MCP configuration](https://cursor.com/docs/mcp)
+
+### GitHub Copilot for JetBrains
+
+Create a Bridge principal named `copilot-jetbrains` and grant it access
+to the intended project. Open Copilot Chat in Agent mode and select
+**Add MCP Tools**. Merge this entry into the Copilot `mcp.json` file:
+
+```json
+{
+  "servers": {
+    "bridge": {
+      "command": "/absolute/path/to/node",
+      "args": [
+        "/absolute/path/to/bridge-cli.js",
+        "mcp",
+        "/absolute/path/to/bridge.json",
+        "copilot-jetbrains"
+      ]
+    }
+  }
+}
+```
+
+For organization-managed Copilot, the MCP servers policy must allow
+the connector. The setup uses GitHub's documented JetBrains stdio
+format. A native JetBrains Copilot message round trip and Worker
+delegation to the plugin remain unverified.
+
+[GitHub Copilot MCP configuration for JetBrains](https://docs.github.com/en/copilot/how-tos/copilot-in-your-ide/customize-copilot/extend-copilot-with-tools-and-context/extend-copilot-chat-with-mcp?tool=jetbrains)
