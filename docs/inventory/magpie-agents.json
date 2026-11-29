@@ -372,7 +372,7 @@
     },
     {
       "constructor": "cindy",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "upstream-mcp-configuration"
     },
     {
       "constructor": "aionui",
