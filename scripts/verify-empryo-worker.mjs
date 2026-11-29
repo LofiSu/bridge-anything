@@ -21,6 +21,9 @@ const grants = { empryo: ['smoke'], peer: ['smoke'] }
 const prompt = 'Headless stdin fixture ' + randomUUID()
 const answer = 'empryo-bridge-' + randomUUID()
 let observed = false
+let requestedSend = false
+let receipt
+const callId = 'call_bridge_send'
 const model = createServer(async (request, response) => {
   if (request.method !== 'POST' || request.url !== '/v1/chat/completions') {
     return response.writeHead(404).end()
@@ -28,16 +31,29 @@ const model = createServer(async (request, response) => {
   let body = ''
   for await (const chunk of request) body += chunk
   observed ||= body.includes(prompt)
-  const message = { role: 'assistant', content: answer }
+  const payload = JSON.parse(body)
+  const result = payload.messages.findLast(entry => entry.role === 'tool' && entry.tool_call_id === callId)
+  if (result) receipt = JSON.stringify(result.content)
+  const tool = payload.tools?.find(entry => /^mcp__bridge__send_message$/.test(entry.function?.name))
+  const send = !requestedSend && tool
+  if (send) requestedSend = true
+  const message = send ? { role: 'assistant', content: null, tool_calls: [{
+    id: callId, type: 'function', function: {
+      name: tool.function.name,
+      arguments: JSON.stringify({ project: 'smoke', recipient: 'peer', body: answer, key: 'fixture-send' }),
+    },
+  }] } : { role: 'assistant', content: answer }
+  const finishReason = send ? 'tool_calls' : 'stop'
   const base = { id: 'fixture', created: 1, model: 'test-model' }
-  if (!JSON.parse(body).stream) {
+  if (!payload.stream) {
     return response.setHeader('content-type', 'application/json').end(JSON.stringify({
-      ...base, object: 'chat.completion', choices: [{ index: 0, message, finish_reason: 'stop' }],
+      ...base, object: 'chat.completion', choices: [{ index: 0, message, finish_reason: finishReason }],
       usage: { prompt_tokens: 5, completion_tokens: 5, total_tokens: 10 },
     }))
   }
   response.setHeader('content-type', 'text/event-stream')
-  for (const [delta, finish_reason] of [[message, null], [{}, 'stop']]) {
+  const streamingMessage = send ? { ...message, tool_calls: [{ ...message.tool_calls[0], index: 0 }] } : message
+  for (const [delta, finish_reason] of [[streamingMessage, null], [{}, finishReason]]) {
     response.write('data: ' + JSON.stringify({
       ...base, object: 'chat.completion.chunk', choices: [{ index: 0, delta, finish_reason }],
     }) + '\n\n')
@@ -54,6 +70,7 @@ try {
     providers: [{ id: 'fixture', baseURL: 'http://127.0.0.1:' + model.address().port + '/v1',
       models: ['test-model'], modelsAPI: false, api: 'chat' }],
     defaultModel: 'fixture/test-model',
+    mcpServers: [{ name: 'bridge', command: process.execPath, args: [cli, 'mcp', config, 'empryo'] }],
   }))
   const env = { HOME: dir, PATH: process.env.PATH, EMPRYO_NO_GENOME: '1' }
   writeFileSync(config, JSON.stringify({ database, grants, commands: { empryo: {
@@ -68,7 +85,12 @@ try {
   assert.equal(result.status, 'succeeded', result.result)
   assert.ok(observed, 'The loopback model did not receive the delegated prompt')
   assert.equal(result.result?.trim(), answer)
-  console.log('PASS Empryo headless Worker persisted the official CLI response')
+  const [message] = bridge.inbox('peer', 'smoke')
+  assert.ok(message, JSON.stringify({ requestedSend, receipt }))
+  assert.equal(message.sender, 'empryo')
+  assert.equal(message.body, answer)
+  assert.ok(receipt?.includes(message.id), 'The model did not receive the durable delivery ID')
+  console.log('PASS Empryo Worker persisted its answer and the MCP delivery receipt matched')
 } finally {
   model.closeAllConnections()
   model.close()
