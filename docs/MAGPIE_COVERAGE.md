@@ -1562,3 +1562,32 @@ Bridge returning 11 tools to `tools/list`. DimCode reported zero tools.
 The probe exits nonzero when the counts disagree. In a separate
 diagnostic run DimCode also reported zero when the relay returned only
 one minimal tool.
+
+### Zed
+
+In **Settings → AI → MCP Servers**, add a local server or merge this
+entry into `context_servers` in Zed's settings. Grant the `zed`
+principal access to the Bridge project.
+
+```json
+{
+  "context_servers": {
+    "bridge-zed": {
+      "command": "/absolute/path/to/node",
+      "args": ["/absolute/path/to/bridge-anything/dist/cli.js", "mcp", "/absolute/path/to/bridge.json", "zed"]
+    }
+  }
+}
+```
+
+Magpie 0.1.4174 wrote the Zed and WorkBuddy connectors in an isolated
+configuration. MCP SDK clients launched the exact generated commands.
+A message attributed to `zed` and its `workbuddy` reply retained the
+same conversation ID. Calls from the native Zed Agent Panel and
+delegation to Zed remain pending.
+
+```sh
+node scripts/verify-magpie-registrations.mjs /absolute/path/to/magpie --zed
+```
+
+[Zed MCP configuration](https://zed.dev/docs/ai/mcp)

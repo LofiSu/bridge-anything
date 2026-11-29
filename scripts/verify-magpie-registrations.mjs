@@ -9,12 +9,14 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 
 const [magpie, option, extra] = process.argv.slice(2)
 const desktopOnly = option === '--claude-desktop'
+const zedOnly = option === '--zed'
 const nativeAgent = { '--droid': 'droid', '--openclaw': 'openclaw' }[option]
-if (!magpie || !isAbsolute(magpie) || (option !== undefined && !nativeAgent && !desktopOnly) || extra !== undefined) {
-  throw new Error('Usage: node scripts/verify-magpie-registrations.mjs <absolute-magpie-bin> [--droid|--openclaw|--claude-desktop]')
+if (!magpie || !isAbsolute(magpie) || (option !== undefined && !nativeAgent && !desktopOnly && !zedOnly) || extra !== undefined) {
+  throw new Error('Usage: node scripts/verify-magpie-registrations.mjs <absolute-magpie-bin> [--droid|--openclaw|--claude-desktop|--zed]')
 }
 const inventory = JSON.parse(readFileSync(new URL('../docs/inventory/magpie-agents.json', import.meta.url), 'utf8'))
 const agents = desktopOnly ? ['claude-desktop', 'workbuddy']
+  : zedOnly ? ['zed', 'workbuddy']
   : nativeAgent ? [nativeAgent] : inventory.libraryMcpTargets.literalIds
 const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
 const home = mkdtempSync(join(tmpdir(), 'bridge-magpie-registrations-'))
@@ -23,11 +25,13 @@ const claudeDesktopFile = {
     darwin: 'Library/Application Support/Claude/claude_desktop_config.json',
     win32: 'Claude/claude_desktop_config.json',
   }[platform()]
+const zedFile = 'zed/settings.json'
 try {
+  if (agents.includes('zed')) mkdirSync(join(home, 'zed'))
   if (desktopOnly && !claudeDesktopFile) throw new Error('Claude Desktop fixture requires macOS or Windows')
   if (!nativeAgent && claudeDesktopFile) mkdirSync(dirname(join(home, claudeDesktopFile)), { recursive: true })
   const env = {
-    HOME: home, APPDATA: home, XDG_CONFIG_HOME: home, XDG_DATA_HOME: home, XDG_STATE_HOME: home, PATH: process.env.PATH,
+    HOME: home, APPDATA: home, MAGPIE_ZED_CONFIG_DIR: join(home, 'zed'), XDG_CONFIG_HOME: home, XDG_DATA_HOME: home, XDG_STATE_HOME: home, PATH: process.env.PATH,
   }
   const run = (...args) => execFileSync(magpie, args, { cwd: home, env, encoding: 'utf8', timeout: 15_000, stdio: ['ignore', 'pipe', 'pipe'] })
   const grants = Object.fromEntries(agents.map(agent => [agent, ['smoke']]))
@@ -63,7 +67,10 @@ try {
     }
   }
   const routedPairs = []
-  const pairs = [[['claude', '.claude.json'], ['workbuddy', '.workbuddy/mcp.json']]]
+  const pairs = [
+    [['claude', '.claude.json'], ['workbuddy', '.workbuddy/mcp.json']],
+    [['zed', zedFile, 'context_servers'], ['workbuddy', '.workbuddy/mcp.json']],
+  ]
   if (claudeDesktopFile) pairs.push([['claude-desktop', claudeDesktopFile], ['workbuddy', '.workbuddy/mcp.json']])
   for (const peers of pairs) {
     if (!peers.every(([agent]) => registeredAgents.includes(agent) &&
@@ -71,9 +78,9 @@ try {
     const [[sender], [recipient]] = peers
     const clients = []
     try {
-      for (const [agent, file] of peers) {
+      for (const [agent, file, registry = 'mcpServers'] of peers) {
         const settings = JSON.parse(readFileSync(join(home, file), 'utf8'))
-        const entry = settings.mcpServers['bridge-' + agent]
+        const entry = settings[registry]['bridge-' + agent]
         assert.equal(entry.command, process.execPath)
         assert.deepEqual(entry.args, [cli, 'mcp', config, agent])
         const client = new Client({ name: 'magpie-config-probe', version: '1' })
@@ -122,6 +129,7 @@ try {
     }
   }
   if (desktopOnly) assert.deepEqual(routedPairs, [{ sender: 'claude-desktop', recipient: 'workbuddy' }])
+  if (zedOnly) assert.deepEqual(routedPairs, [{ sender: 'zed', recipient: 'workbuddy' }])
   const routedReply = routedPairs.length > 0
   console.log(JSON.stringify({
     version: run('--version').trim(), registrations: registeredAgents, unavailable, unconfirmedApplications, routedReply, routedPairs,
