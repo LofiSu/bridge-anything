@@ -76,7 +76,11 @@ try {
   console.log('PASS Native Kun discovered Bridge tools and enforced interactive approval')
   await new Promise((resolve, reject) => model.once('error', reject).listen(0, '127.0.0.1', resolve))
   const endpoint = 'http://127.0.0.1:' + model.address().port + '/v1'
-  const runArgs = [entry, 'run', '--config', kunConfig, '--data-dir', data, '--workspace', workspace,
+  // The discovery command starts an embedded runtime without model credentials.
+  // Use a fresh registry so it cannot shadow the delegated run's model settings.
+  const workerData = join(dir, 'worker-data')
+  mkdirSync(workerData)
+  const runArgs = [entry, 'run', '--config', kunConfig, '--data-dir', workerData, '--workspace', workspace,
     '--api-key', 'fixture', '--base-url', endpoint, '--model', 'mock-model', '--sandbox-mode', 'read-only', '--prompt-file', '-']
   writeFileSync(config, JSON.stringify({ database, grants, commands: { kun: {
     command: process.execPath,
