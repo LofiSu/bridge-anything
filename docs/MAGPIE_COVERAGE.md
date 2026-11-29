@@ -2046,7 +2046,13 @@ model execution and durable MCP dispatch remain pending.
 
 ```sh
 node scripts/verify-native-agent.mjs prime-agent /absolute/path/to/prime-agent
+node scripts/verify-native-agent.mjs prime-agent-acp /absolute/path/to/prime-agent
 ```
 
 [Prime Agent CLI](https://github.com/PrimeIntellect-ai/prime-agent/tree/main/crates/pa-cli) ·
 [Prime Agent release](https://github.com/PrimeIntellect-ai/prime-agent/releases/tag/v0.10.5)
+
+With the same fixture, the `--mode acp` entry point completed a Worker
+turn. An isolated ACP test with a session-scoped stdio connector returned
+`Internal error` before the model received a request. Session-scoped MCP
+dispatch remains pending.
