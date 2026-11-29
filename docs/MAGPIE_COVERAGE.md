@@ -2134,3 +2134,30 @@ uses Shelley's built-in predictable model.
 
 [Shelley CLI and MCP FAQ](https://shelley.dev/docs/faq) ·
 [Shelley release](https://github.com/boldsoftware/shelley/releases/tag/v0.2095.947501542)
+
+### Craft Agents
+
+Create a workspace MCP source with the stdio transport. Set `mcp.command`
+to the absolute Node executable and `mcp.args` to the absolute Bridge CLI
+path, `mcp`, the absolute Bridge config path, and `craft-agents`.
+Grant that principal access to the desired Bridge project and enable the
+source in the Craft session. Magpie maps Craft's global skills directory.
+Craft manages MCP sources per workspace.
+
+The official Craft Agents v0.16.2 MCP client initialized the Bridge CLI,
+discovered `send_message`, and returned the exact durable ID in the peer
+inbox. Reproduce with the upstream TypeScript file and its dependencies
+installed in the Craft checkout:
+
+```sh
+pnpm build
+node scripts/verify-craft-mcp.mjs /absolute/path/to/craft-agents-oss/packages/shared/src/mcp/client.ts
+```
+
+This exercises Craft's stdio MCP client directly. Workspace source loading
+in the desktop app, a model-driven tool call, and Worker delegation remain
+pending.
+
+[Craft MCP source configuration](https://thecraftagents.com/docs/sources/mcp-servers/overview/) ·
+[Craft v0.16.2 MCP client source](https://github.com/craft-ai-agents/craft-agents-oss/blob/v0.16.2/packages/shared/src/mcp/client.ts) ·
+[Magpie workspace mapping](https://github.com/yetone/magpie/blob/e6cfc4335ba4019dd48b89c6c4417e41b20980e1/internal/library/targets.go)

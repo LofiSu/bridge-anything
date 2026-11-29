@@ -296,7 +296,7 @@
     },
     {
       "constructor": "craftAgents",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "upstream-mcp-client-round-trip"
     },
     {
       "constructor": "obsidian",
