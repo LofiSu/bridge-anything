@@ -360,7 +360,7 @@
     },
     {
       "constructor": "snow",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-fixture-worker"
     },
     {
       "constructor": "alma",

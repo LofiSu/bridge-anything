@@ -2539,3 +2539,26 @@ execution remain unverified.
 
 [Open Code Review CLI reference](https://github.com/alibaba/open-code-review/blob/main/pages/src/content/docs/en/cli-reference.md) ·
 [Open Code Review provider configuration](https://github.com/alibaba/open-code-review/blob/main/pages/src/content/docs/en/configuration.md)
+
+### Snow CLI
+
+Configure a Worker target with the absolute Snow executable as
+`command`, `args: ["--acp"]`, `promptMode: "acp"`, and the project
+directory as `cwd`. Configure the provider in the Snow profile used by
+the Worker. Pass through `SNOW_CONFIG_DIR` for a custom profile directory.
+
+The published `snow-ai@0.9.19` executable received a Bridge delegation
+over ACP, passed it to a loopback scripted model, and returned the
+expected text through the persisted task result.
+
+```sh
+pnpm build
+node scripts/verify-snow-worker.mjs /absolute/path/to/snow
+```
+
+Snow's native MCP configuration timed out while attempting the fixture
+message send. Bidirectional MCP messaging and hosted model execution
+remain unverified.
+
+[Snow CLI upstream](https://github.com/MayDay-wpf/snow-cli) ·
+[Magpie Snow profile configuration](https://usemagpie.ai/docs/snow-cli)
