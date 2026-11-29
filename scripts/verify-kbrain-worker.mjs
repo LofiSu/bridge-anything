@@ -32,7 +32,7 @@ const model = createServer(async (request, response) => {
   sawPrompt ||= body.includes(prompt)
   const base = { id: 'fixture', created: 1, model: 'fixture' }
   const payload = JSON.parse(body)
-  const toolResult = payload.messages.find(message => message.role === 'tool')
+  const toolResult = payload.messages.find(message => message.role === 'tool' && message.tool_call_id === 'bridge-send')
   if (toolResult) receipt = JSON.stringify(toolResult.content)
   const name = 'mcp__bridge__send_message'
   for (const tool of payload.tools ?? []) offeredTools.add(tool.function?.name)
@@ -73,7 +73,8 @@ try {
     } },
   }))
   writeFileSync(config, JSON.stringify({ database, grants, commands: { liveagent: {
-    command: binary, args: ['acp'], promptMode: 'acp',
+    command: process.execPath, args: [fileURLToPath(new URL('./fixtures/kbrain-acp-ready.mjs', import.meta.url)), binary],
+    promptMode: 'acp',
     acpMcpServers: [{ name: 'bridge', command: process.execPath, args: [cli, 'mcp', config, 'liveagent'] }],
     cwd, timeoutMs: 25_000, inheritEnv: Object.keys(env),
   } } }), { mode: 0o600 })
@@ -82,9 +83,10 @@ try {
   const discovery = await run(binary, ['mcp', 'test', 'bridge'], { cwd, env, timeout: 15_000 })
   assert.match(discovery.stdout + discovery.stderr, /connected .*11 tools/)
   await run(binary, ['mcp', 'remove', 'bridge'], { cwd, env, timeout: 15_000 })
-  const headless = await run(binary, ['run', '--quiet', '--no-session', '--timeout', '20s', '--', prompt],
-    { cwd, env, timeout: 25_000 })
-  assert.equal(headless.stdout.trim(), answer)
+  const headless = run(binary, ['run', '--quiet', '--no-session', '--timeout', '20s', '--', prompt],
+    { cwd, env, timeout: 25_000, killSignal: 'SIGKILL' })
+  headless.child.stdin.end()
+  assert.equal((await headless).stdout.trim(), answer)
   assert.ok(sawPrompt)
   sawPrompt = false
   offeredTools.clear()
