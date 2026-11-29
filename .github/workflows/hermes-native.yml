@@ -1,0 +1,36 @@
+name: Native Hermes
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/hermes-native.yml'
+      - 'scripts/verify-native-agent.mjs'
+      - 'src/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  interoperability:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/checkout@v4
+        with:
+          repository: NousResearch/hermes-agent
+          ref: daedf4f627c73859974e587783b7cef8ce80e19a
+          path: upstream-hermes
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --python 3.11 --extra mcp --locked
+        working-directory: upstream-hermes
+      - run: |
+          hermes="$GITHUB_WORKSPACE/upstream-hermes/.venv/bin/hermes"
+          "$hermes" --version
+          node scripts/verify-native-agent.mjs hermes "$hermes"
+          node scripts/verify-native-agent.mjs hermes-mcp "$hermes"
