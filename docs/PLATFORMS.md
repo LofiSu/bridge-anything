@@ -245,3 +245,18 @@ node --experimental-transform-types scripts/verify-deepseek-mcp.mjs \
 ```
 
 [Bridge Anything v0.13.0](https://github.com/LofiSu/bridge-anything/releases/tag/v0.13.0)
+
+### Read the result of an existing Grok App session
+
+When you have the Grok App session ID from the original Bridge turn, use
+the same local Session API credential file and query the existing session:
+
+```sh
+node dist/adapters/grok-app-worker.js --read-session <session-id>
+```
+
+This command only polls the local Session API and prints its final
+assistant preview. The adapter does not yet persist the session ID or
+reconcile the Bridge task automatically after a Worker restart.
+
+[Grok App Session API](https://github.com/RongleCat/grok-app/blob/main/docs/llm-wiki/session-api.md)

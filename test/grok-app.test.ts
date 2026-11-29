@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { once } from 'node:events'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -46,6 +48,13 @@ test('Grok App Worker starts an isolated session and waits for the assistant res
       ['POST', '/v1/sessions'], ['GET', '/v1/sessions/fixture'], ['GET', '/v1/sessions/fixture'],
     ])
     assert.ok(requests.every(request => request.authorization === 'Bearer fixture'))
+    const { stdout } = await promisify(execFile)(process.execPath, [
+      fileURLToPath(new URL('../src/adapters/grok-app-worker.ts', import.meta.url)), '--read-session', 'fixture',
+    ], { env: { GROK_APP_SESSION_API_FILE: credentials }, timeout: 5000 })
+    assert.equal(stdout, 'desktop result')
+    assert.deepEqual(requests.slice(3).map(({ method, url }) => [method, url]), [
+      ['GET', '/v1/sessions/fixture'],
+    ])
     const { idempotencyKey, ...payload } = requests[0].body as Record<string, unknown>
     assert.equal(typeof idempotencyKey, 'string')
     assert.deepEqual(payload, { projectPath: directory, source: 'bridge-anything', prompt: 'literal task' })
