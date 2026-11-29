@@ -26,41 +26,35 @@ const env = { HOME: dir, PENGUIN_HOME: dir, PATH: process.env.PATH }
 let sawPrompt = false
 let receipt
 const model = createServer(async (request, response) => {
-  if (request.method !== 'POST' || request.url !== '/v1/responses') return response.writeHead(404).end()
+  if (request.method !== 'POST' || request.url !== '/v1/chat/completions') return response.writeHead(404).end()
   let body = ''
   for await (const chunk of request) body += chunk
   sawPrompt ||= body.includes(prompt)
-  const metadata = { id: 'resp_bridge', object: 'response', created_at: 1,
-    model: 'fixture', status: 'completed', usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 } }
-  const input = JSON.parse(body)
-  const output = input.input?.find?.(item => item.type === 'function_call_output' && item.call_id === 'call_bridge')
-  if (output) receipt = JSON.stringify(output.output)
+  const payload = JSON.parse(body)
+  const output = payload.messages?.find(message => message.role === 'tool' && message.tool_call_id === 'call_bridge')
+  if (output) receipt = JSON.stringify(output.content)
   const name = 'mcp__bridge__send_message'
-  const send = !output && input.tools?.some(tool => tool.type === 'function' && tool.name === name)
-  const parameters = JSON.stringify({ project: 'smoke', recipient: 'peer', body: 'Penguin native MCP delivery', key: 'native-send' })
-  const part = { type: 'output_text', text: answer, annotations: [] }
-  const item = send
-    ? { id: 'fc_bridge', type: 'function_call', name, call_id: 'call_bridge', status: 'completed', arguments: parameters }
-    : { id: 'msg_bridge', type: 'message', role: 'assistant', status: 'completed', content: [part] }
-  const location = { item_id: item.id, output_index: 0, content_index: 0 }
-  let sequence = 0
-  const event = (type, data) => response.write('event: ' + type + '\ndata: ' +
-    JSON.stringify({ type, sequence_number: sequence++, ...data }) + '\n\n')
-  response.setHeader('content-type', 'text/event-stream')
-  event('response.created', { response: { ...metadata, status: 'in_progress', output: [] } })
-  event('response.output_item.added', { output_index: 0,
-    item: { ...item, status: 'in_progress', ...(send ? {} : { content: [] }) } })
-  if (send) {
-    event('response.function_call_arguments.done', { item_id: item.id, output_index: 0, arguments: parameters, name })
-  } else {
-    event('response.content_part.added', { ...location, part: { ...part, text: '' } })
-    event('response.output_text.delta', { ...location, delta: answer, logprobs: [] })
-    event('response.output_text.done', { ...location, text: answer, logprobs: [] })
-    event('response.content_part.done', { ...location, part })
+  const send = !output && payload.tools?.some(tool => tool.function?.name === name)
+  const message = send ? { role: 'assistant', content: null, tool_calls: [{
+    id: 'call_bridge', type: 'function', function: { name, arguments: JSON.stringify({
+      project: 'smoke', recipient: 'peer', body: 'Penguin native MCP delivery', key: 'native-send',
+    }) },
+  }] } : { role: 'assistant', content: answer }
+  const reason = send ? 'tool_calls' : 'stop'
+  const base = { id: 'fixture', created: 1, model: 'fixture' }
+  if (!payload.stream) {
+    return response.setHeader('content-type', 'application/json').end(JSON.stringify({
+      ...base, object: 'chat.completion', choices: [{ index: 0, message, finish_reason: reason }],
+    }))
   }
-  event('response.output_item.done', { output_index: 0, item })
-  event('response.completed', { response: { ...metadata, output: [item] } })
-  response.end()
+  const first = send ? { ...message, tool_calls: [{ ...message.tool_calls[0], index: 0 }] } : message
+  response.setHeader('content-type', 'text/event-stream')
+  for (const [delta, finish_reason] of [[first, null], [{}, reason]]) {
+    response.write('data: ' + JSON.stringify({
+      ...base, object: 'chat.completion.chunk', choices: [{ index: 0, delta, finish_reason }],
+    }) + '\n\n')
+  }
+  response.end('data: [DONE]\n\n')
 })
 
 let server, closed, bridge
@@ -72,7 +66,7 @@ try {
 default_model = { provider = "fixture", model_id = "fixture" }
 [providers.fixture]
 base_url = "http://127.0.0.1:${model.address().port}/v1"
-client_type = "openai-responses"
+client_type = "openai-chat"
 api_key = "fixture"
 [[models]]
 provider = "fixture"
