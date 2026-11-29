@@ -284,7 +284,7 @@
     },
     {
       "constructor": "paseo",
-      "bridgeVerification": "native-daemon-and-claude-worker-with-loopback-model"
+      "bridgeVerification": "native-daemon-worker-and-mcp-round-trip"
     },
     {
       "constructor": "openPencil",
