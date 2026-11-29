@@ -120,11 +120,11 @@
     },
     {
       "constructor": "air",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "upstream-acp-configuration"
     },
     {
       "constructor": "airIDE",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "upstream-acp-configuration"
     },
     {
       "constructor": "copilot",

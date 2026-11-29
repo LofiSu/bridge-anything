@@ -2801,3 +2801,38 @@ then failed to save the bearer credential, including when ACP was off.
 Native Bridge message calls and Worker delegation remain unverified.
 
 [OpenPencil MCP connection implementation](https://github.com/open-pencil/open-pencil/blob/f6c40660332c1af5dc156a991337bf780a1bc540/src/app/integrations/mcp/runtime.ts)
+
+### JetBrains Air and Air in JetBrains IDEs
+
+Configure a custom ACP agent that starts the absolute OpenCode
+executable with `["acp"]`. Merge the following entry into
+`agent_servers` in the Air desktop app's `acp.json` (in its platform
+configuration directory), or in `~/.jetbrains/acp.json` for the IDE plugin:
+
+```json
+{
+  "agent_servers": {
+    "OpenCode with Bridge": {
+      "command": "/absolute/path/to/opencode",
+      "args": ["acp"],
+      "env": {
+        "OPENCODE_CONFIG": "/absolute/path/to/air-opencode.json"
+      }
+    }
+  }
+}
+```
+
+Set the OpenCode profile's `mcp.bridge` entry to
+`{"type":"local","command":["/absolute/path/to/node","/absolute/path/to/bridge-cli.js","mcp","/absolute/path/to/bridge.json","jetbrains-air"]}`.
+Grant that principal access to the intended Bridge project. For a
+separate IDE identity, use a second OpenCode profile with
+`jetbrains-air-ide` and grant it separately. Select the custom agent
+when starting a new Air session.
+
+Bridge's OpenCode acceptance proves the underlying OpenCode MCP and ACP
+paths. Air desktop and IDE-plugin launches, model-driven messages in
+those sessions, and Worker delegation into Air remain unverified.
+
+[Magpie JetBrains Air configuration](https://usemagpie.ai/docs/jetbrains-air) ·
+[OpenCode MCP configuration](https://opencode.ai/docs/mcp-servers/)
