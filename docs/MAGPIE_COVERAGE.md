@@ -1851,8 +1851,10 @@ Enable it for the selected Crew agent under its existing tool permission
 policy. The official Kiro Crew 0.13.1 CLI submitted a Bridge Worker task
 to an isolated local gateway in test mode. With no dashboard connected,
 the gateway refused the spawn under its normal approval policy, and Bridge
-persisted the failed task. Approved task completion and an MCP round trip
-remain unverified.
+persisted the failed task. The native MCP gateway backend separately
+discovered Bridge tools over stdio and sent and retrieved a correlated
+reply between two identities. This test invokes the backend directly.
+Approved task completion and an agent-driven MCP call remain unverified.
 
 [Kiro Crew command parser](https://github.com/kirodotdev/KiroCrew/blob/main/src/kiro_crew/cli_parser_agent.py) ·
 [Kiro Crew MCP integrations](https://kiro.dev/docs/crew/capabilities/mcp-tools/)
