@@ -4,6 +4,7 @@ on:
     paths:
       - '.github/workflows/kbrain-native.yml'
       - 'scripts/verify-kbrain-worker.mjs'
+      - 'scripts/fixtures/kbrain-acp-ready.mjs'
   workflow_dispatch:
 permissions:
   contents: read
