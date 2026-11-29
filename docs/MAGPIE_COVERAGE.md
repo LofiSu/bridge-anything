@@ -1963,6 +1963,11 @@ app with `PI_DESKTOP_MCP_CONTROL=1` and set
 }
 ```
 
+To select a model explicitly, append the configured PI-Desktop
+`providerId` and `modelId`, in that order, to the adapter arguments.
+With both omitted, PI-Desktop chooses its configured default. Add
+the provider through PI-Desktop settings before running the Worker.
+
 The Worker uses the manifest's loopback endpoint and bearer token,
 creates a fresh desktop session, and waits for assistant text. If it
 observes an approval request, it fails the task and requests an abort.

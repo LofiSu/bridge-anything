@@ -13,6 +13,7 @@ test('PI-Desktop Worker authenticates, waits for the turn, and saves the assista
   t.after(() => rmSync(directory, { recursive: true, force: true }))
   const tools: string[] = []
   let polls = 0
+  let modelSelection = {}
   let onStatus: (() => void) | undefined
   const server = createServer(async (req, res) => {
     if (req.headers.authorization !== 'Bearer fixture') return res.writeHead(401).end()
@@ -33,7 +34,9 @@ test('PI-Desktop Worker authenticates, waits for the turn, and saves the assista
       const args = params.arguments
       const replies: Record<string, () => object> = {
         pi_session_create: () => {
-          assert.equal(args.projectPath, realpathSync(directory))
+          assert.deepEqual(args, {
+            title: 'Bridge Worker task', projectPath: realpathSync(directory), ...modelSelection,
+          })
           return { session: { id: 'desktop-task' } }
         },
         pi_agent_prompt: () => {
@@ -74,6 +77,8 @@ test('PI-Desktop Worker authenticates, waits for the turn, and saves the assista
   assert.deepEqual(tools, ['pi_session_create', 'pi_agent_prompt', 'pi_agent_status', 'pi_agent_status', 'pi_session_get'])
   tools.length = 0
   const cancelled = bridge.delegate('peer', 'demo', 'pi-desktop', 'Fixture prompt', 'cancel')
+  modelSelection = { providerId: 'fixture-provider', modelId: 'fixture-model' }
+  targets.get('pi-desktop')!.args.push('fixture-provider', 'fixture-model')
   onStatus = () => { bridge.cancelTask('peer', cancelled.id) }
   await runNext(bridge.tasks, targets)
   assert.equal(bridge.taskStatus('peer', cancelled.id).status, 'cancelled')

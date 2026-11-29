@@ -16,6 +16,11 @@ const transcript = z.object({ session: z.object({ messages: z.array(z.object({
 })) }) })
 
 async function main() {
+  const [providerId, modelId, extra] = process.argv.slice(2)
+  if (extra !== undefined || ((providerId !== undefined || modelId !== undefined)
+    && (!providerId?.trim() || !modelId?.trim()))) {
+    throw new Error('Expected a PI-Desktop provider ID and model ID together')
+  }
   const path = process.env.PI_DESKTOP_MCP_MANIFEST
   if (!path) throw new Error('PI_DESKTOP_MCP_MANIFEST is required')
   const connection = manifest.parse(JSON.parse(await readFile(path, 'utf8')))
@@ -47,7 +52,10 @@ async function main() {
   try {
     await client.connect(transport, { timeout: 5000 })
     if (stopping) return
-    const created = await call('pi_session_create', { title: 'Bridge Worker task', projectPath: process.cwd() })
+    const created = await call('pi_session_create', {
+      title: 'Bridge Worker task', projectPath: process.cwd(),
+      ...(providerId && modelId ? { providerId, modelId } : {}),
+    })
     sessionId = createdSession.parse(created).session.id
     if (stopping) return
     await call('pi_agent_prompt', { sessionId, content: prompt })
