@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -49,13 +49,25 @@ const model = createServer(async (req, res) => {
 let bridge
 try {
   await new Promise((resolve, reject) => model.once('error', reject).listen(0, '127.0.0.1', resolve))
+  const home = join(fixture, 'home')
+  const settingsDir = join(home, '.codely-cli')
+  const settingsPath = join(settingsDir, 'settings.json')
+  mkdirSync(settingsDir, { recursive: true })
+  const settings = JSON.parse(readFileSync(settingsPath, 'utf8'))
+  writeFileSync(settingsPath, JSON.stringify({ ...settings,
+    security: { auth: { selectedType: 'openai' } },
+    telemetry: { enabled: false },
+  }))
+  const diagnostic = join(fixture, 'codely-stderr.txt')
+  const wrapper = join(fixture, 'capture-codely')
+  writeFileSync(wrapper, '#!/bin/sh\nexec "$CODELY_FIXTURE_BINARY" "$@" 2>"$CODELY_FIXTURE_STDERR"\n', { mode: 0o700 })
   const env = {
-    HOME: join(fixture, 'home'), PATH: process.env.PATH, CUSTOM_AUTH: '1', OPENAI_API_KEY: 'fixture',
+    HOME: home, CODELY_FIXTURE_BINARY: binary, CODELY_FIXTURE_STDERR: diagnostic, PATH: process.env.PATH, CUSTOM_AUTH: '1', OPENAI_API_KEY: 'fixture',
     OPENAI_BASE_URL: 'http://127.0.0.1:' + model.address().port + '/v1', OPENAI_MODEL: 'gpt-4o',
     NO_COLOR: '1',
   }
   writeFileSync(config, JSON.stringify({ database, grants, commands: { codely: {
-    command: binary, preset: 'codely', cwd: project, timeoutMs: 35_000, inheritEnv: Object.keys(env),
+    command: wrapper, preset: 'codely', cwd: project, timeoutMs: 35_000, inheritEnv: Object.keys(env),
   } } }), { mode: 0o600 })
   bridge = new Bridge(database, grants, ['codely'])
   const { id } = bridge.delegate('peer', 'smoke', 'codely', prompt, 'native')
@@ -63,7 +75,7 @@ try {
   bridge.close()
   bridge = new Bridge(database, grants, ['codely'])
   const result = bridge.taskStatus('peer', id)
-  assert.equal(result.status, 'succeeded', JSON.stringify({ result: result.result, requests }))
+  assert.equal(result.status, 'succeeded', JSON.stringify({ result: result.result, requests, stderr: readFileSync(diagnostic, 'utf8').slice(-4000) }))
   assert.ok(requests.some(entry => entry.hasPrompt), JSON.stringify(requests))
   assert.ok(result.result?.includes(answer), result.result)
   console.log('PASS Codely Worker persisted the official CLI response from the local provider')
