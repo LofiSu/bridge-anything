@@ -18,6 +18,7 @@ if (command !== 'run' || providerFlag !== '--provider' || provider !== 'claude' 
     timeoutFlag !== '--wait-timeout' || duration !== '60s' || format !== '--json' ||
     schemaFlag !== '--output-schema' || revision.properties.reply.type !== 'string' ||
     separator !== '--' || prompt !== '--literal\\n中文') process.exit(2)
+if (JSON.parse(schema).$schema !== 'http://json-schema.org/draft-07/schema#') process.exit(3)
 console.log(JSON.stringify({ reply: 'Assistant reply' }))
 `, { mode: 0o755 })
   const bridge = new Bridge(':memory:', { peer: ['demo'], paseo: ['demo'] }, ['paseo'])
