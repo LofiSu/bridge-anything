@@ -34,7 +34,7 @@ const model = createServer(async (request, response) => {
   let input = ''
   for await (const part of request) input += part
   requested ||= input.includes(prompt)
-  const metadata = { id: 'fixture', created: 1, model: 'deepseek-v4-pro' }
+  const metadata = { id: 'fixture', created: 1, model: 'mock-model' }
   const message = { role: 'assistant', content: answer }
   const usage = { prompt_tokens: 30, completion_tokens: 10, total_tokens: 40 }
   if (!JSON.parse(input).stream) {
@@ -77,11 +77,11 @@ try {
   await new Promise((resolve, reject) => model.once('error', reject).listen(0, '127.0.0.1', resolve))
   const endpoint = 'http://127.0.0.1:' + model.address().port + '/v1'
   const runArgs = [entry, 'run', '--config', kunConfig, '--data-dir', data, '--workspace', workspace,
-    '--api-key', 'fixture', '--base-url', endpoint, '--model', 'deepseek-v4-pro', '--sandbox-mode', 'read-only', '--']
+    '--api-key', 'fixture', '--base-url', endpoint, '--model', 'mock-model', '--sandbox-mode', 'read-only', '--prompt-file', '-']
   writeFileSync(config, JSON.stringify({ database, grants, commands: { kun: {
     command: process.execPath,
     args: runArgs,
-    promptMode: 'argument', cwd: workspace, timeoutMs: 25_000, inheritEnv: Object.keys(options.env),
+    promptMode: 'stdin', cwd: workspace, timeoutMs: 25_000, inheritEnv: Object.keys(options.env),
   } } }), { mode: 0o600 })
   const worker = new Bridge(database, grants, ['kun'])
   let id
@@ -95,8 +95,8 @@ try {
   try {
     const result = reopened.taskStatus('peer', id)
     if (result.status !== 'succeeded') {
-      const direct = run(process.execPath, [...runArgs, prompt], options)
-      direct.child.stdin.end()
+      const direct = run(process.execPath, [...runArgs, '--jsonl'], options)
+      direct.child.stdin.end(prompt)
       await direct.catch(error => console.error(JSON.stringify({
         modelRoutes: [...modelRoutes], stderr: error.stderr?.slice(-4000), stdout: error.stdout?.slice(-4000),
       })))
