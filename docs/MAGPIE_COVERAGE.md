@@ -1969,8 +1969,18 @@ observes an approval request, it fails the task and requests an abort.
 With `stopGraceMs` configured, Bridge signals the local Worker first.
 It requests a desktop turn abort during that window when it has a
 session ID. Bridge forcibly stops the process if the window expires.
-The authenticated MCP contract passed a loopback fixture. Native
-desktop delegation, connector discovery and dispatch remain pending.
+The authenticated Worker contract passed a loopback fixture.
+Magpie 0.1.5091 also wrote `servers/bridge-pi-desktop.json` under the
+isolated `PI_DESKTOP_AGENTS_DIR`. The verifier opened the resulting
+stdio command with the MCP SDK, sent a message as `pi-desktop`, and
+received a reply from `workbuddy` on the same conversation.
+
+```sh
+node scripts/verify-magpie-registrations.mjs /absolute/path/to/magpie --pi-desktop
+```
+
+Native PI-Desktop app discovery, tool dispatch, and desktop delegation
+remain pending.
 
 [Magpie PI-Desktop entry](https://github.com/yetone/magpie/blob/de0d0831724d269aab12fb78ec48f85f00be18df/internal/agent/pidesktop.go) ·
 [PI-Desktop MCP configuration](https://github.com/vastsa/PI-Desktop/blob/main/docs/spec/07-plugins/01-plugin-system.md) ·
