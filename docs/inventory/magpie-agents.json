@@ -116,7 +116,7 @@
     },
     {
       "constructor": "copilotJetBrains",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "upstream-mcp-configuration"
     },
     {
       "constructor": "air",
