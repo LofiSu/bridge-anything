@@ -2122,5 +2122,15 @@ returned exactly the ID persisted under `shelley` in the peer inbox.
 An agent-driven MCP call during a delegated turn and hosted model
 execution remain pending.
 
+To reproduce both checks locally with the Shelley executable:
+
+```sh
+pnpm build
+node scripts/verify-shelley.mjs /absolute/path/to/shelley
+```
+
+The script starts isolated Unix socket and loopback HTTP listeners and
+uses Shelley's built-in predictable model.
+
 [Shelley CLI and MCP FAQ](https://shelley.dev/docs/faq) ·
 [Shelley release](https://github.com/boldsoftware/shelley/releases/tag/v0.2095.947501542)
