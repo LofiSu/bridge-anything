@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/codely-native.yml'
+      - 'scripts/verify-codely-worker.mjs'
       - 'src/mcp/**'
       - 'src/adapters/cli-presets.ts'
   workflow_dispatch:
@@ -41,3 +42,4 @@ jobs:
           "$codely" mcp add bridge "$node_bin" "$bridge_cli" mcp "$config" codely --scope user
           "$codely" mcp list --test | tee "$fixture/connectors.txt"
           grep -Ei 'bridge: .*\(stdio\) - Reachable$' "$fixture/connectors.txt"
+          node "$GITHUB_WORKSPACE/scripts/verify-codely-worker.mjs" "$codely" "$fixture"
