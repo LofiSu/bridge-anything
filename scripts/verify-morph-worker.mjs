@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
@@ -16,6 +16,9 @@ const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
 const home = mkdtempSync(join(tmpdir(), 'bridge-morph-acp-'))
 const config = join(home, 'bridge.json')
 const database = join(home, 'bridge.sqlite')
+const launcher = join(home, 'capture-stderr.sh')
+const diagnostics = join(home, 'morph-stderr')
+writeFileSync(launcher, '#!/bin/sh\nlog=$1\nshift\nexec "$@" 2>"$log"\n', { mode: 0o700 })
 const grants = { peer: ['smoke'], 'morph-sender': ['smoke'], 'morph-receiver': ['smoke'] }
 const observations = []
 let requestId
@@ -61,7 +64,7 @@ try {
         args: [cli, 'mcp', config, principal], allowed_tools: ['send_message', 'reply'] }] },
     }))
     return [principal, {
-      command: morph, cwd: home, args: ['run', '--config', runtimeConfig, '--state-dir', state,
+      command: launcher, cwd: home, args: [diagnostics, morph, 'run', '--config', runtimeConfig, '--state-dir', state,
         '--no-workspace', '--skills-enabled=false', '--log-level', 'error'],
       promptMode: 'stdin', timeoutMs: 30_000, inheritEnv: ['HOME', 'PATH', 'NO_PROXY'],
     }]
@@ -75,7 +78,9 @@ try {
       timeout: 33_000,
     })
     const finished = bridge.taskStatus('peer', task.id)
-    assert.equal(finished.status, 'succeeded', JSON.stringify(finished))
+    if (finished.status !== 'succeeded') {
+      throw new Error(JSON.stringify(finished) + '\n' + readFileSync(diagnostics, 'utf8').slice(-4000))
+    }
     assert.equal(JSON.parse(finished.result).output, 'MORPH_WORKER_OK')
   }
   await execute('morph-sender', 'SEND_FIXTURE')
