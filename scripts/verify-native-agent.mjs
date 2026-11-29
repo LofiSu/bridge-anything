@@ -11,9 +11,10 @@ import { cliPreset } from '../src/adapters/cli-presets.ts'
 import { Bridge } from '../src/core/bridge.ts'
 
 const [target, binary, profileOption] = process.argv.slice(2)
-if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'opencode-acp-mcp', 'dsh', 'dsh-mcp', 'dsh-acp-mcp', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'hermes-acp-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy', 'codebuddy-mcp', 'cline', 'cline-mcp', 'zcode', 'zcode-mcp', 'crush', 'crush-mcp', 'vibe', 'vibe-acp', 'vibe-acp-mcp', 'vibe-acp-inbox', 'vibe-mcp', 'copilot-acp', 'copilot-mcp', 'copilot-memory', 'openclaw', 'openclaw-mcp', 'jcode', 'jcode-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
-  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|opencode-acp-mcp|dsh|dsh-mcp|dsh-acp-mcp|pi|pi-mcp|hermes|hermes-mcp|hermes-acp-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline|cline-mcp|zcode|zcode-mcp|crush|crush-mcp|vibe|vibe-acp|vibe-acp-mcp|vibe-acp-inbox|vibe-mcp|copilot-acp|copilot-mcp|copilot-memory|openclaw|openclaw-mcp|jcode|jcode-mcp> <absolute-agent-bin> [--named-profile|--grok-app]')
+if (!['kimi', 'kimi-mcp', 'goose', 'goose-mcp', 'qwen', 'qwen-mcp', 'opencode', 'opencode-mcp', 'opencode-acp-mcp', 'dsh', 'dsh-mcp', 'dsh-acp-mcp', 'pi', 'pi-mcp', 'hermes', 'hermes-mcp', 'hermes-acp-mcp', 'grok', 'grok-acp', 'grok-mcp', 'gemini', 'gemini-mcp', 'codebuddy', 'codebuddy-mcp', 'cline', 'cline-mcp', 'zcode', 'zcode-mcp', 'crush', 'crush-mcp', 'vibe', 'vibe-acp', 'vibe-acp-mcp', 'vibe-acp-inbox', 'vibe-mcp', 'copilot-acp', 'copilot-mcp', 'copilot-memory', 'openclaw', 'openclaw-mcp', 'jcode', 'jcode-mcp', 'stepcode-mcp'].includes(target) || !binary || !isAbsolute(binary)) {
+  throw new Error('Usage: node scripts/verify-native-agent.mjs <kimi|kimi-mcp|goose|goose-mcp|qwen|qwen-mcp|opencode|opencode-mcp|opencode-acp-mcp|dsh|dsh-mcp|dsh-acp-mcp|pi|pi-mcp|hermes|hermes-mcp|hermes-acp-mcp|grok|grok-acp|grok-mcp|gemini|gemini-mcp|codebuddy|codebuddy-mcp|cline|cline-mcp|zcode|zcode-mcp|crush|crush-mcp|vibe|vibe-acp|vibe-acp-mcp|vibe-acp-inbox|vibe-mcp|copilot-acp|copilot-mcp|copilot-memory|openclaw|openclaw-mcp|jcode|jcode-mcp|stepcode-mcp> <absolute-agent-bin> [--named-profile|--grok-app]')
 }
+const stepWorkerMcp = target === 'stepcode-mcp'
 const verifyInbox = target === 'vibe-acp-inbox'
 const verifyMemory = target === 'copilot-memory'
 const verifyMcp = target.endsWith('-mcp') || verifyMemory || verifyInbox
@@ -42,6 +43,13 @@ let inboxMessage
 let promptObserved = false
 let requests = 0
 const server = createServer(async (req, res) => {
+  if (stepWorkerMcp && req.method === 'GET' && req.url?.startsWith('/v1/models')) {
+    const model = { id: 'step-3.7-flash', object: 'model' }
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(
+      { object: 'list', data: [model] },
+    ))
+    return
+  }
   if (req.method === 'GET' && req.url === '/v1/models') {
     res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
       object: 'list', data: [{ id: 'gpt-4o-mini', object: 'model', created: 1700000000, owned_by: 'fixture' }],
@@ -140,7 +148,7 @@ const server = createServer(async (req, res) => {
     const toolName = directTool ?? (deferredTool ? deferred?.[2] : tools.find(name => name === deferred?.[0]))
     const toolInput = directTool ? input : deferredTool ? deferred?.[3] : deferred?.[1]
     const callId = directTool || deferredTool ? 'call_bridge_fixture' : 'call_bridge_lookup'
-    if (sessionMcp) {
+    if (sessionMcp || stepWorkerMcp) {
       sessionToolResult ??= request.messages.find(message =>
         message.role === 'tool' && message.tool_call_id === 'call_bridge_fixture')?.content
     }
@@ -312,6 +320,7 @@ context_window = 16000
       HOME: profile, XDG_CONFIG_HOME: join(profile, 'config'), XDG_DATA_HOME: join(profile, 'data'),
       XDG_CACHE_HOME: join(profile, 'cache'), TMPDIR: profile,
     },
+    stepcode: { HOME: profile, STEP_BASE_URL: endpoint, STEP_API_KEY: 'fixture', NO_PROXY: '127.0.0.1,localhost' },
     zcode: {
       HOME: profile, ZCODE_DATA_BASE_DIR: join(profile, '.zcode'),
       ZCODE_PERSONAL_PROVIDER_CONFIG_FILE: zcodeProvider,
@@ -380,13 +389,18 @@ context_window = 16000
   }[agent]
   const preset = { pi: 'pi', hermes: 'hermes', grok: 'grok-build', gemini: 'gemini', codebuddy: 'codebuddy', cline: 'cline', crush: 'crush', zcode: 'zcode', vibe: 'vibe', openclaw: 'openclaw', jcode: 'jcode' }[target]
   const args = { 'copilot-acp': ['--acp', '--disable-builtin-mcps'], 'vibe-acp': [], 'vibe-acp-mcp': [], 'vibe-acp-inbox': [], qwen: ['--acp'], dsh: ['--profile', 'acp'], 'dsh-acp-mcp': ['--profile', 'acp'], 'grok-acp': ['--no-auto-update', 'agent', 'stdio'] }[target] ?? ['acp']
-  const timeoutMs = agent === 'hermes' || agent === 'openclaw' ? 45000 : 18000
+  const project = stepWorkerMcp ? join(directory, 'project') : directory
+  if (stepWorkerMcp) mkdirSync(project)
+  const timeoutMs = stepWorkerMcp ? 65_000 : agent === 'hermes' || agent === 'openclaw' ? 45000 : 18000
   const database = join(directory, 'bridge.sqlite')
   const config = join(directory, 'bridge.json')
   const grants = { peer: ['smoke'], [principal]: ['smoke'] }
   writeFileSync(config, JSON.stringify({ database, grants, commands: { [principal]: {
-    command: binary, cwd: directory,
-    ...(namedHermes && !sessionMcp ? {
+    command: binary, cwd: project,
+    ...(stepWorkerMcp ? {
+      args: ['--print', '--no-session', '--tools', 'bridge__send_message', '--tool-override', 'bridge__send_message=allow'],
+      promptMode: 'stdin',
+    } : namedHermes && !sessionMcp ? {
       args: [...profileArgs, ...cliPreset('hermes').args, '--query'],
       promptMode: 'argument',
     } : preset ? { preset } : { args: [...profileArgs, ...args], promptMode: 'acp' }),
@@ -432,7 +446,12 @@ context_window = 16000
   }
   bridge = new Bridge(database, grants, [principal])
   if (verifyInbox) inboxMessage = bridge.send('peer', 'smoke', principal, messageBody, 'seed')
-  if (verifyMcp && !sessionMcp) {
+  if (stepWorkerMcp) {
+    await promisify(execFile)(binary, ['mcp', 'add', 'bridge', '--', process.execPath, cli, 'mcp', config, principal], {
+      cwd: project, env: { PATH: process.env.PATH, ...env }, timeout: timeoutMs,
+    })
+  }
+  if (verifyMcp && !sessionMcp && !stepWorkerMcp) {
     const run = promisify(execFile)
     const inherited = ['copilot', 'openclaw', 'jcode'].includes(agent) ? { PATH: process.env.PATH } : process.env
     const options = { cwd: directory, env: { ...inherited, ...env }, timeout: timeoutMs + 3000 }
@@ -576,7 +595,7 @@ context_window = 16000
       assert.match(String(sessionToolResult), /Tool execution denied by approval callback/)
       assert.equal(bridge.inbox('peer', 'smoke').length, 0)
       console.log(JSON.stringify({ connectorDiscovered: true, writeDenied: true }))
-    } else if (sessionMcp) {
+    } else if (sessionMcp || stepWorkerMcp) {
       assert.ok(toolResultObserved, 'the agent must return the MCP result to the model')
       const messages = bridge.inbox('peer', 'smoke')
       assert.equal(messages.length, 1)

@@ -1920,5 +1920,12 @@ The model received only the listed tool and got the exact message ID that
 Bridge persisted under `stepcode`. The Worker recorded the final assistant
 reply. Authenticated Step-hosted model execution remains pending.
 
+Reproduce the local model and native MCP round trip with the executable
+and its accompanying release resources installed:
+
+```sh
+node scripts/verify-native-agent.mjs stepcode-mcp /absolute/path/to/step
+```
+
 [Step Code CLI usage](https://github.com/stepfun-ai/Step-Code/blob/main/packages/coding-agent/docs/usage.md) ·
 [Step Code MCP settings](https://github.com/stepfun-ai/Step-Code/blob/main/docs/step-unified-config-and-mcp.md)
