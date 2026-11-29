@@ -173,3 +173,10 @@ test('Craft Agents preset uses the configured workspace and keeps prompts out of
     promptMode: 'stdin',
   })
 })
+
+test('AtomCode preset uses ephemeral tool-free headless mode and binds the prompt value', () => {
+  assert.deepEqual(cliPreset('atomcode'), {
+    args: ['--dev', '--no-telemetry', '--ephemeral', '--no-tools', '--no-review', '--output-format', 'text'],
+    promptMode: 'argument', promptFlag: '--prompt=',
+  })
+})
