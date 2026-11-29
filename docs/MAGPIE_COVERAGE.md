@@ -2059,3 +2059,24 @@ running daemon cannot select a different model. The isolated daemon
 accepted a session-scoped stdio declaration and completed the turn,
 but the model request did not expose any direct Bridge tools and no
 message was persisted. Session-scoped MCP dispatch remains pending.
+
+### Kigi
+
+Register a stdio connector for the dedicated `kigi` principal:
+
+```sh
+kigi mcp add --scope user bridge -- /absolute/path/to/node /absolute/path/to/bridge-anything/dist/cli.js mcp /absolute/path/to/bridge.json kigi
+kigi mcp list
+```
+
+Grant that principal access to the project. Use the `kigi` Worker
+preset with the absolute Kigi executable and a configured model. The
+preset passes one task via `--single=` and captures plain output.
+
+The official SHA-256-verified macOS arm64 Kigi 0.1.20 registered and
+listed Bridge in an isolated home. The same CLI completed a delegated
+Worker task with a local scripted Chat Completions endpoint and Bridge
+saved the reply. Native tool dispatch and hosted execution remain pending.
+
+[Kigi CLI](https://www.kigicli.dev/) ·
+[Kigi 0.1.20](https://github.com/ZacharyZhang-NY/Kigi-CLI/releases/tag/v0.1.20)

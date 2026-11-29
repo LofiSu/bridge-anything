@@ -252,7 +252,7 @@
     },
     {
       "constructor": "kigi",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-mcp-registration-and-fixture-worker"
     },
     {
       "constructor": "grokApp",

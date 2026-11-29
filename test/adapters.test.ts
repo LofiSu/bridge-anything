@@ -160,3 +160,9 @@ test('Prime Agent preset passes the prompt literally to ephemeral print mode', (
     args: ['--print', '--no-session', '--'], promptMode: 'argument',
   })
 })
+
+test('Kigi preset keeps a literal leading dash in the single prompt', () => {
+  assert.deepEqual(cliPreset('kigi'), {
+    args: ['--output-format', 'plain'], promptMode: 'argument', promptFlag: '--single=',
+  })
+})
