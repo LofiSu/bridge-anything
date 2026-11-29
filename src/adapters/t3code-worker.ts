@@ -12,10 +12,17 @@ const completed = z.object({
 })
 
 async function main() {
-  const [binary] = process.argv.slice(2)
+  const [binary, provider, model] = process.argv.slice(2)
   if (!binary || !isAbsolute(binary)) throw new Error('Expected an absolute T3 Code executable path')
 
-  const job = run(binary, ['thread', 'start', '.', '-', '--title', 'Bridge Anything', '--wait', '--json'],
+  if ((provider !== undefined || model !== undefined)
+    && (!provider?.trim() || !model?.trim() || provider.startsWith('-') || model.startsWith('-'))) {
+    throw new Error('Expected a T3 provider ID and model slug together')
+  }
+
+  const args = ['thread', 'start', '.', '-', '--title', 'Bridge Anything', '--wait', '--json']
+  if (provider && model) args.push('--provider', provider, '--model', model)
+  const job = run(binary, args,
     { timeout: 240_000, maxBuffer: 1_048_576 })
   const stop = () => { job.child.kill('SIGTERM') }
   const input = job.child.stdin

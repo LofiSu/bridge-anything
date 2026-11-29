@@ -16,23 +16,27 @@ test('T3 Code Worker delivers stdin and requires a completed run with assistant 
     writeFileSync(bin, `#!${process.execPath}
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
-assert.deepEqual(process.argv.slice(2), ['thread', 'start', '.', '-', '--title', 'Bridge Anything', '--wait', '--json'])
+const mode = fs.readFileSync('mode', 'utf8')
+const flags = ['thread', 'start', '.', '-', '--title', 'Bridge Anything', '--wait', '--json']
+if (mode === 'explicit') flags.push('--provider', 'codex-default', '--model', 'fixture')
+assert.deepEqual(process.argv.slice(2), flags)
 assert.equal(fs.readFileSync(0, 'utf8'), ${JSON.stringify(prompt)})
 const threadId = 'thread-01'
-const mode = fs.readFileSync('mode', 'utf8')
 if (mode === 'waiting') process.exit(2)
 const result = mode === 'started' ? { threadId, runId: null } :
   { threadId, runId: 'run-01', status: 'completed', reply: 'final reply' }
 console.log(JSON.stringify(result))
 `, { mode: 0o700 })
 
-    for (const mode of ['completed', 'started', 'waiting']) {
+    for (const mode of ['completed', 'explicit', 'started', 'waiting']) {
       writeFileSync(join(directory, 'mode'), mode)
-      const result = spawnSync(process.execPath, [adapter, bin], {
+      const selection = mode === 'explicit' ? ['codex-default', 'fixture'] : []
+      const completes = mode === 'completed' || mode === 'explicit'
+      const result = spawnSync(process.execPath, [adapter, bin, ...selection], {
         cwd: directory, input: prompt, encoding: 'utf8', timeout: 10_000,
       })
-      assert.equal(result.status, mode === 'completed' ? 0 : 1, result.stderr)
-      assert.equal(result.stdout, mode === 'completed' ? 'final reply' : '')
+      assert.equal(result.status, completes ? 0 : 1, result.stderr)
+      assert.equal(result.stdout, completes ? 'final reply' : '')
     }
   } finally {
     rmSync(directory, { recursive: true, force: true })
