@@ -42,7 +42,7 @@ test('PI-Desktop Worker authenticates, waits for the turn, and saves the assista
         },
         pi_agent_status: () => {
           onStatus?.()
-          return { isRunning: Boolean(onStatus) || ++polls === 1, pendingToolConfirmations: 0 }
+          return { status: { sessionId: 'desktop-task', isRunning: Boolean(onStatus) || ++polls === 1, pendingToolConfirmations: 0 } }
         },
         pi_agent_abort: () => ({ aborted: true }),
         pi_session_get: () => ({ session: { messages: [
