@@ -150,3 +150,7 @@ test('Step Code preset reads a one-shot prompt from stdin with tools disabled', 
     args: ['--print', '--no-session', '--no-tools'], promptMode: 'stdin',
   })
 })
+
+test('MiMo Code preset passes the prompt after the option separator', () => {
+  assert.deepEqual(cliPreset('mimocode'), { args: ['run', '--'], promptMode: 'argument' })
+})
