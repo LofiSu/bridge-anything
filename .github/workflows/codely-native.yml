@@ -40,4 +40,4 @@ jobs:
           "$codely" --version
           "$codely" mcp add bridge "$node_bin" "$bridge_cli" mcp "$config" codely --scope user
           "$codely" mcp list --test | tee "$fixture/connectors.txt"
-          grep -Ei 'bridge.*[[:space:]-]connected([[:space:]]|$)' "$fixture/connectors.txt"
+          grep -Ei 'bridge: .*\(stdio\) - Reachable$' "$fixture/connectors.txt"
