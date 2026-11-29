@@ -276,7 +276,7 @@
     },
     {
       "constructor": "pencil",
-      "bridgeVerification": "pending"
+      "bridgeVerification": "native-worker-auth-boundary-and-documented-mcp-config"
     },
     {
       "constructor": "piDesktop",

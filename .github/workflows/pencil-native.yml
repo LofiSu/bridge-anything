@@ -1,0 +1,24 @@
+name: Native Pencil CLI
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/pencil-native.yml'
+      - 'scripts/verify-pencil-cli.mjs'
+      - 'src/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  auth:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile && pnpm build
+      - run: npm install --prefix "$RUNNER_TEMP/pencil" --no-audit --no-fund @pen.dev/cli@0.3.19
+      - run: node scripts/verify-pencil-cli.mjs "$RUNNER_TEMP/pencil/node_modules/@pen.dev/cli/dist/index.mjs"
