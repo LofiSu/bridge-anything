@@ -279,3 +279,47 @@ test('OpenCode legacy native key order differs from V1 SQLite timestamp order', 
   assert.deepEqual(page.conversations[0].messages.map(message=>message.id),['a','m'])
  } finally {rmSync(base,{recursive:true,force:true})}
 })
+
+test('OpenCode migration refresh preserves native middle insertion and marks missing rows as retained history', async () => {
+    const f = fixture(false, true);
+    const service = () => new ExportService(join(f.base, 'archive'), { owner: ['p'] }, { o: { project: 'p', kind: 'opencode', root: f.source } });
+    try {
+        const initial = await service().exportPage('owner', 'p', 'o');
+        assert.deepEqual(initial.errors, []);
+        assert.deepEqual(service().read('owner', 'p', 'o', 'c').messages.map(message => message.id), ['m1', 'm2']);
+        // First-party transformSession inserts synthetic messages between retained IDs,
+        // then assigns new seq values (748971782e4efb69ff97887222444adccbf07b2a).
+        f.db.exec(`INSERT INTO session_v2(id,project_id,title,directory,version,time_created,time_updated) VALUES ('c','p','migrated','/w','2',1,2);
+          INSERT INTO session_message VALUES
+          ('m1','c','user',0,10,11,'{"text":"legacy"}'),
+          ('synthetic','c','synthetic',1,10,11,'{"text":"native migration synthetic"}'),
+          ('m2','c','assistant',2,20,21,'{"content":[]}');`);
+        const native = await opencodePage(f.source, 'key');
+        assert.deepEqual(native.conversations[2].messages.map(message => message.id), ['m1', 'synthetic', 'm2']);
+        const refreshed = await service().exportPage('owner', 'p', 'o');
+        assert.deepEqual(refreshed.errors, []);
+        let offline = service().read('owner', 'p', 'o', 'c');
+        assert.deepEqual(offline.messages.map(message => message.id), ['m1', 'synthetic', 'm2']);
+        assert.equal(offline.sourceMessageCount, 3);
+        assert.equal(offline.retainedMessageCount, 0);
+        assert.deepEqual(offline.messages.map(message => message.inLatestSource), [true, true, true]);
+        // A later source view may omit a physical record. Keep its archive history,
+        // explicitly outside the latest native source membership and chronology.
+        f.db.exec("DELETE FROM session_message WHERE id='synthetic'");
+        assert.deepEqual((await service().exportPage('owner', 'p', 'o')).errors, []);
+        f.db.close();
+        rmSync(f.source, { recursive: true });
+        offline = service().read('owner', 'p', 'o', 'c');
+        assert.deepEqual(offline.messages.map(message => message.id), ['m1', 'm2', 'synthetic']);
+        assert.equal(offline.sourceMessageCount, 2);
+        assert.equal(offline.retainedMessageCount, 1);
+        assert.deepEqual(offline.messages.map(message => message.inLatestSource), [true, true, false]);
+        const summary = service().list('owner', 'p', 'o').conversations.find(conversation => conversation.id === 'c');
+        assert.equal(summary?.sourceMessageCount, 2);
+        assert.equal(summary?.retainedMessageCount, 1);
+        assert.equal(service().search('owner', 'p', 'o', 'native migration synthetic').matches[0].inLatestSource, false);
+    } finally {
+        try { f.db.close(); } catch { /* Already closed to prove offline queries. */ }
+        rmSync(f.base, { recursive: true, force: true });
+    }
+});
