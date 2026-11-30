@@ -61,6 +61,30 @@ MCP 提供 stdio 和受保护的 Streamable HTTP。stdio 绑定一个配置好�
 
 验收证据包括离线测试输出、带版本的真实平台测试记录、下游接入记录和公开发布 URL。
 
+## 6. 统一 Agent 导出与归档（规划）
+
+产品范围包含任何受支持 Agent 的数据导出，参考 [grok-export-tool](https://github.com/LofiSu/grok-export-tool) 的本地导出与归档查询能力，推广到 Claude Code、Codex、Pi、Hermes、Grok 等各平台。这里的 export 指导出 Agent 的可访问历史与相关数据；消息通信、任务委派、导出分别声明能力。当前版本尚未实现通用导出器，已有通信或执行验收不代表导出通过。
+
+### 导出契约
+
+- 范围：单个会话、单个 Agent/Bot 或账户/本地配置下所有可访问会话；支持文本模式和含附件模式。按来源提供会话标题、Agent/Bot 名册与元数据、完整可访问消息、角色、时间戳、附件及原始记录。来源未暴露的数据必须明确标记缺失，不能声称完整备份。
+- 格式：可读 Markdown、结构化 JSON/JSONL、原始 JSON、索引及供 Agent 阅读的归档说明。保留平台、来源 Agent/会话/消息 ID、导出时间、格式版本和附件相对路径；平台特有字段保留在原始记录中。
+- 执行：分页读取、限流重试、进度与错误报告，支持断点续传及附件去重。续传使用稳定来源 ID，重复导出不得重复追加同一条消息；无法读取或下载的部分列入清单。
+- 查询：CLI 与 MCP 使用同一归档契约，提供归档列表、会话读取和全文检索，并遵循项目授权。归档查询应离线运行，不依赖模型或源平台在线。
+- 授权：只读取操作者有权访问的数据，通过各平台可用的官方导出、API 或获授权的本地会话存储适配。导出过程不发送新聊天。凭据、Cookie 和令牌不得写入归档或日志；本地归档默认仅操作者可访问。
+
+### Grok 参考与跨平台边界
+
+参考工具支持 Grok Bot 名册、完整可访问记录和附件，以及普通聊天 Markdown、原始 JSON 与合并 JSONL；支持仅消息模式、附件分块下载、已有非空附件跳过与限流重试。其 MCP 的 list_bots、get_bot、search 目前只查询 Bot 归档，普通聊天附件未下载。这些是参考工具的现状，不能直接算作 Bridge 已交付能力，也不要求其他平台沿用 Grok 的 Cookie、HTTP 或 WebSocket 机制。
+
+支持矩阵后续为每个目标独立记录导出入口、可导出范围、附件支持、增量/续传、归档查询和验证证据。目标是覆盖所有受支持 Agent；尚无可用读取入口的目标明确列为未支持或受限，不因支持执行就默认支持导出。
+
+### 实施与验收
+
+先定义版本化归档格式与导出适配器契约，再接入 Grok 参考能力和各平台读取入口，最后通过 CLI/MCP 暴露统一导出与查询操作。具体命令和工具名随实现交付，不作为当前可调用接口发布。
+
+离线 fixture 覆盖分页、消息顺序、重复导出、限流重试、部分失败、附件引用、续传、权限隔离及凭据排除。每个平台使用获授权测试会话验证消息与附件数量、来源 ID、时间戳及归档查询结果，记录版本和证据；没有真实验证的项保持未验证。
+
 ## 一手资料
 
 - [SwB](https://github.com/ZhehanZhang/SwB)
@@ -70,3 +94,5 @@ MCP 提供 stdio 和受保护的 Streamable HTTP。stdio 绑定一个配置好�
 - [Pi](https://github.com/earendil-works/pi)
 - [Hermes Agent](https://github.com/NousResearch/hermes-agent)
 - [Grok API](https://docs.x.ai/overview)
+
+- [grok-export-tool](https://github.com/LofiSu/grok-export-tool)

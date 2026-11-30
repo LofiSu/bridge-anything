@@ -4,6 +4,31 @@ A self-hosted bridge for agent communication, task delegation, and shared projec
 
 The preview includes a local MCP server, a task Worker, and an Agent coverage matrix with verification results. See [the technical design](docs/TECHNICAL_DESIGN.md) and [Magpie coverage](docs/MAGPIE_COVERAGE.md).
 
+## Planned: export any supported agent
+
+Bridge Anything's product scope also includes exporting data from **any supported
+agent**, following the archive workflow in
+[grok-export-tool](https://github.com/LofiSu/grok-export-tool). Export is a
+separate adapter capability from messaging and task delegation. This is a
+planned requirement; the current release does not provide a universal exporter.
+
+- Export accessible conversation histories, agent/Bot metadata and rosters,
+  attachments, and original source records where the platform exposes them.
+- Produce portable Markdown, JSON/JSONL, an index, and an agent-readable archive
+  map, preserving source identities, timestamps, and attachment references.
+- Support one conversation/agent or all accessible conversations, text-only
+  export, resumable attachment downloads, and local archive listing and search
+  through CLI and MCP.
+- Track export support and verification independently for every platform.
+  Report unavailable fields and unsupported operations explicitly. A platform's
+  messaging or Worker verification does not establish export support.
+
+The Grok reference covers Bot transcripts and attachments plus regular chat
+history; its existing MCP tools query Bot archives only. Bridge's requirement
+generalizes export and archive access across supported agents. Adapters must
+use operator-authorized sources and must not create new chats during export or
+include credentials in archives. See the [export design](docs/TECHNICAL_DESIGN.md#6-统一-agent-导出与归档规划).
+
 ## Export local agent history (source checkout)
 
 Configure an operator-owned private archive directory and named history roots.
@@ -50,7 +75,8 @@ node src/cli.ts call ./bridge.json owner archive_search '{"project":"demo","sour
 while history is unchanged. **Inspect `errors` on every page**, including the
 last one; a null cursor only ends the inventory scan. Retry failed files by
 starting again without a cursor. Stable message IDs prevent duplicate appends.
-If history changes, restart the scan; a stale cursor is rejected. Archive conversation IDs combine the native ID with a relative-file hash, so
+If history changes, restart the scan; a stale cursor is rejected.
+Archive conversation IDs combine the native ID with a relative-file hash, so
 revert rollouts and subagent files cannot overwrite one another. The original
 ID remains in raw metadata. Use IDs returned by export/list. Missing message
 IDs in older Codex rollouts receive a session/file/record-position-derived ID.
