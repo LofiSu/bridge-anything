@@ -227,3 +227,85 @@ registrations and native/live/media acceptance stay unfinished.
 Snapshot validation evidence: pnpm typecheck exit 0; pnpm build exit 0;
 pnpm test 140 passed, 0 failed; node dist/cli.js --help exit 0;
 git diff --check exit 0. Full log: /private/tmp/bridge-snapshot-full.log.
+
+## Snapshot integration checkpoint
+
+PR #259 merged normally as main commit 68a917a after all CI/native workflows
+passed. Independent reviewer rechecked HEAD 60501f38 and approved the previous
+directory-replacement fix: targeted SQLite tests 10/10 and typecheck passed.
+Merged-main pnpm typecheck passed. Current branch: codex/hermes-history-export.
+
+Next action: execute 2026-12-01-hermes-history-export.md. Hermes configuration
+research confirmed arbitrary nested JSON can persist credentials despite current
+standard writers avoiding keys. Parse and sanitize model_config structurally;
+never publish its opaque string or complete database. No user history accessed.
+Delivered coverage remains 8/96 local registrations plus separate Grok.com sources.
+Goal remains active with remaining readers, durable jobs, scalable archives,
+attachments and native/live acceptance unfinished.
+
+
+## Hermes physical-history implementation checkpoint
+
+Hermes reader commit dc98513 adds actual SQLite state.db source support through
+the shared async CLI/MCP exportPage. It preserves physical messages.id order,
+selected metadata/replay/display fields and raw records. Actual WAL fixtures
+exposed Node SQLite NUL-text truncation, corrected with byte reads/decoding.
+
+Independent task review reproduced three defects: credential canaries in config
+containers/dotted keys survived archive persistence; one bad session aborted all
+healthy sessions in the page; byte checks happened after payload materialization.
+Fix b34a13e adds structural config filtering, per-session errors with cursor
+progress, and SQL length preflight before payload extraction. Regression suite
+observed 3 new failures before fixes, then all 7 Hermes tests passing. Byte budget
+is conservative and may reject smaller native records rather than risk unbounded
+JS allocation; errors remain explicit. No findings have been parked.
+
+Evidence at b34a13e: pnpm typecheck/build exit 0, targeted service/CLI/Hermes tests
+15/15, full offline suite 147/147, compiled CLI help exit 0, diff check exit 0.
+Full test log /private/tmp/hermes-fix-full.log. No lint script exists in this
+repository; pnpm lint was attempted and returned Command lint not found.
+Scoped independent re-review is pending. No PR/CI/integration claim yet.
+
+Coverage after implementation is 9/96 local source readers, pending Hermes
+integration; Grok.com remains separate. Snapshot pinning/jobs, scalable storage,
+media, other registrations and installed native/live acceptance remain unfinished.
+Next action: finish scoped and whole-branch reviews, open cohort PR, satisfy CI
+and approval gates, integrate normally; continue OpenCode using its pinned schema.
+
+
+## Hermes final review and release evidence
+
+Task review's counter-preservation regression was fixed in 8edf5d3 and independently
+approved. Whole-branch security review then reproduced NUL and invalid UTF-8
+session-ID aliasing that could cross-read and merge same-source conversations.
+Fix 8971c61 validates bounded BLOB identities with strict UTF-8/roundtrip checks,
+rejects NUL, preserves valid Unicode/BOM and matches foreign keys bytewise.
+Actual adapter/service/persisted-archive regressions observed two failures before
+fixes, then passed. Final scoped security review approved the fix; no important
+findings remain open or parked in this cohort.
+
+Final current-code checks: full offline pnpm test 150/150, pnpm typecheck/build
+exit 0, compiled CLI help and diff check exit 0. Full log
+/private/tmp/hermes-final-wave-full.log. PR #260 is open; push latest fixes, verify
+current-head CI/approval gates, merge normally and verify merged main next.
+No native/live or media acceptance claim. Full universal goal remains active.
+
+
+## Hermes PR feedback acceptance
+
+PR #260's external review added four verified issues after internal final review:
+remaining credential aliases, page-wide empty/non-text-ID failure, NUL loss in
+other selected TEXT, and original BLOB-content byte loss. Commit 5b8adee fixes
+these with real SQLite and persisted-archive regressions. Configuration filtering
+now matches the complete pinned Hermes key/suffix classifier while shared archive
+filtering adds the four credential aliases without stripping generic token usage.
+Selected TEXT/BLOB raw types and bytes remain recoverable; anomalous model_config
+bytes remain redacted rather than becoming a base64 credential escape.
+
+Observed RED 19/23 before fixes, then covering tests30/30. One run hit ENOSPC and
+was not counted as code validation. Only task-created research-clone data was
+cleaned after retaining pinned evidence. Final full suite155/155, typecheck/build,
+compiled CLI help and diff checks passed. Log /private/tmp/hermes-feedback-full.log.
+Independent scoped security/correctness review APPROVE: all four findings addressed,
+no new important issues. Push latest PR updates and verify current-head CI before
+integration; universal goal remains active with fixture/native/live/media limits.

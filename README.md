@@ -33,7 +33,8 @@ include credentials in archives. See the [export design](docs/TECHNICAL_DESIGN.m
 
 Configure an operator-owned private archive directory and named history roots.
 The current source supports **Pi v3**, **Codex**, **Claude Code**, **Qoder /
-Qoder CN**, and **WorkBuddy / WorkBuddy AI / CodeBuddy** native JSONL histories. These readers have native-schema fixture
+Qoder CN**, **WorkBuddy / WorkBuddy AI / CodeBuddy** native JSONL histories,
+and **Hermes** physical SQLite histories. These readers have native-schema fixture
 coverage; they do not establish live-account or attachment export support.
 Other local agents remain in progress. Grok online sources are described below. See
 [export coverage](docs/EXPORT_COVERAGE.md).
@@ -53,7 +54,8 @@ Add this to the same Bridge configuration. Paths are relative to its file:
       "codex-work": {"project": "demo", "kind": "codex", "root": "/absolute/path/to/.codex/sessions"},
       "claude-work": {"project": "demo", "kind": "claude", "root": "/absolute/path/to/.claude/projects"},
       "qoder-work": {"project": "demo", "kind": "qoder", "root": "/absolute/path/to/.qoder/projects"},
-      "buddy-work": {"project": "demo", "kind": "workbuddy", "root": "/absolute/path/to/.workbuddy/projects"}
+      "buddy-work": {"project": "demo", "kind": "workbuddy", "root": "/absolute/path/to/.workbuddy/projects"},
+      "hermes-work": {"project": "demo", "kind": "hermes", "root": "/absolute/path/to/hermes-profile"}
     }
   }
 }
@@ -64,6 +66,13 @@ Configure each platform/profile with its own named source and history root.
 WorkBuddy-family exports preserve the full user context, tools, usage metadata
 and user-selected titles. Append-only item updates appear once in normalized
 text; every original record remains in raw JSON.
+
+Hermes roots contain `state.db`. Export queries a private DB/WAL snapshot and
+retains physical rows in `messages.id` order, including compaction/display flags;
+this is the ALL view, not the active or deduplicated UI transcript. Configuration
+metadata is parsed and filtered; attachments remain unimplemented. Bad or
+oversized sessions appear in `errors` while healthy sessions continue. SQL size
+preflight runs before payload extraction and uses a conservative byte budget.
 
 Source and archive directory trees must not overlap.
 Only configure history you intend to share with **every identity granted that
@@ -79,12 +88,12 @@ node src/cli.ts call ./bridge.json owner archive_read '{"project":"demo","source
 node src/cli.ts call ./bridge.json owner archive_search '{"project":"demo","source":"pi-work","query":"release"}'
 ```
 
-`export_run` handles at most ten files per call. Pass its `nextCursor` to continue
-while history is unchanged. **Inspect `errors` on every page**, including the
+`export_run` handles at most ten files or Hermes conversations per call. Pass its `nextCursor` to continue
+while history is unchanged. Hermes cursors bind to the database revision. **Inspect `errors` on every page**, including the
 last one; a null cursor only ends the inventory scan. Retry failed files by
 starting again without a cursor. Stable message IDs prevent duplicate appends.
 If history changes, restart the scan; a stale cursor is rejected.
-Archive conversation IDs distinguish source files so revert rollouts and
+JSONL archive conversation IDs distinguish source files so revert rollouts and
 subagent files cannot overwrite one another. WorkBuddy-family archive identities
 remain stable if a file acquires its native session ID later. Original native
 IDs remain in raw metadata; missing IDs are marked as derived. Use IDs returned by export/list. Missing message
@@ -93,7 +102,7 @@ IDs in older Codex rollouts receive a session/file/record-position-derived ID.
 Each source/project archive has an authoritative `archive.json`, an `index.md`,
 an `AGENTS.md` map, and SHA-256-named `.md`, `.jsonl` and `.json` conversation
 views. Metadata and original parsed records are retained, with credential-named
-fields redacted. All branches and non-message events are preserved as source
+fields redacted. JSONL branches and non-message events are preserved as source
 records; normalized text is a projection in file order, not active-branch replay.
 Images, thinking and tool-call blocks remain in raw records; these local readers
 do not extract or download attachments. Secrets embedded in transcript text are not

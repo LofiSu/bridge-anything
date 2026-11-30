@@ -3,7 +3,7 @@ import { constants, closeSync, fstatSync, lstatSync, openSync, readFileSync, rea
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { ArchiveConversation } from './store.ts'
 
-export const nativeKinds = ['codex', 'claude', 'pi', 'qoder', 'qoder-cn', 'workbuddy', 'workbuddy-ai', 'codebuddy'] as const
+export const nativeKinds = ['hermes', 'codex', 'claude', 'pi', 'qoder', 'qoder-cn', 'workbuddy', 'workbuddy-ai', 'codebuddy'] as const
 export type NativeKind = typeof nativeKinds[number]
 export interface NativeFile { path: string; relative: string; size: number; modified: number }
 
@@ -37,6 +37,7 @@ function safeFile(root: string, file: string): string {
 
 export function nativeFiles(root: string, kind: NativeKind): NativeFile[] {
   if (!nativeKinds.includes(kind)) throw new Error('unsupported native history format')
+  if (kind === 'hermes') throw new Error('database source requires asynchronous export')
   const base = rootPath(root)
   const files: NativeFile[] = []
   let visited = 0
@@ -81,6 +82,7 @@ function timestamp(value: unknown): string | null {
 
 export function readNative(root: string, file: string, kind: NativeKind): ArchiveConversation {
   if (!nativeKinds.includes(kind)) throw new Error('unsupported native history format')
+  if (kind === 'hermes') throw new Error('database source requires asynchronous export')
   const path = safeFile(root, file)
   const sourceFile = relative(rootPath(root), path).split(sep).join('/')
   const fileIdentity = createHash('sha256').update(sourceFile).digest('hex')

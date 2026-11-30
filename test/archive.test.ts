@@ -143,3 +143,18 @@ test('save emits portable Markdown, normalized JSONL and original record views',
     assert.equal(statSync(join(source, markdown)).mode & 0o777, 0o600)
   } finally { f.close() }
 })
+
+test('archive filters normalized credential aliases without destroying safe token counters', () => {
+  const f=fixture()
+  try {
+    const aliases=['api_token','oauth_token','private_key','agent_key'].flatMap(key=>[key,key.replace(/_([a-z])/g,(_,c:string)=>c.toUpperCase()),key.replaceAll('_','-'),` ${key.replaceAll('_','.')} `])
+    const saved=f.store.save('owner','demo','s',{...conversation('aliases'),raw:{...Object.fromEntries(aliases.map(key=>[key,'SHARED_CANARY'])),token_count:123,token_limit:456,token_usage:{input:7},tokens:{input:1,output:2,total:3},max_tokens:99}})
+    assert.doesNotMatch(JSON.stringify(saved),/SHARED_CANARY/)
+    assert.deepEqual((saved.raw as Record<string,unknown>).token_usage,{input:7})
+    assert.deepEqual((saved.raw as Record<string,unknown>).tokens,{input:1,output:2,total:3})
+    assert.equal((saved.raw as Record<string,unknown>).max_tokens,99)
+    assert.equal((saved.raw as Record<string,unknown>).token_count,123)
+    const project=join(f.root,readdirSync(f.root)[0]); const source=join(project,readdirSync(project)[0])
+    for(const name of readdirSync(source))assert.doesNotMatch(readFileSync(join(source,name),'utf8'),/SHARED_CANARY/)
+  } finally {f.close()}
+})
