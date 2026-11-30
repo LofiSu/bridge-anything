@@ -35,7 +35,7 @@ Configure an operator-owned private archive directory and named history roots.
 The current source supports **Pi v3 session JSONL**, **Codex rollout JSONL**,
 and **Claude Code transcript JSONL**. These readers have native-schema fixture
 coverage; they do not establish live-account or attachment export support.
-Other agents and Grok online export remain in progress. See
+Other local agents remain in progress. Grok online sources are described below. See
 [export coverage](docs/EXPORT_COVERAGE.md).
 
 ```sh
@@ -86,8 +86,8 @@ an `AGENTS.md` map, and SHA-256-named `.md`, `.jsonl` and `.json` conversation
 views. Metadata and original parsed records are retained, with credential-named
 fields redacted. All branches and non-message events are preserved as source
 records; normalized text is a projection in file order, not active-branch replay.
-Images, thinking and tool-call blocks remain in raw records; this batch does not
-extract or download attachments. Secrets embedded in transcript text are not
+Images, thinking and tool-call blocks remain in raw records; these local readers
+do not extract or download attachments. Secrets embedded in transcript text are not
 automatically detected. Treat exported text as private, untrusted data.
 
 Archive list/read/search work offline. Tool text pages are limited to 256 KiB;
@@ -95,6 +95,70 @@ raw records remain in the local archive. Native files over 32 MiB and per-source
 archives over 64 MiB fail explicitly. A changed source configuration selects a
 separate archive. Interrupted writer locks require operator inspection before
 removal. These are current limits, not completion of universal export.
+
+## Export Grok chats and Bots (source checkout)
+
+Grok online sources use the account credentials explicitly supplied by the
+operator. They read existing history through grok.com's app-chat HTTPS and Bot
+WebSocket interfaces, following
+[grok-export-tool](https://github.com/LofiSu/grok-export-tool). They never send
+new chats or trigger Bot runs. Protocol and attachment fixtures are verified;
+a live grok.com account has not yet been verified.
+
+Add named sources under the same `archive.sources` configuration:
+
+```json
+{
+  "grok-chats": {"project": "demo", "kind": "grok-chat", "account": "personal", "cookieEnv": "GROK_EXPORT_COOKIE"},
+  "grok-bots": {"project": "demo", "kind": "grok-bot", "account": "personal", "cookieEnv": "GROK_EXPORT_COOKIE"}
+}
+```
+
+Set `GROK_EXPORT_COOKIE` in the launching process environment to your `sso`
+and optional `sso-rw` cookie header. Only these two cookie names are accepted.
+The configuration stores the variable name, not the cookie. Use distinct source
+IDs and `account` labels for different account/profile logins. No browser cookie
+store is read or decrypted. The project grants apply to online and archived data.
+
+```sh
+node src/cli.ts call ./bridge.json owner export_run '{"project":"demo","source":"grok-chats","limit":5}'
+node src/cli.ts call ./bridge.json owner export_run '{"project":"demo","source":"grok-bots","limit":1}'
+node src/cli.ts call ./bridge.json owner export_run '{"project":"demo","source":"grok-bots","textOnly":true}'
+```
+
+Follow `nextCursor` and inspect `errors` on every page. Chat pages contain existing
+conversations and load their existing response IDs in batches of 50. Bot pages
+contain roster entries and their paginated transcripts. Original metadata, raw
+records, timestamps, non-message events and attachment references are retained.
+The tools `archive_list`, `archive_read` and `archive_search` work on both sources
+offline, including when the cookie environment variable is no longer present.
+
+Bot exports download recognized local Bot attachment references by default;
+`textOnly: true` skips downloads and preserves previously verified links when
+source records are unchanged. Verified bytes use immutable SHA-256 filenames
+under the source's `attachments/` directory; Markdown and JSONL include local
+references. Failed refreshes retain previous verified files and links. Each
+chunk is at most 4 MiB and each attachment is limited to 2 GiB. Private partial
+files and durable checkpoints survive a cancelled transfer. Retry the same
+export to resume: saved prefix bytes are revalidated remotely before appending.
+The protocol supplies no version/hash, so completed files are downloaded again
+on refresh rather than assumed current solely from size.
+
+Ordinary chat attachment references remain in raw records; downloading those
+files is not supported by the inspected reference protocol. `export_sources`
+and each result state attachment support separately. A completed inventory scan
+does not establish that every conversation or attachment succeeded.
+
+Each Grok history is limited to 8 MiB of accumulated upstream records and
+10,000 message/entry records; Bot history has at most 1,000 transcript pages.
+Source snapshots still have the archive's 64 MiB limit. Oversized or malformed
+histories fail explicitly. Each network request/RPC has a 15-second timeout;
+HTTP/transcript-only operations have a 60-second overall deadline. Attachment-
+enabled Bot calls use caller cancellation and per-RPC limits so full prefix
+verification cannot consume the same fixed deadline on every retry. The CLI
+allows up to 24 hours for `export_run`; other MCP clients control their request
+timeout. MCP cancellation closes the remote connection and preserves the
+attachment checkpoint. Durable background export jobs are still in progress.
 
 ## Install the release CLI
 

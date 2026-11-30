@@ -128,3 +128,28 @@ export-job lifecycle/cancellation are still required by the overall goal.
 | `lody` | Pending source interface investigation | Not verified |
 
 A pending row is unfinished work, not evidence of an unavailable platform interface.
+
+## Grok.com online sources (distinct from Grok Build/App registrations)
+
+| Source kind | Implemented | Verification | Remaining |
+|---|---|---|---|
+| `grok-chat` | Fixed-origin HTTPS conversation pages, response-node discovery, batched response reads, metadata/raw archive and offline queries | Protocol fixtures and shared MCP integration | Live account; ordinary-chat attachment download interface |
+| `grok-bot` | Cookie/Origin WebSocket handshake, read-only correlated RPC, roster and transcript pagination, base64 bodies, exact sequence ordering, metadata/raw archive, Bot attachment ranges | Real local WebSocket fixtures, archive links, cancellation/resume and integrity tests | Live account and payload variants not in fixtures |
+
+Reference protocol: [grok-export-tool](https://github.com/LofiSu/grok-export-tool/blob/main/grok-bot-export.py), inspected blob `259f86bd9f507761a5fd8dd41b7e80f7acb98696`.
+These sources do not establish Grok Build CLI or Grok App native-history support;
+their per-registration rows remain pending.
+
+Grok requires an explicit cookie environment variable and account/profile label.
+No browser stores are read. Only HTTPS grok.com and WSS grok.com/ws/bot/ are used;
+HTTP redirects and non-read endpoints are rejected. HTTP failures and RPC error
+bodies are not returned as raw diagnostics. Caller authorization is checked before
+credential access. Archive queries require no credentials or network.
+
+Histories have an aggregate upstream-record cap of 8 MiB before decoding/copying,
+and at most 10,000 response/entry records. Bot transcripts have at most 1,000 pages.
+Attachments use 4 MiB chunks, a 2 GiB maximum, private checkpoint files, remote
+prefix revalidation and immutable content-addressed publication. Per-RPC timeout
+is 15 seconds; attachment-enabled Bot calls use caller cancellation rather than
+an overall history deadline. Background jobs remain unfinished. Archive file and
+source-size limits also remain; no current limit is presented as full-goal completion.
