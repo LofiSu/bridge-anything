@@ -108,6 +108,15 @@ Images, thinking and tool-call blocks remain in raw records; these local readers
 do not extract or download attachments. Secrets embedded in transcript text are not
 automatically detected. Treat exported text as private, untrusted data.
 
+Complete local exports keep the latest source's message order. Messages missing
+from a later source snapshot remain as retained archive history, displayed in a
+separate Markdown section. Their archive order does not imply native chronology.
+List/read results include `sourceMessageCount` and `retainedMessageCount` when
+known; read/search messages and portable JSONL include `inLatestSource` flags.
+This means presence in the exported physical projection, not an agent's active UI
+context. Older archives and incremental exports omit these fields until a complete
+local refresh establishes membership. Remote export merge behavior is unchanged.
+
 Archive list/read/search work offline. Tool text pages are limited to 256 KiB;
 raw records remain in the local archive. Native files over 32 MiB and per-source
 archives over 64 MiB fail explicitly. A changed source configuration selects a

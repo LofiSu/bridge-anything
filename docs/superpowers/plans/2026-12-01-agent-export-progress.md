@@ -309,3 +309,33 @@ compiled CLI help and diff checks passed. Log /private/tmp/hermes-feedback-full.
 Independent scoped security/correctness review APPROVE: all four findings addressed,
 no new important issues. Push latest PR updates and verify current-head CI before
 integration; universal goal remains active with fixture/native/live/media limits.
+
+## Ordered snapshot prerequisite
+
+OpenCode adapter commits71e9952/54fdc08 remain on codex/opencode-history-export.
+Its four native layouts have167/167 offline tests passing, but actual native
+V1-to-V2 migration exposed shared ArchiveStore first-seen ordering: a synthetic
+middle message was appended after retained IDs. Independent contract inspection
+confirmed delta behavior and the need to distinguish retained history explicitly.
+The source feature is not accepted/integrated yet.
+
+Prerequisite branch codex/archive-source-order, base cc9ce84: commit5e3c3a6 adds
+explicit snapshot-retain saves, derived sourceMessageIds, source/retained counts,
+portable/tool presence flags and complete-local-source opt-in. Default delta and
+remote callers keep prior merge behavior. Missing old messages remain retained;
+edited records do not inherit obsolete attachments automatically. Old v1 archives
+remain readable. Storage/job limits and lack of past revision recovery remain.
+
+Actual focused RED0/3, then final full offline suite161/161, typecheck/build/diff
+checks passed; log /private/tmp/archive-order-final-full.log. Compiled CLI smoke
+/private/tmp/archive-order-compiled-smoke.mjs passed middle insertion, retained
+membership and offline reads after source removal. Independent task review
+APPROVE; whole-branch review/PR/CI/integration remain next.
+
+Native worktree creation returned no operationId and no registered checkout;
+no duplicate creation was issued. After ending the waiting wrapper, the committed
+OpenCode work was preserved and the prerequisite started on a separate branch in
+the existing checkout, with only one implementation writer. Backend creation
+state is unknown; Git inventory still showed only the original checkout.
+Universal goal remains active:9/96 local readers plus Grok.com; remaining platforms,
+scalable archives, durable jobs, media and native/live acceptance still unfinished.

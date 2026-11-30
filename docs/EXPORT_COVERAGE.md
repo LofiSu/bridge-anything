@@ -21,6 +21,23 @@ changes invalidate cursors. Writer lock recovery is manual. Root is trusted
 against malicious same-OS-user mutation. Attachments, scalable storage and
 export-job lifecycle/cancellation are still required by the overall goal.
 
+## Complete-source ordering and retained history
+
+Successful full local conversations use ordered snapshot retention: latest source
+messages appear in native order, followed by previously archived messages absent
+from that source snapshot. The optional `sourceMessageIds` field records current
+membership/order in archive.json; it is derived by the store, not accepted as a
+caller claim. Retained records are not deleted or presented as current source
+history. Markdown separates them; JSONL/tool reads/search carry `inLatestSource`,
+and list/read summaries provide source/retained counts. No unbounded ID array is
+included in tool pages. Old archives without membership remain readable.
+
+Internal delta saves retain existing upsert/union behavior and invalidate stale
+membership. Remote sources keep that behavior until complete assembly is proven.
+Attachment reconciliation is unchanged: unchanged records can retain references;
+edited records do not automatically inherit obsolete files. This does not recover
+past record revisions or attachment lineage. Storage size and job limits remain.
+
 ## Native format provenance
 
 - Pi v3: [SessionHeader, SessionMessageEntry and SessionInfoEntry](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/session-manager.ts), inspected blob `96dc95d3710e292169e016a8590fd689668c29a9`. Other versions fail explicitly.
