@@ -106,13 +106,17 @@ export async function opencodePage(root: string, source: string, limit = 5, curs
     const maxBytes = bound(options.maxConversationBytes ?? 32 * 1024 ** 2, 32 * 1024 ** 2);
     const name = options.databaseName ?? 'opencode.db';
     validateName(name);
-    // Only ENOENT permits legacy fallback; links, access failures and corrupt DBs fail closed.
+    // Only automatic selection may fall back when the default DB is absent.
+    // Explicit filenames are exclusive profile selections; never substitute legacy history.
+    // Links, access failures and corrupt DBs always fail closed.
     try {
         lstatSync(join(root, name));
     }
     catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
             throw error;
+        if (options.databaseName !== undefined)
+            throw new Error('selected OpenCode database unavailable');
         return legacyPage(root, source, limit, cursor, maxSessions, maxMessages, maxBytes, options.signal);
     }
     const snapshot = await snapshotDatabase(root, name, options);

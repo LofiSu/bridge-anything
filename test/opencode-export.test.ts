@@ -216,6 +216,7 @@ test('OpenCode SQL byte preflight rejects giant payload and identities before JS
 test('OpenCode operator CLI database name accepts a component and rejects caller paths and unsafe names', async () => {
     const f = fixture(true, false, 'opencode-preview.db');
     try {
+        legacy(f.source); // A valid explicit custom DB must win over a legacy profile too.
         const config = join(f.base, 'bridge.json'), cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
         const call = async (tool: string, args: object) => JSON.parse((await promisify(execFile)(process.execPath, [cli, 'call', config, 'owner', tool, JSON.stringify(args)], { timeout: 10000 })).stdout);
         const configValue = { database: 'bridge.sqlite', grants: { owner: ['p'] }, archive: { root: 'archive', sources: { o: { project: 'p', kind: 'opencode', root: 'source', databaseName: 'opencode-preview.db' } } } };
@@ -321,5 +322,48 @@ test('OpenCode migration refresh preserves native middle insertion and marks mis
     } finally {
         try { f.db.close(); } catch { /* Already closed to prove offline queries. */ }
         rmSync(f.base, { recursive: true, force: true });
+    }
+});
+
+test('OpenCode explicit database selection never falls back across profiles in page, service or CLI', async () => {
+    const base = mkdtempSync(join(tmpdir(), 'opencode-exclusive-db-'));
+    const source = join(base, 'source'), archive = join(base, 'archive');
+    mkdirSync(source);
+    mkdirSync(archive, { mode: 0o700 });
+    legacy(source);
+    const unavailable = (error: unknown) => {
+        assert.ok(error instanceof Error);
+        assert.match(error.message, /selected OpenCode database unavailable/);
+        assert.ok(!error.message.includes(source));
+        return true;
+    };
+    try {
+        await assert.rejects(opencodePage(source, 'preview', 5, undefined, { databaseName: 'opencode-preview.db' }), unavailable);
+        // Explicitly naming the default is also an exclusive selection.
+        await assert.rejects(opencodePage(source, 'explicit-default', 5, undefined, { databaseName: 'opencode.db' }), unavailable);
+        assert.equal((await opencodePage(source, 'automatic')).conversations[0].id, 's');
+        const service = new ExportService(archive, { owner: ['p'] }, {
+            selected: { project: 'p', kind: 'opencode', root: source, databaseName: 'opencode-preview.db' },
+            automatic: { project: 'p', kind: 'opencode', root: source },
+        });
+        await assert.rejects(service.exportPage('owner', 'p', 'selected'), unavailable);
+        assert.equal(service.list('owner', 'p', 'selected').conversations.length, 0);
+        assert.equal((await service.exportPage('owner', 'p', 'automatic')).exported[0].id, 's');
+        const config = join(base, 'bridge.json'), cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
+        const sources: Record<string, { project: string; kind: string; root: string; databaseName?: string }> = {
+            selected: { project: 'p', kind: 'opencode', root: 'source', databaseName: 'opencode-preview.db' },
+            automatic: { project: 'p', kind: 'opencode', root: 'source' },
+        };
+        writeFileSync(config, JSON.stringify({ database: 'bridge.sqlite', grants: { owner: ['p'] }, archive: { root: 'archive', sources } }));
+        const call = async (id: string) => JSON.parse((await promisify(execFile)(process.execPath, [cli, 'call', config, 'owner', 'export_run', JSON.stringify({ project: 'p', source: id })], { timeout: 10000 })).stdout);
+        await assert.rejects(call('selected'), error => {
+            assert.ok(error instanceof Error);
+            assert.match(error.message, /selected OpenCode database unavailable/);
+            assert.ok(!error.message.includes(source));
+            return true;
+        });
+        assert.equal((await call('automatic')).exported[0].id, 's');
+    } finally {
+        rmSync(base, { recursive: true, force: true });
     }
 });
