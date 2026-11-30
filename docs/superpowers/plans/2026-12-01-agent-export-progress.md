@@ -171,3 +171,23 @@ Next: open/integrate this cohort after normal CI gates, then investigate Hermes,
 OpenCode, Kimi, OMP and remaining source formats, alongside scalable archive and
 export-job work. Goal remains active; all remaining 88 registrations and final
 acceptance evidence are still required.
+
+## Format-family integration and next-source checkpoint
+
+PR #258 merged normally as main commit b4facf3 after all CI/native interoperability
+workflows passed; independent review's identity finding was fixed. Optional
+CodeRabbit was pending at merge and is not counted as independent review evidence.
+Integration typecheck passed. Current branch: codex/history-source-snapshots.
+
+Read-only parallel source investigations completed for Hermes, OpenCode and Kimi.
+Root consolidated pinned evidence in docs/inventory/native-history-schemas.md.
+These are investigation results, not additional delivered reader coverage.
+Hermes is SQLite with physical/display distinctions; current OpenCode has a new
+split-part schema absent from the pinned third-party reader; Kimi has two distinct
+source families with different events/units and compaction semantics.
+
+An actual Node SQLite experiment proved immutable=1 omitted an uncheckpointed WAL
+table that a normal reader saw. Next action: implement
+2026-12-01-history-source-snapshots.md, then adapter/page abstraction, scalable
+archive and durable jobs needed by database/directory sources. Goal stays active;
+8/96 registered local readers plus Grok.com are intermediate delivery only.
