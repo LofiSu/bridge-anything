@@ -172,3 +172,32 @@ prefix revalidation and immutable content-addressed publication. Per-RPC timeout
 is 15 seconds; attachment-enabled Bot calls use caller cancellation rather than
 an overall history deadline. Background jobs remain unfinished. Archive file and
 source-size limits also remain; no current limit is presented as full-goal completion.
+
+## SQLite source snapshot prerequisite
+
+The internal snapshotDatabase helper prepares a coherent private DB+WAL copy for
+future Hermes/OpenCode readers. It is not yet a source kind or CLI/MCP reader and
+does not increase the eight delivered native registration rows.
+
+Actual SQLite fixtures retain uncheckpointed WAL commits, detect changed source
+files, retry boundedly, and prove source bytes/directory entries remain unchanged.
+Only the configured database and its fixed -wal companion are copied; -shm is not
+copied and native SQLite APIs are never invoked. A fixed -journal companion is
+checked and conservatively treated as busy, even if it is a persistent leftover.
+No journal recovery, repair, migration or native permission change is attempted.
+
+Defaults: 8 GiB combined copy cap, three attempts, 64 KiB asynchronous chunks.
+Callers can cancel, observe byte-count progress and explicitly dispose snapshots.
+Private snapshots have generated 0700 directories and 0600 copied files. Linux
+uses a held directory/procfs anchor; outputs on every platform are opened before
+progress callbacks, then writes use those handles. Directory identities are
+rechecked before return. Non-Linux temporary parents must be trusted against
+concurrent rename during output creation; this remains within the existing
+same-OS-user trust boundary. Cleanup refuses replacement directories instead of
+removing unrelated files; moved private artifacts require operator cleanup.
+
+Snapshots currently have process-local lifetime. Durable export jobs must pin
+and recover them across pages/restarts before claiming long-export completion.
+The later database readers must query private copies read-only and preserve
+physical rows, source view flags, schema versions and ordering as described in
+docs/inventory/native-history-schemas.md.
