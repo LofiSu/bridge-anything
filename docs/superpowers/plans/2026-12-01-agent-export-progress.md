@@ -402,3 +402,59 @@ build, compiled custom DB CLI and diff checks pass. Independent scoped re-review
 APPROVE, no important findings open. Log /private/tmp/opencode-redaction-full-final.log.
 Whole-branch security review, PR/CI and integration remain next. This is still
 fixture-based history support with media/live/scalable-job work unfinished.
+
+## OpenCode integration and next confirmed fix
+
+PR #262 merged normally at2daee3b651e80a796d2f7bafa96bf65e4ca3980e after
+independent task/scoped/final reviews approved, all15 current-head workflows passed,
+and no external review threads remained. Merged-main typecheck/fullsuite178/178
+passed; log /private/tmp/opencode-merged-main.log. Local-reader coverage is10/96,
+plus separate Grok.com sources. Native/live/media boundaries remain unchanged.
+
+A focused independent audit confirmed the same preexisting structured-projection
+bypass in WorkBuddy/workbuddy-ai/codebuddy arguments/results (native.ts JSON
+serialization), and identified protocol-shaped Grok fallback/encoded-body cases.
+The source-order and OpenCode changes did not introduce this defect. Next branch
+codex/structured-history-redaction executes2026-12-01-structured-projection-redaction.md
+with the existing shared policy, original-string controls and raw-shadow checks.
+No existing user archive is silently repaired; prior derived projections need
+explicit repair or the later versioned-store migration audit.
+
+## Remaining full-goal acceptance map
+
+| Requirement | Current evidence | Required remaining work |
+|---|---|---|
+| All registered/native/custom sources |10/96 local reader registrations; separate Grok chat/Bot sources; per-row fixture boundaries | Remaining86 registrations and configured custom-target interfaces; do not equate generic import with native support |
+| Native identity/order/raw/metadata | Pinned layouts, real SQLite/WAL and native-schema fixtures; PRs255–262 and independent regressions | Remaining schemas, formats/versions and platform-specific fidelity checks |
+| Attachments | Grok Bot chunk/resume/integrity fixtures and immutable files | Ordinary Grok chat and native media extraction where interfaces expose bytes; references are not copied files |
+| Uniform manifest/completion/missing fields | Versioned archive.json and per-call errors; source raw provenance | Persist capability/completeness/missing-field/failure state in durable export manifests |
+| CLI/MCP and offline queries | Five shared tools, current grants, cursors/bounds and offline fixture acceptance | Long-job execution/status/progress/cancel/recovery and source-specific selectors |
+| Pagination/resume/dedup | Bound cursors, stable IDs, snapshot-retain membership, Bot attachment checkpoints | Whole-history snapshot-pinned resumable jobs across calls/restarts, failure retry state |
+| Large histories | Explicit32/64MiB and100k guards fail visibly | Streaming/paged sources and scalable store/query paths beyond current caps |
+| Secret boundaries and old artifacts | Structured filtering + original-string policy; OpenCode encoded-shadow fix | Current confirmed other-projection fix; explicit legacy-projection repair/migration without data loss |
+| Private authorized storage | Project/source grants, private atomic files, no path/cookie extraction, reviewed native snapshots | Preserve invariants through new store/jobs/readers; verify account/profile and platform constraints |
+| Single conversation/agent/all scopes | Configured source + bounded inventory pages | Explicit supported selectors and clear unavailable-source/field reporting |
+| Verification boundaries | Format/fixture/native/live distinctions, offline suites, review and current-head CI evidence | Source-backed/native acceptance where required; missing live access remains unverified, not passed |
+
+This map is a remaining-work audit, not a completion claim. Future source research
+reports are retained under/private/tmp; none changes implemented coverage by itself.
+
+## Structured projection task review checkpoint
+
+Commit eca85466511016603b985d5581e87a3c2441d747 filters structured WorkBuddy-family
+arguments/results and Grok HTTP/Bot fallbacks before serialization with the exact
+shared clean policy. Bot changed bodies retain only filtered base64 and explicit
+originalBytesRetained:false; original string content and unchanged encoding remain.
+Regression RED0/5 on original readers, focused28/28 and full183/183 GREEN; typecheck,
+build and meaningful compiled CLI/MCP synthetic export/offline-read/persisted-file
+smoke passed. Independent task spec/quality/security review APPROVE; report
+/private/tmp/structured-projection-task-review.md. Whole-branch review and PR/CI
+integration pending. No lint script exists; no lint success claimed.
+
+Independent bounded Hermes audit confirmed a separate preexisting sentinel-object
+projection/raw-string bypass and structured SQL metadata shadows; evidence
+/private/tmp/hermes-projection-audit.md. Next dedicated fix must establish pinned
+field contracts, filter structured values before projection and remove encoded
+shadows with explicit redaction markers, while preserving actual plain strings.
+Do not apply arbitrary JSON parsing to transcript text or silently rewrite old
+archives. Local-reader coverage remains10/96 and full goal remains active.
