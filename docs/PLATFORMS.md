@@ -7,6 +7,7 @@
 | Hermes Agent | `hermes` preset | Hermes 0.18.2 completed a Worker task using a local streaming model fixture. | Native CLI executed a model-requested MCP send, delivered it to the peer inbox, and returned the tool result to the model |
 | Pi | `pi` preset | Pi CLI 1.7.0 completed a Worker task using a local streaming model fixture. | Native CLI handshake and 11 tools discovered. Pi CLI executed a model-requested MCP send and returned the tool result to the model. The Pi MCP client library also verified a durable correlated reply |
 | Grok Build | `grok-build` preset | Grok Build 1.0.92 completed Worker tasks through both the preset and ACP with a local streaming model fixture. | Native CLI executed a model-requested MCP send and returned the tool result to the model |
+| Grok API (xAI) | `src/adapters/xai-api-worker.ts` | Offline Chat Completions fixture verifies the literal prompt, Bearer authentication, persisted result, and HTTP error handling. Live xAI call pending an API key. | None (API is request/response; use Grok Build or Grok Bot for MCP) |
 | Grok Bot | Authenticated routine webhook | Public interfaces documented. Live account verification pending. | Custom MCP connector by command or URL |
 
 Smoke attempts used a temporary working directory and requested a short fixed
@@ -154,6 +155,36 @@ node scripts/verify-native-agent.mjs grok-mcp /absolute/path/to/grok
 [Grok Build CLI reference](https://docs.x.ai/build/cli/reference)
 
 
+### Grok API (xAI)
+
+The xAI API Worker sends each delegated task as a single non-streaming
+Chat Completions request and stores the assistant text. It offers the model
+no tools. Configure it as a stdin command target:
+
+```json
+{
+  "commands": {
+    "grok": {
+      "command": "/absolute/path/to/node",
+      "args": ["/absolute/path/to/node_modules/bridge-anything/dist/adapters/xai-api-worker.js"],
+      "cwd": "./workspace",
+      "inheritEnv": ["XAI_API_KEY", "XAI_MODEL"],
+      "timeoutMs": 120000
+    }
+  }
+}
+```
+
+`XAI_MODEL` selects the model. `XAI_BASE_URL` optionally overrides
+`https://api.x.ai/v1`. It must use HTTPS, or loopback HTTP for local fixtures.
+Use a key scoped to the intended team and limit its spend. Run the live check with:
+
+```sh
+XAI_API_KEY=... node --experimental-transform-types scripts/verify-xai-api.mjs <model>
+```
+
+- [xAI API overview](https://docs.x.ai/overview)
+
 ### Grok Bot
 
 For a command-based connector, install Bridge Anything on the Bot's computer
@@ -218,6 +249,7 @@ message IDs from the Bot API. It consumes updates on the test Bot.
 | Scenario | Required setup | Passing evidence |
 |---|---|---|
 | Telegram round trip | Authorized test bot, designated test chat, allowed test user, and bot token in the configured environment variable | A fresh Telegram message reaches the Agent inbox once, then the test reply appears under the originating Telegram message |
+| Grok API task | `XAI_API_KEY` for a test team and a model ID | `scripts/verify-xai-api.mjs` reports the marker persisted in the Bridge task row |
 | Grok Build task | Authenticated Grok Build installation or `XAI_API_KEY` available to its Worker target | A queued synthetic task completes and its exact marker is persisted in the Bridge task row |
 | Grok Bot round trip | Test Bot, configured Bridge connector, and a routine webhook | The webhook starts the routine and a reply from the Bot appears under the original Bridge conversation |
 | Remote OAuth client | Public HTTPS proxy, a test authorization server that supports introspection, and an OAuth-capable MCP client | The client discovers the resource, obtains an audience-bound token, and calls a tool under its mapped Bridge identity |
