@@ -34,12 +34,13 @@ const messageFields = [
 // Configuration is not transcript text. Drop operational routing even when it
 // uses innocuous field names; retain safe counters such as max_tokens.
 function configurationName(key: string): string {
-  return key.replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/[.\-]/g, '_').toLowerCase()
+  return key.trim().replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/[.\-]/g, '_').toLowerCase()
 }
 function sensitiveConfigurationKey(key: string, value: unknown): boolean {
   const name = configurationName(key)
   if (/^token_(count|limit)$/.test(name) && typeof value === 'number' && Number.isFinite(value) && value >= 0) return false
   if (name === 'token_usage' && value && typeof value === 'object' && !Array.isArray(value)) return false
+  if (['access_token','refresh_token','agent_key','api_key','apikey','api_token','auth_token','authorization','bearer_token','client_secret','credential','credentials','id_token','oauth_token','private_key','secret_key','session_token','password','secret','token','tokens'].includes(name) || /_(?:api_key|api_token|access_token|auth_token|refresh_token|bearer_token|client_secret|id_token|oauth_token|private_key|session_token|secret_key|password|secret|token|key)$/.test(name)) return true
   if (['env', 'headers', 'extra_headers', 'docker_env', 'docker_extra_args', 'terminal_docker_env', 'terminal_docker_extra_args'].includes(name)) return true
   return /authorization|cookie|password|secret|api_?key|credential|endpoint|base_?url|(^|_)(access|refresh|auth|bearer|session|id)_?token(?:_|$)|^auth(?:_|$)|^token(?:_|$)|^sso(?:_|$)/.test(name)
 }
@@ -74,9 +75,26 @@ function nativeIdentity(value: unknown): string {
   if (id.includes('\x00') || !Buffer.from(id, 'utf8').equals(Buffer.from(value))) throw new Error('invalid Hermes session identifier')
   return id
 }
-function preservedRow(row: Row): Row {
-  return Object.fromEntries(Object.entries(row).map(([key, value]) => [key, value instanceof Uint8Array
-    ? { encoding: 'base64', data: Buffer.from(value).toString('base64') } : value]))
+function preservedRow(row: Row, fields: string[]): { values: Row; raw: Row } {
+  const values: Row = {}, raw: Row = {}, storageTypes: Row = {}
+  for (const [index, key] of fields.entries()) {
+    const value = row[key], type = row[`__storage_${index}`]
+    storageTypes[key] = type
+    if (value instanceof Uint8Array) {
+      if (type === 'text') {
+        try { values[key] = raw[key] = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(value) }
+        catch {
+          values[key] = new TextDecoder('utf-8', { ignoreBOM: true }).decode(value)
+          raw[key] = { encoding: 'base64', data: Buffer.from(value).toString('base64'), storageType: 'text', warning: 'invalid UTF-8 TEXT' }
+        }
+      } else {
+        values[key] = new TextDecoder('utf-8', { ignoreBOM: true }).decode(value)
+        raw[key] = { encoding: 'base64', data: Buffer.from(value).toString('base64'), storageType: type }
+      }
+    } else values[key] = raw[key] = value
+  }
+  raw._storageTypes = storageTypes
+  return { values, raw }
 }
 function content(value: unknown): string {
   if (typeof value === 'string') return value
@@ -104,28 +122,27 @@ export async function hermesPage(root: string, source: string, limit = 5, cursor
     }
     const sessionCount = Number(db.prepare('SELECT count(*) AS n FROM sessions').get()!.n)
     if (sessionCount > maxSessions) throw new Error('Hermes session limit exceeded')
-    if (db.prepare("SELECT 1 FROM sessions WHERE typeof(id) != 'text' OR length(id) = 0 LIMIT 1").get() ||
-      db.prepare("SELECT 1 FROM messages WHERE typeof(id) != 'integer' OR typeof(session_id) != 'text' LIMIT 1").get() ||
+    if (db.prepare("SELECT 1 FROM messages WHERE typeof(id) != 'integer' OR typeof(session_id) != 'text' LIMIT 1").get() ||
       db.prepare('SELECT 1 FROM sessions GROUP BY id HAVING count(*) > 1 LIMIT 1').get() ||
       db.prepare('SELECT 1 FROM messages GROUP BY id HAVING count(*) > 1 LIMIT 1').get() ||
       db.prepare('SELECT 1 FROM messages m LEFT JOIN sessions s ON s.id=m.session_id AND CAST(s.id AS BLOB)=CAST(m.session_id AS BLOB) WHERE s.id IS NULL LIMIT 1').get()) throw new Error('invalid Hermes native identity')
     const binding = createHash('sha256').update(JSON.stringify([source, snapshot.revision, 'hermes-physical-all-v1'])).digest('hex')
     const offset = conversationOffset(binding, cursor)
     const selected = (table: string, fields: string[]) => fields.filter(name => columns.get(table)!.has(name))
-    const select = (table: string, fields: string[]) => selected(table, fields).map(name => {
-      const bytes = table === 'sessions' && name === 'id' || table === 'messages' && ['session_id', 'content'].includes(name)
-      return bytes ? `CAST("${name}" AS BLOB) AS "${name}"` : `"${name}"`
-    }).join(',')
+    const select = (table: string, fields: string[]) => selected(table, fields).map((name, index) =>
+      `CASE WHEN typeof("${name}") = 'text' THEN CAST("${name}" AS BLOB) ELSE "${name}" END AS "${name}", typeof("${name}") AS __storage_${index}`
+    ).join(',')
     const length = (table: string, fields: string[]) => selected(table, fields).map(name => `coalesce(length(CAST("${name}" AS BLOB)),0)`).join(' + ')
     // Only bounded identifiers enter JS before the SQL-side payload budget. Even
     // an invalid giant session ID must not be materialized to report its error.
-    const sessions = db.prepare('SELECT rowid AS position, CASE WHEN length(CAST(id AS BLOB)) <= 4096 THEN CAST(id AS BLOB) END AS id FROM sessions ORDER BY id LIMIT ? OFFSET ?').all(limit, offset)
+    const sessions = db.prepare('SELECT rowid AS position, typeof(id) AS storageType, CASE WHEN length(CAST(id AS BLOB)) <= 4096 THEN CAST(id AS BLOB) END AS id FROM sessions ORDER BY id LIMIT ? OFFSET ?').all(limit, offset)
     const conversations: ArchiveConversation[] = []
     const errors: ConversationPage['errors'] = []
     for (const reference of sessions) {
       cancelled(options.signal)
       let errorId = `state.db#sessions.rowid:${reference.position}`
       try {
+        if (reference.storageType !== 'text') throw new Error('invalid Hermes session identifier')
         const sessionId = nativeIdentity(reference.id)
         errorId = sessionId
         if (db.prepare("SELECT 1 FROM messages WHERE CAST(session_id AS BLOB) = ? AND (typeof(role) != 'text' OR length(role) = 0) LIMIT 1").get(reference.id)) throw new Error('invalid Hermes message role')
@@ -140,18 +157,16 @@ export async function hermesPage(root: string, source: string, limit = 5, cursor
         if (!Number.isSafeInteger(sessionBytes + messageBytes) || (sessionBytes + messageBytes) * 24 + overhead > maxBytes) throw new SessionLimit('Hermes conversation byte limit exceeded')
         const session = db.prepare(`SELECT ${select('sessions', sessionFields)} FROM sessions WHERE rowid = ?`).get(reference.position)!
         if (nativeIdentity(session.id) !== sessionId) throw new Error('invalid Hermes native identity')
-        session.id = sessionId
+        const sessionData = preservedRow(session, selected('sessions', sessionFields))
         const records: Row[] = []
         const messages: ArchiveConversation['messages'] = []
         for (const row of db.prepare(`SELECT ${select('messages', messageFields)} FROM messages WHERE CAST(session_id AS BLOB) = ? ORDER BY id`).iterate(reference.id)) {
           cancelled(options.signal)
           if (nativeIdentity(row.session_id) !== sessionId) throw new Error('invalid Hermes message session identity')
-          row.session_id = sessionId
-          // node:sqlite text conversion truncates at NUL; fetch content bytes instead.
-          if (row.content instanceof Uint8Array) row.content = Buffer.from(row.content).toString('utf8')
-          let decoded: unknown = row.content
-          const raw = preservedRow(row)
-          if (typeof decoded === 'string' && decoded.startsWith('\x00json:')) {
+          const messageData = preservedRow(row, selected('messages', messageFields))
+          let decoded: unknown = messageData.values.content
+          const raw = messageData.raw
+          if ((raw._storageTypes as Row).content === 'text' && typeof raw.content === 'string' && typeof decoded === 'string' && decoded.startsWith('\x00json:')) {
             try { decoded = JSON.parse(decoded.slice(6)); raw.decodedContent = decoded } catch { raw.warning = 'malformed NUL-json content retained as text' }
           }
           let timestamp: string | null = null
@@ -160,12 +175,13 @@ export async function hermesPage(root: string, source: string, limit = 5, cursor
             timestamp = new Date(row.timestamp * 1000).toISOString()
           }
           records.push(raw)
-          messages.push({ id: String(row.id), role: String(row.role), content: content(decoded), timestamp, raw })
+          messages.push({ id: String(row.id), role: String(messageData.values.role), content: content(decoded), timestamp, raw })
         }
-        const metadata = preservedRow(session)
+        const metadata = sessionData.raw
+        // Configuration is a credential boundary: never retain opaque bytes here.
         if ('model_config' in metadata) metadata.model_config = config(metadata.model_config)
-        const conversation: ArchiveConversation = { id: String(session.id), title: typeof session.title === 'string' ? session.title : String(session.id), messages,
-          raw: { format: 'hermes', formatVersion: 'physical-all-v1', view: 'physical-all', order: 'messages.id', timestampUnit: 'epoch-seconds', sourceFile: 'state.db', nativeConversationId: session.id, snapshotRevision: snapshot.revision, session: metadata, records } }
+        const conversation: ArchiveConversation = { id: sessionId, title: typeof sessionData.values.title === 'string' ? sessionData.values.title : sessionId, messages,
+          raw: { format: 'hermes', formatVersion: 'physical-all-v1', view: 'physical-all', order: 'messages.id', timestampUnit: 'epoch-seconds', sourceFile: 'state.db', nativeConversationId: sessionId, snapshotRevision: snapshot.revision, session: metadata, records } }
         if (Buffer.byteLength(JSON.stringify(conversation)) > maxBytes) throw new SessionLimit('Hermes conversation byte limit exceeded')
         conversations.push(conversation)
       } catch (error) {

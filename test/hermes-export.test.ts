@@ -138,7 +138,7 @@ test('Hermes preflights selected SQLite payload sizes before extraction and avoi
     f.db.prepare('UPDATE sessions SET model_config=? WHERE id=?').run('x'.repeat(2000),'a')
     const page = await hermesPage(f.source,'s',1,undefined,{ maxConversationBytes: 1024 })
     assert.deepEqual(page.conversations, []); assert.deepEqual(page.errors, [{ file: 'a', code: 'source_limit_exceeded' }])
-    assert.equal(queries.some(sql => sql.startsWith('SELECT CAST("id" AS BLOB) AS "id","title"')), false)
+    assert.equal(queries.some(sql => sql.startsWith('SELECT CASE WHEN typeof("id")')), false)
     assert.ok(queries.some(sql => sql.includes('length(CAST(')))
     f.db.exec("UPDATE sessions SET model_config='{}' WHERE id='a'; UPDATE messages SET content='plain', reasoning='tiny' WHERE session_id='a'")
     f.db.prepare('UPDATE messages SET content=? WHERE id=1').run('é'.repeat(1000))
@@ -149,7 +149,7 @@ test('Hermes preflights selected SQLite payload sizes before extraction and avoi
     queries.length=0
     const big = await hermesPage(f.source,'s',1,undefined,{ maxConversationBytes: 1024 })
     assert.equal(big.errors[0].code,'source_limit_exceeded')
-    assert.equal(queries.some(sql => sql.startsWith('SELECT "id",CAST("session_id" AS BLOB)')), false)
+    assert.equal(queries.some(sql => sql.startsWith('SELECT CASE WHEN typeof("id")')), false)
   } finally { DatabaseSync.prototype.prepare = original; f.close() }
 })
 
@@ -219,4 +219,80 @@ test('Hermes foreign-key identities never match another session through text col
     f.db.exec("DELETE FROM messages; DELETE FROM sessions; INSERT INTO sessions VALUES ('a','{}'); INSERT INTO messages(id,session_id,role,content,timestamp) VALUES (1,CAST(x'610062' AS TEXT),'user','NUL-foreign-key',1)")
     await assert.rejects(hermesPage(f.source,'s',1), /identity/)
   } finally { f.close() }
+})
+
+test('Hermes pinned credential names and suffixes are filtered before adapter and persisted artifacts', async () => {
+  const f = fixture()
+  try {
+    const keys = ['access_token','refresh_token','agent_key','api_key','apikey','api_token','auth_token','authorization','bearer_token','client_secret','credential','credentials','id_token','oauth_token','private_key','secret_key','session_token','password','secret','token','tokens']
+    const suffixes = ['_api_key','_api_token','_access_token','_auth_token','_refresh_token','_bearer_token','_client_secret','_id_token','_oauth_token','_private_key','_session_token','_secret_key','_password','_secret','_token','_key']
+    const variants = [...keys, ...suffixes.map(s => `provider${s}`)].flatMap(key => [key, key.replace(/_([a-z])/g,(_,c:string)=>c.toUpperCase()), key.replaceAll('_','-'), ` ${key.replaceAll('_','.')} `])
+    const settings = { ...Object.fromEntries(variants.map(key => [key, 'ALIAS_CANARY'])), token_count: 2, token_limit: 4, token_usage: { input: 1 }, _branched_from: 'parent' }
+    f.db.prepare('UPDATE sessions SET model_config=? WHERE id=?').run(JSON.stringify(settings),'a')
+    const page = await hermesPage(f.source,'s',1)
+    assert.doesNotMatch(JSON.stringify(page),/ALIAS_CANARY/)
+    assert.match(JSON.stringify(page),/token_count.*2/)
+    const service = new ExportService(join(f.base,'archive'), { owner: ['p'] }, { h: { project: 'p', kind: 'hermes', root: f.source } })
+    await service.exportPage('owner','p','h')
+    const scan = (path:string):void => { for(const entry of readdirSync(path,{withFileTypes:true})) { const child=join(path,entry.name); if(entry.isDirectory()) scan(child); else assert.doesNotMatch(readFileSync(child,'utf8'),/ALIAS_CANARY/) } }
+    scan(join(f.base,'archive'))
+  } finally { f.close() }
+})
+test('Hermes corrupt empty and non-text session identities remain local and pagination exports healthy sessions', async () => {
+  const f = fixture()
+  try {
+    f.db.exec("INSERT INTO sessions(id) VALUES (''),(x'626c6f62'),(CAST(x'00' AS TEXT))")
+    const service = new ExportService(join(f.base,'archive'), { owner: ['p'] }, { h: { project: 'p', kind: 'hermes', root: f.source } })
+    const exported:string[]=[], errors:string[]=[]
+    let cursor:string|undefined
+    do { const page=await service.exportPage('owner','p','h',1,cursor); exported.push(...page.exported.map(x=>x.id)); errors.push(...page.errors.map(x=>'file' in x ? x.file : x.id)); cursor=page.nextCursor??undefined } while(cursor)
+    assert.deepEqual(exported,['a','b']); assert.equal(errors.length,3); assert.equal(new Set(errors).size,3)
+    assert.deepEqual(service.list('owner','p','h').conversations.map(x=>x.id),['a','b'])
+  } finally { f.close() }
+})
+test('Hermes preserves every selected TEXT byte and original BLOB content in both raw collections and artifacts', async () => {
+  const f = fixture()
+  try {
+    f.db.prepare('UPDATE sessions SET title=?, parent_session_id=? WHERE id=?').run('title\0suffix','parent\0tail','a')
+    f.db.prepare('UPDATE messages SET reasoning=?, api_content=? WHERE id=1').run('before\0after','api\0tail')
+    f.db.exec("UPDATE messages SET content=x'ff01' WHERE id=1; UPDATE messages SET reasoning=CAST(x'6180' AS TEXT), api_content=CAST(x'6281' AS TEXT) WHERE id=2; UPDATE sessions SET title=CAST(x'7480' AS TEXT) WHERE id='b'; UPDATE messages SET content=CAST(x'6380' AS TEXT) WHERE id=3")
+    const page=await hermesPage(f.source,'s',2)
+    const braw=page.conversations[1].raw as {session:Record<string,unknown>;records:Record<string,unknown>[]}
+    assert.deepEqual(braw.session.title,{encoding:'base64',data:'dIA=',storageType:'text',warning:'invalid UTF-8 TEXT'})
+    assert.deepEqual(braw.records[0].content,{encoding:'base64',data:'Y4A=',storageType:'text',warning:'invalid UTF-8 TEXT'})
+    const a=page.conversations[0]
+    assert.equal(a.title,'title\0suffix')
+    const raw=a.raw as {session:Record<string,unknown>;records:Record<string,unknown>[]}
+    assert.equal(raw.session.parent_session_id,'parent\0tail')
+    assert.equal(raw.records[0].reasoning,'before\0after'); assert.equal(raw.records[0].api_content,'api\0tail')
+    for (const record of [raw.records[0],a.messages[0].raw as Record<string,unknown>]) assert.deepEqual(record.content,{encoding:'base64',data:'/wE=',storageType:'blob'})
+    for (const record of [raw.records[1],a.messages[1].raw as Record<string,unknown>]) {
+      assert.deepEqual(record.reasoning,{encoding:'base64',data:'YYA=',storageType:'text',warning:'invalid UTF-8 TEXT'})
+      assert.deepEqual(record.api_content,{encoding:'base64',data:'YoE=',storageType:'text',warning:'invalid UTF-8 TEXT'})
+      assert.equal(record.content,'\0json:broken')
+    }
+    const service=new ExportService(join(f.base,'archive'),{owner:['p']},{h:{project:'p',kind:'hermes',root:f.source}})
+    await service.exportPage('owner','p','h')
+    let found=false
+    const scan=(path:string):void=>{for(const entry of readdirSync(path,{withFileTypes:true})){const child=join(path,entry.name);if(entry.isDirectory())scan(child);else if(entry.name.endsWith('.json')&&entry.name!=='archive.json'){const stored=JSON.parse(readFileSync(child,'utf8'));if(stored.nativeConversationId==='a'){assert.deepEqual(stored,raw);found=true}else if(stored.nativeConversationId==='b'){assert.deepEqual(stored,braw)}}}}
+    scan(join(f.base,'archive'));assert.equal(found,true)
+  } finally { f.close() }
+})
+
+test('Hermes malformed configuration bytes have no raw base64 credential bypass', async () => {
+  const f=fixture()
+  try {
+    const service=new ExportService(join(f.base,'archive'),{owner:['p']},{h:{project:'p',kind:'hermes',root:f.source}})
+    const values=[Buffer.from('{"api_token":"BLOB_CONFIG_CANARY"}'),Buffer.concat([Buffer.from('{"api_token":"INVALID_CONFIG_CANARY'),Buffer.from([255]),Buffer.from('"}')])]
+    for(const [index,value] of values.entries()) {
+      f.db.prepare(`UPDATE sessions SET model_config=${index===0?'?':'CAST(? AS TEXT)'} WHERE id='a'`).run(value)
+      const page=await hermesPage(f.source,'s',1)
+      const check=(text:string):void=>{assert.doesNotMatch(text,/CONFIG_CANARY/);assert.ok(!text.includes(value.toString('base64')))}
+      check(JSON.stringify(page))
+      assert.match(JSON.stringify(page),/malformed model_config/)
+      await service.exportPage('owner','p','h')
+      const scan=(path:string):void=>{for(const entry of readdirSync(path,{withFileTypes:true})){const child=join(path,entry.name);if(entry.isDirectory())scan(child);else check(readFileSync(child,'utf8'))}}
+      scan(join(f.base,'archive'))
+    }
+  } finally {f.close()}
 })
