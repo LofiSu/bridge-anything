@@ -171,3 +171,59 @@ Next: open/integrate this cohort after normal CI gates, then investigate Hermes,
 OpenCode, Kimi, OMP and remaining source formats, alongside scalable archive and
 export-job work. Goal remains active; all remaining 88 registrations and final
 acceptance evidence are still required.
+
+## Format-family integration and next-source checkpoint
+
+PR #258 merged normally as main commit b4facf3 after all CI/native interoperability
+workflows passed; independent review's identity finding was fixed. Optional
+CodeRabbit was pending at merge and is not counted as independent review evidence.
+Integration typecheck passed. Current branch: codex/history-source-snapshots.
+
+Read-only parallel source investigations completed for Hermes, OpenCode and Kimi.
+Root consolidated pinned evidence in docs/inventory/native-history-schemas.md.
+These are investigation results, not additional delivered reader coverage.
+Hermes is SQLite with physical/display distinctions; current OpenCode has a new
+split-part schema absent from the pinned third-party reader; Kimi has two distinct
+source families with different events/units and compaction semantics.
+
+An actual Node SQLite experiment proved immutable=1 omitted an uncheckpointed WAL
+table that a normal reader saw. Next action: implement
+2026-12-01-history-source-snapshots.md, then adapter/page abstraction, scalable
+archive and durable jobs needed by database/directory sources. Goal stays active;
+8/96 registered local readers plus Grok.com are intermediate delivery only.
+
+## SQLite source snapshot milestone
+
+Implemented internal snapshotDatabase(root, databaseName, options) with a coherent
+private DB+WAL copy, source path/descriptor metadata fences, bounded retry/copy
+limits, asynchronous chunks, byte-only progress, cancellation and owned disposal.
+Ten actual SQLite tests cover WAL-only commits, source immutability, changed
+source retries, copy isolation, errors, rollback journal refusal and cleanup.
+No Hermes/OpenCode source kind is claimed yet; delivered local coverage stays 8/96.
+
+Independent security review reproduced a destination ancestor replacement that
+redirected later WAL writes to the native source. The regression was observed
+failing, then passing after preopening output handles before progress callbacks,
+validating parent/owned identities before opens and return, and using Linux procfs
+directory anchoring. A Darwin /dev/fd experiment did not support safe child opens;
+it was not used as a substitute anchor. No second review is claimed.
+
+Ruling: refuse any fixed rollback journal, including a persistent leftover, rather
+than copy an uncommitted database or recover/modify the native store. Cost: those
+stores need a later native-safe snapshot strategy; this is not universal SQLite
+support and callers must not delete native journals as a workaround.
+
+Ruling: use descriptor anchoring on Linux and preopened outputs plus identity
+checks elsewhere. Non-Linux temporary parents are trusted against hostile rename
+during output creation, matching the project's same-OS-user trust model. Cost:
+there is no new security boundary against a malicious process with that OS user's
+rights; moved private artifacts are retained when cleanup cannot verify ownership.
+
+Next: finish full checks, create/integrate the snapshot prerequisite PR, then add
+source/page adapter support for database sessions and Kimi directory bundles,
+scalable archives and durable snapshot-pinning export jobs. Remaining 88 native
+registrations and native/live/media acceptance stay unfinished.
+
+Snapshot validation evidence: pnpm typecheck exit 0; pnpm build exit 0;
+pnpm test 140 passed, 0 failed; node dist/cli.js --help exit 0;
+git diff --check exit 0. Full log: /private/tmp/bridge-snapshot-full.log.
