@@ -152,3 +152,29 @@ test('Hermes preflights selected SQLite payload sizes before extraction and avoi
     assert.equal(queries.some(sql => sql.startsWith('SELECT "id","session_id"')), false)
   } finally { DatabaseSync.prototype.prepare = original; f.close() }
 })
+
+test('Hermes preserves safe token counters while recursively filtering usage credentials and references', async () => {
+  const f = fixture()
+  try {
+    const input = { token_count: 123, tokenLimit: 456, token_usage: { input: 7, output: 8, details: { cached: 2, accessToken: 'USAGE_CANARY' }, headers: { Custom: 'HEADER_CANARY' }, note: 'OPAQUE_CANARY' }, max_tokens: 99, total_tokens: 15, token_count_env: 'REF_CANARY', nested: { token_count: 'COUNT_CANARY', token_limit: { api_key: 'LIMIT_CANARY' }, tokenUsage: { input: 4, token: 'TOKEN_CANARY' } } }
+    f.db.prepare('UPDATE sessions SET model_config=? WHERE id=?').run(JSON.stringify(input), 'a')
+    const expected = { token_count: 123, tokenLimit: 456, token_usage: { input: 7, output: 8, details: { cached: 2, accessToken: '[REDACTED]' }, headers: '[REDACTED]', note: '[REDACTED]' }, max_tokens: 99, total_tokens: 15, token_count_env: '[REDACTED]', nested: { token_count: '[REDACTED]', token_limit: '[REDACTED]', tokenUsage: { input: 4, token: '[REDACTED]' } } }
+    const page = await hermesPage(f.source,'s',1)
+    assert.deepEqual((page.conversations[0].raw as { session: { model_config: unknown } }).session.model_config, expected)
+    const service = new ExportService(join(f.base,'archive'), { owner: ['p'] }, { h: { project: 'p', kind: 'hermes', root: f.source } })
+    await service.exportPage('owner','p','h')
+    let rawFound = false
+    const scan = (path: string): void => { for (const entry of readdirSync(path, { withFileTypes: true })) {
+      const child = join(path, entry.name)
+      if (entry.isDirectory()) scan(child)
+      else {
+        const text = readFileSync(child, 'utf8'); assert.doesNotMatch(text, /CANARY/)
+        if (entry.name.endsWith('.json') && entry.name !== 'archive.json') {
+          const raw = JSON.parse(text)
+          if (raw.nativeConversationId === 'a') { assert.deepEqual(raw.session.model_config, expected); rawFound = true }
+        }
+      }
+    } }
+    scan(join(f.base,'archive')); assert.equal(rawFound, true)
+  } finally { f.close() }
+})
