@@ -1,6 +1,6 @@
 import WebSocket, { type ClientOptions } from 'ws'
 import { grokArray, grokCookie, grokId, grokObject, grokTime, grokUserAgent, type GrokRecord } from './grok-http.ts'
-import type { ArchiveConversation } from './store.ts'
+import { clean, type ArchiveConversation } from './store.ts'
 
 export type GrokSocketFactory = (url: string, options: ClientOptions) => WebSocket
 interface Pending { resolve: (value: GrokRecord) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }
@@ -131,7 +131,15 @@ export class GrokBotReader {
     for (const entry of entries) {
       let body: GrokRecord
       try { body = grokObject(JSON.parse(base64(entry.body).toString('utf8'))) } catch { throw new Error('invalid Grok Bot entry body') }
-      decoded.push({ ...entry, decodedBody: body })
+      // Filtering must precede projection, and encoded raw must describe the same
+      // filtered object. Preserve original bytes only when no value was changed.
+      const filtered = grokObject(clean(body))
+      const changed = JSON.stringify(filtered) !== JSON.stringify(body)
+      body = filtered
+      const raw = { ...entry, ...(changed ? {
+        body: Buffer.from(JSON.stringify(body)).toString('base64'), originalBytesRetained: false,
+      } : {}), decodedBody: body }
+      decoded.push(raw)
       const id = typeof entry.entryId === 'string' && entry.entryId ? entry.entryId : `derived:${agentId}:${sequence(entry.seq)}`
       if (ids.has(id)) throw new Error('duplicate Grok Bot entry ID')
       ids.add(id)
@@ -162,7 +170,7 @@ export class GrokBotReader {
         attachments.push({ id, messageId: id, path: attachmentPath, fileName: typeof fileName === 'string' ? fileName : 'attachment' })
       }
       else if (expectsAttachment) unavailableAttachments++
-      messages.push({ id, role, content, timestamp: grokTime(body.timestampMs, 'milliseconds'), raw: { ...entry, decodedBody: body } })
+      messages.push({ id, role, content, timestamp: grokTime(body.timestampMs, 'milliseconds'), raw })
     }
     return { conversation: { id: agentId, title: typeof agent.name === 'string' ? agent.name : agentId, messages,
       raw: { format: 'grok-bot', agent, entries: decoded, attachmentReferences: attachments } }, attachments, unavailableAttachments }

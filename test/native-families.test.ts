@@ -1,3 +1,4 @@
+import { assertFilteredArchive } from './projection-fixture.ts'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { appendFileSync, chmodSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -153,3 +154,31 @@ test('a later native session ID enriches WorkBuddy metadata without duplicating 
     assert.equal((readNative(history, file, 'workbuddy').raw as { nativeConversationId: string }).nativeConversationId, 'native-session')
   } finally { f.close() }
 })
+
+for (const kind of ['workbuddy', 'workbuddy-ai', 'codebuddy'] as const) {
+  test(`${kind} filters structured tools before projection without interpreting transcript strings`, () => {
+    const f = fixture()
+    const plain = '{"apiKey":"PLAIN_EXAMPLE"}'
+    try {
+      const result = readNative(f.root, f.write('filtered.jsonl', [
+        { type: 'function_call', id: 'call', callId: 'linked', name: 'query', arguments: { apiKey: 'ARG_CANARY', path: '/fixture', usage: { inputTokens: 42 } } },
+        { type: 'function_call_result', id: 'object', callId: 'linked', output: { password: 'OBJECT_CANARY', count: 2 } },
+        { type: 'function_call_result', id: 'array', output: [{ accessToken: 'ARRAY_CANARY', count: 3 }] },
+        { type: 'function_call', id: 'string', arguments: plain },
+        { type: 'function_call_result', id: 'string-result', output: '{"secret":"STRING_RESULT"}' },
+        { type: 'function_call_result', id: 'text-result', output: { text: '{"secret":"TEXT_RESULT"}' } },
+        { type: 'function_call_result', id: 'blocks', output: [{ type: 'text', text: '{"secret":"BLOCK_RESULT"}' }] },
+      ]), kind)
+      assert.equal(result.messages[0].id, 'function_call:call')
+      assert.match(result.messages[0].content, /query.*\n.*fixture/)
+      assert.match(result.messages[0].content, /"inputTokens":42/)
+      assert.match(result.messages[1].content, /"count":2/)
+      assert.match(result.messages[2].content, /"count":3/)
+      assert.equal((result.messages[0].raw as { callId: string }).callId, 'linked')
+      assert.equal(result.messages[4].content, '{"secret":"STRING_RESULT"}')
+      assert.equal(result.messages[5].content, '{"secret":"TEXT_RESULT"}')
+      assert.equal(result.messages[6].content, '{"secret":"BLOCK_RESULT"}')
+      assertFilteredArchive(result, ['ARG_CANARY', 'OBJECT_CANARY', 'ARRAY_CANARY'], plain)
+    } finally { f.close() }
+  })
+}
