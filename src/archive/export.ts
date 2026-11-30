@@ -116,7 +116,7 @@ export class ExportService {
     if ('root' in source && source.kind === 'hermes') {
       const page = await hermesPage(source.root, key, limit, cursor, { signal })
       const exported: { id: string; messageCount: number }[] = []
-      const errors: { file: string; code: string }[] = []
+      const errors: { file: string; code: string }[] = [...page.errors]
       for (const conversation of page.conversations) {
         if (signal?.aborted) throw new Error('Hermes export cancelled')
         try {

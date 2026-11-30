@@ -57,9 +57,9 @@ test('Hermes reads WAL physical history, decodes content, sanitizes configuratio
 test('Hermes enforces bounds and cancellation and rejects wrong schemas without leaving snapshots', async () => {
   const f = fixture()
   try {
-    await assert.rejects(hermesPage(f.source, 's', 1, undefined, { temporaryRoot: f.work, maxMessages: 1 }), /limit/)
+    assert.equal((await hermesPage(f.source, 's', 1, undefined, { temporaryRoot: f.work, maxMessages: 1 })).errors[0].code, 'source_limit_exceeded')
     await assert.rejects(hermesPage(f.source, 's', 1, undefined, { temporaryRoot: f.work, maxSessions: 1 }), /limit/)
-    await assert.rejects(hermesPage(f.source, 's', 1, undefined, { temporaryRoot: f.work, maxConversationBytes: 1 }), /limit/)
+    assert.equal((await hermesPage(f.source, 's', 1, undefined, { temporaryRoot: f.work, maxConversationBytes: 1 })).errors[0].code, 'source_limit_exceeded')
     await assert.rejects(hermesPage(f.source, 's', 1, undefined, { temporaryRoot: f.work, signal: AbortSignal.abort() }), /cancel/)
     const controller = new AbortController()
     await assert.rejects(hermesPage(f.source, 's', 1, undefined, { temporaryRoot: f.work, signal: controller.signal, onProgress: () => controller.abort() }), /cancel/)
@@ -96,4 +96,59 @@ test('Hermes CLI accepts a named database source and never accepts caller paths'
     await assert.rejects(service.exportPage('outsider','p','h'), /forbidden/)
     await assert.rejects(service.exportPage('owner','wrong','h'), /forbidden/)
   } finally { f.close() }
+})
+
+test('Hermes configuration containers and key spellings are scrubbed before adapter and persisted output', async () => {
+  const f = fixture()
+  try {
+    const settings = { env: { CUSTOM: 'ENV_CANARY' }, headers: { 'X-Custom': 'HEADER_CANARY' }, extra_headers: ['EXTRA_CANARY'], docker_env: ['DENV_CANARY'], docker_extra_args: ['-e','CUSTOM=DOCKER_CANARY'], terminal_docker_env: { CUSTOM: 'TENV_CANARY' }, terminal_docker_extra_args: ['TARGS_CANARY'], 'access.token': 'DOT_CANARY', accessToken: 'CAMEL_CANARY', 'access-token': 'HYPHEN_CANARY', nested: [{ apiKeyEnv: 'REF_CANARY', baseURL: 'URL_CANARY' }], max_tokens: 99, _branched_from: 'parent-safe' }
+    for (const key of ['extraHeaders', 'docker-env', 'docker.extra.args', 'terminalDockerEnv', 'terminal-docker-extra-args']) Object.assign(settings, { [key]: { CUSTOM: 'VARIANT_CANARY' } })
+    f.db.prepare('UPDATE sessions SET model_config=? WHERE id=?').run(JSON.stringify(settings), 'a')
+    const page = await hermesPage(f.source, 's', 1)
+    assert.doesNotMatch(JSON.stringify(page), /CANARY/)
+    assert.match(JSON.stringify(page), /parent-safe/); assert.match(JSON.stringify(page), /max_tokens.*99/)
+    const service = new ExportService(join(f.base,'archive'), { owner: ['p'] }, { h: { project: 'p', kind: 'hermes', root: f.source } })
+    await service.exportPage('owner','p','h')
+    const scan = (path: string): void => { for (const entry of readdirSync(path, { withFileTypes: true })) { const child = join(path,entry.name); if (entry.isDirectory()) scan(child); else assert.doesNotMatch(readFileSync(child,'utf8'), /CANARY/) } }
+    scan(join(f.base,'archive'))
+  } finally { f.close() }
+})
+test('Hermes isolates invalid and oversized sessions and advances past inspected sessions', async () => {
+  const f = fixture()
+  try {
+    f.db.exec("UPDATE messages SET timestamp='invalid' WHERE session_id='b'; INSERT INTO sessions(id) VALUES ('c')")
+    const service = new ExportService(join(f.base,'archive'), { owner: ['p'] }, { h: { project: 'p', kind: 'hermes', root: f.source } })
+    const page = await service.exportPage('owner','p','h',2)
+    assert.deepEqual(page.exported.map(item => item.id), ['a']); assert.deepEqual(page.errors, [{ file: 'b', code: 'invalid_source' }]); assert.ok(page.nextCursor)
+    assert.deepEqual((await service.exportPage('owner','p','h',2,page.nextCursor!)).exported.map(item => item.id), ['c'])
+    f.db.exec("UPDATE messages SET timestamp=1 WHERE session_id='b'")
+    f.db.prepare('UPDATE messages SET content=? WHERE id=3').run('x'.repeat(1_400_000))
+    const oversized = await service.exportPage('owner','p','h',2)
+    assert.deepEqual(oversized.exported.map(item => item.id), ['a']); assert.deepEqual(oversized.errors, [{ file: 'b', code: 'source_limit_exceeded' }]); assert.ok(oversized.nextCursor)
+    const bounded = await hermesPage(f.source,'s',2,undefined,{ maxMessages: 2 })
+    assert.deepEqual(bounded.conversations.map(item => item.id), ['a']); assert.deepEqual(bounded.errors, [{ file: 'b', code: 'source_limit_exceeded' }])
+  } finally { f.close() }
+})
+test('Hermes preflights selected SQLite payload sizes before extraction and avoids byte-array JSON expansion', async () => {
+  const f = fixture()
+  const original = DatabaseSync.prototype.prepare
+  const queries: string[] = []
+  DatabaseSync.prototype.prepare = function(sql: string) { queries.push(sql); return original.call(this, sql) }
+  try {
+    f.db.prepare('UPDATE sessions SET model_config=? WHERE id=?').run('x'.repeat(2000),'a')
+    const page = await hermesPage(f.source,'s',1,undefined,{ maxConversationBytes: 1024 })
+    assert.deepEqual(page.conversations, []); assert.deepEqual(page.errors, [{ file: 'a', code: 'source_limit_exceeded' }])
+    assert.equal(queries.some(sql => sql.startsWith('SELECT "id","title"')), false)
+    assert.ok(queries.some(sql => sql.includes('length(CAST(')))
+    f.db.exec("UPDATE sessions SET model_config='{}' WHERE id='a'; UPDATE messages SET content='plain', reasoning='tiny' WHERE session_id='a'")
+    f.db.prepare('UPDATE messages SET content=? WHERE id=1').run('é'.repeat(1000))
+    const small = await hermesPage(f.source,'s',1,undefined,{ maxConversationBytes: 100000 })
+    assert.equal(small.conversations.length,1); assert.equal(small.errors.length,0)
+    assert.equal(small.conversations[0].messages[0].content, 'é'.repeat(1000))
+    f.db.prepare('UPDATE messages SET reasoning=? WHERE id=1').run('x'.repeat(2000))
+    queries.length=0
+    const big = await hermesPage(f.source,'s',1,undefined,{ maxConversationBytes: 1024 })
+    assert.equal(big.errors[0].code,'source_limit_exceeded')
+    assert.equal(queries.some(sql => sql.startsWith('SELECT "id","session_id"')), false)
+  } finally { DatabaseSync.prototype.prepare = original; f.close() }
 })

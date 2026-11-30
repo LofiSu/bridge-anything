@@ -2,6 +2,7 @@ import type { ArchiveConversation } from './store.ts'
 
 export interface ConversationPage {
   conversations: ArchiveConversation[]
+  errors: { file: string; code: 'invalid_source' | 'source_limit_exceeded' }[]
   total: number
   nextCursor: string | null
 }
