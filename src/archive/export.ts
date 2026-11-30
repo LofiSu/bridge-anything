@@ -97,7 +97,7 @@ export class ExportService {
         continue
       }
       try {
-        const saved = this.archive.save(principal, project, key, conversation)
+        const saved = this.archive.save(principal, project, key, conversation, { messageSemantics: 'snapshot-retain' })
         exported.push({ id: saved.id, messageCount: saved.messages.length })
       } catch {
         errors.push({ file: file.relative, code: 'archive_write_failed' })
@@ -120,7 +120,7 @@ export class ExportService {
       for (const conversation of page.conversations) {
         if (signal?.aborted) throw new Error('Hermes export cancelled')
         try {
-          const saved = this.archive.save(principal, project, key, conversation)
+          const saved = this.archive.save(principal, project, key, conversation, { messageSemantics: 'snapshot-retain' })
           exported.push({ id: saved.id, messageCount: saved.messages.length })
         } catch { errors.push({ file: conversation.id, code: 'archive_write_failed' }) }
       }
@@ -146,9 +146,11 @@ export class ExportService {
     const binding = hash([project, key, id, conversation])
     const offset = pageOffset(binding, cursor)
     // Raw records remain in the local archive. Tool reads return bounded text pages.
+    const membership = conversation.sourceMessageIds === undefined ? undefined : new Set(conversation.sourceMessageIds)
     const messages = []
     let bytes = 0
-    for (const { raw: _, ...message } of conversation.messages.slice(offset, offset + limit)) {
+    for (const { raw: _, ...record } of conversation.messages.slice(offset, offset + limit)) {
+      const message = { ...record, ...(membership === undefined ? {} : { inLatestSource: membership.has(record.id) }) }
       const size = Buffer.byteLength(JSON.stringify(message))
       if (bytes + size > 262_144) {
         if (!messages.length) throw new Error('message exceeds tool result limit; inspect local archive')
@@ -157,13 +159,14 @@ export class ExportService {
       messages.push(message); bytes += size
     }
     return { id, title: conversation.title, messages, messageCount: conversation.messages.length,
+      ...(membership === undefined ? {} : { sourceMessageCount: membership.size, retainedMessageCount: conversation.messages.length - membership.size }),
       nextCursor: offset + messages.length < conversation.messages.length ? pageCursor(binding, offset + messages.length) : null }
   }
 
   search(principal: string, project: string, source: string, query: string, limit = 20, cursor?: string) {
     const { key } = this.source(principal, project, source)
     const page = this.archive.search(principal, project, key, query, limit, cursor)
-    const matches = page.matches.map(({ conversationId, message: { raw: _, ...message } }) => ({ conversationId, message }))
+    const matches = page.matches.map(({ conversationId, message: { raw: _, ...message }, ...membership }) => ({ conversationId, message, ...membership }))
     if (Buffer.byteLength(JSON.stringify(matches)) > 262_144) throw new Error('search page exceeds tool result limit; reduce limit or inspect local archive')
     return { matches, nextCursor: page.nextCursor }
   }

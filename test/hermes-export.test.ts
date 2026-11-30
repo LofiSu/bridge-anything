@@ -296,3 +296,20 @@ test('Hermes malformed configuration bytes have no raw base64 credential bypass'
     }
   } finally {f.close()}
 })
+
+test('Hermes successful complete pages opt into source membership while retained history stays offline', async () => {
+  const f = fixture()
+  try {
+    const service = new ExportService(join(f.base, 'archive'), { owner: ['p'] }, { h: { project: 'p', kind: 'hermes', root: f.source } })
+    await service.exportPage('owner', 'p', 'h')
+    f.db.exec("DELETE FROM messages WHERE id=1; INSERT INTO messages(id,session_id,role,content) VALUES (6,'a','user','new')")
+    const result = await service.exportPage('owner', 'p', 'h')
+    assert.deepEqual(result.errors, [])
+    const page = service.read('owner', 'p', 'h', 'a')
+    assert.deepEqual(page.messages.map(message => message.id), ['2', '6', '1'])
+    assert.deepEqual(page.messages.map(message => message.inLatestSource), [true, true, false])
+    assert.equal(page.sourceMessageCount, 2)
+    assert.equal(page.retainedMessageCount, 1)
+    assert.equal(service.list('owner', 'p', 'h').conversations[0].retainedMessageCount, 1)
+  } finally { f.close() }
+})
