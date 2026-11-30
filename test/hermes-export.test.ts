@@ -138,7 +138,7 @@ test('Hermes preflights selected SQLite payload sizes before extraction and avoi
     f.db.prepare('UPDATE sessions SET model_config=? WHERE id=?').run('x'.repeat(2000),'a')
     const page = await hermesPage(f.source,'s',1,undefined,{ maxConversationBytes: 1024 })
     assert.deepEqual(page.conversations, []); assert.deepEqual(page.errors, [{ file: 'a', code: 'source_limit_exceeded' }])
-    assert.equal(queries.some(sql => sql.startsWith('SELECT "id","title"')), false)
+    assert.equal(queries.some(sql => sql.startsWith('SELECT CAST("id" AS BLOB) AS "id","title"')), false)
     assert.ok(queries.some(sql => sql.includes('length(CAST(')))
     f.db.exec("UPDATE sessions SET model_config='{}' WHERE id='a'; UPDATE messages SET content='plain', reasoning='tiny' WHERE session_id='a'")
     f.db.prepare('UPDATE messages SET content=? WHERE id=1').run('é'.repeat(1000))
@@ -149,7 +149,7 @@ test('Hermes preflights selected SQLite payload sizes before extraction and avoi
     queries.length=0
     const big = await hermesPage(f.source,'s',1,undefined,{ maxConversationBytes: 1024 })
     assert.equal(big.errors[0].code,'source_limit_exceeded')
-    assert.equal(queries.some(sql => sql.startsWith('SELECT "id","session_id"')), false)
+    assert.equal(queries.some(sql => sql.startsWith('SELECT "id",CAST("session_id" AS BLOB)')), false)
   } finally { DatabaseSync.prototype.prepare = original; f.close() }
 })
 
@@ -176,5 +176,47 @@ test('Hermes preserves safe token counters while recursively filtering usage cre
       }
     } }
     scan(join(f.base,'archive')); assert.equal(rawFound, true)
+  } finally { f.close() }
+})
+
+test('Hermes rejects NUL and invalid UTF-8 identities without aliasing Unicode sessions or persisted records', async () => {
+  const f = fixture()
+  try {
+    f.db.exec('DELETE FROM messages; DELETE FROM sessions')
+    const sessions = f.db.prepare('INSERT INTO sessions(id,title,model_config) VALUES (CAST(? AS TEXT),?,?)')
+    const messages = f.db.prepare('INSERT INTO messages(id,session_id,role,content,timestamp) VALUES (?,CAST(? AS TEXT),?,?,?)')
+    const identities = [Buffer.from('a'), Buffer.from('a\x00other'), Buffer.from([0x61,0x80]), Buffer.from([0x61,0x81]), Buffer.from('会話-🌙'), Buffer.from('\ufeffa')]
+    for (const [i,id] of identities.entries()) { sessions.run(id, `session-${i}`, '{}'); messages.run(i+1,id,'user',`message-${i}`,1) }
+    const page = await hermesPage(f.source,'s',10)
+    const expected = new Map([['a','message-0'],['会話-🌙','message-4'],['\ufeffa','message-5']])
+    assert.equal(page.errors.length,3); assert.ok(page.errors.every(error => error.code === 'invalid_source'))
+    assert.equal(new Set(page.errors.map(error => error.file)).size,3)
+    assert.equal(page.conversations.length,3)
+    for (const item of page.conversations) { assert.equal(item.messages.length,1); assert.equal(item.messages[0].content,expected.get(item.id)); assert.equal((item.messages[0].raw as { session_id: unknown }).session_id,item.id) }
+    const service = new ExportService(join(f.base,'archive'), { owner: ['p'] }, { h: { project: 'p', kind: 'hermes', root: f.source } })
+    const exported = await service.exportPage('owner','p','h',10)
+    assert.equal(exported.exported.length,3); assert.equal(exported.errors.length,3)
+    assert.equal(service.list('owner','p','h').conversations.length,3)
+    for (const [id,text] of expected) assert.deepEqual(service.read('owner','p','h',id).messages.map(message => message.content),[text])
+    const scan = (path: string): void => { for (const entry of readdirSync(path,{withFileTypes:true})) {
+      const child = join(path,entry.name)
+      if (entry.isDirectory()) scan(child)
+      else assert.doesNotMatch(readFileSync(child,'utf8'), /message-[123]/)
+    } }
+    scan(join(f.base,'archive'))
+  } finally { f.close() }
+})
+test('Hermes foreign-key identities never match another session through text collation or lossy conversion', async () => {
+  const f = fixture()
+  try {
+    f.db.exec(`DELETE FROM messages; DROP TABLE sessions;
+      CREATE TABLE sessions(id TEXT COLLATE NOCASE PRIMARY KEY, model_config TEXT);
+      INSERT INTO sessions VALUES ('a','{}');
+      INSERT INTO messages(id,session_id,role,content,timestamp) VALUES (1,'A','user','wrong-session',1)`)
+    await assert.rejects(hermesPage(f.source,'s',1), /identity/)
+    f.db.exec("DELETE FROM messages; DELETE FROM sessions; INSERT INTO sessions VALUES ('a�','{}'); INSERT INTO messages(id,session_id,role,content,timestamp) VALUES (1,CAST(x'6180' AS TEXT),'user','invalid-foreign-key',1)")
+    await assert.rejects(hermesPage(f.source,'s',1), /identity/)
+    f.db.exec("DELETE FROM messages; DELETE FROM sessions; INSERT INTO sessions VALUES ('a','{}'); INSERT INTO messages(id,session_id,role,content,timestamp) VALUES (1,CAST(x'610062' AS TEXT),'user','NUL-foreign-key',1)")
+    await assert.rejects(hermesPage(f.source,'s',1), /identity/)
   } finally { f.close() }
 })

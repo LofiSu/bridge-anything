@@ -66,6 +66,14 @@ function bound(value: number, maximum: number) {
   if (!Number.isSafeInteger(value) || value < 1 || value > maximum) throw new Error('invalid Hermes limit')
   return value
 }
+// TEXT conversion in node:sqlite is lossy for NUL and malformed UTF-8.
+// Keep native identity bytes until strict decoding; preserve BOM as identity data.
+function nativeIdentity(value: unknown): string {
+  if (!(value instanceof Uint8Array) || value.byteLength < 1 || value.byteLength > 4096) throw new Error('invalid Hermes session identifier')
+  const id = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(value)
+  if (id.includes('\x00') || !Buffer.from(id, 'utf8').equals(Buffer.from(value))) throw new Error('invalid Hermes session identifier')
+  return id
+}
 function preservedRow(row: Row): Row {
   return Object.fromEntries(Object.entries(row).map(([key, value]) => [key, value instanceof Uint8Array
     ? { encoding: 'base64', data: Buffer.from(value).toString('base64') } : value]))
@@ -100,37 +108,45 @@ export async function hermesPage(root: string, source: string, limit = 5, cursor
       db.prepare("SELECT 1 FROM messages WHERE typeof(id) != 'integer' OR typeof(session_id) != 'text' LIMIT 1").get() ||
       db.prepare('SELECT 1 FROM sessions GROUP BY id HAVING count(*) > 1 LIMIT 1').get() ||
       db.prepare('SELECT 1 FROM messages GROUP BY id HAVING count(*) > 1 LIMIT 1').get() ||
-      db.prepare('SELECT 1 FROM messages m LEFT JOIN sessions s ON s.id=m.session_id WHERE s.id IS NULL LIMIT 1').get()) throw new Error('invalid Hermes native identity')
+      db.prepare('SELECT 1 FROM messages m LEFT JOIN sessions s ON s.id=m.session_id AND CAST(s.id AS BLOB)=CAST(m.session_id AS BLOB) WHERE s.id IS NULL LIMIT 1').get()) throw new Error('invalid Hermes native identity')
     const binding = createHash('sha256').update(JSON.stringify([source, snapshot.revision, 'hermes-physical-all-v1'])).digest('hex')
     const offset = conversationOffset(binding, cursor)
     const selected = (table: string, fields: string[]) => fields.filter(name => columns.get(table)!.has(name))
-    const select = (table: string, fields: string[]) => selected(table, fields).map(name => table === 'messages' && name === 'content' ? 'CAST(content AS BLOB) AS content' : `"${name}"`).join(',')
+    const select = (table: string, fields: string[]) => selected(table, fields).map(name => {
+      const bytes = table === 'sessions' && name === 'id' || table === 'messages' && ['session_id', 'content'].includes(name)
+      return bytes ? `CAST("${name}" AS BLOB) AS "${name}"` : `"${name}"`
+    }).join(',')
     const length = (table: string, fields: string[]) => selected(table, fields).map(name => `coalesce(length(CAST("${name}" AS BLOB)),0)`).join(' + ')
     // Only bounded identifiers enter JS before the SQL-side payload budget. Even
     // an invalid giant session ID must not be materialized to report its error.
-    const sessions = db.prepare('SELECT rowid AS position, CASE WHEN length(CAST(id AS BLOB)) <= 4096 THEN id END AS id FROM sessions ORDER BY id LIMIT ? OFFSET ?').all(limit, offset)
+    const sessions = db.prepare('SELECT rowid AS position, CASE WHEN length(CAST(id AS BLOB)) <= 4096 THEN CAST(id AS BLOB) END AS id FROM sessions ORDER BY id LIMIT ? OFFSET ?').all(limit, offset)
     const conversations: ArchiveConversation[] = []
     const errors: ConversationPage['errors'] = []
     for (const reference of sessions) {
       cancelled(options.signal)
-      const errorId = typeof reference.id === 'string' ? reference.id : `row:${reference.position}`
+      let errorId = `state.db#sessions.rowid:${reference.position}`
       try {
-        if (reference.id === null) throw new Error('invalid Hermes session identifier')
-        if (db.prepare("SELECT 1 FROM messages WHERE session_id = ? AND (typeof(role) != 'text' OR length(role) = 0) LIMIT 1").get(reference.id)) throw new Error('invalid Hermes message role')
-        const count = Number(db.prepare('SELECT count(*) AS n FROM messages WHERE session_id = ?').get(reference.id)!.n)
+        const sessionId = nativeIdentity(reference.id)
+        errorId = sessionId
+        if (db.prepare("SELECT 1 FROM messages WHERE CAST(session_id AS BLOB) = ? AND (typeof(role) != 'text' OR length(role) = 0) LIMIT 1").get(reference.id)) throw new Error('invalid Hermes message role')
+        const count = Number(db.prepare('SELECT count(*) AS n FROM messages WHERE CAST(session_id AS BLOB) = ?').get(reference.id)!.n)
         if (count > maxMessages) throw new SessionLimit('Hermes message limit exceeded')
         // SQLite computes lengths without transferring cells to JS. The conservative
         // factor covers JSON escaping, base64, decoded content, normalized messages
         // and repeated raw records; field overhead covers empty/null-heavy rows.
         const sessionBytes = Number(db.prepare(`SELECT ${length('sessions', sessionFields)} AS bytes FROM sessions WHERE rowid = ?`).get(reference.position)!.bytes)
-        const messageBytes = Number(db.prepare(`SELECT coalesce(sum(${length('messages', messageFields)}),0) AS bytes FROM messages WHERE session_id = ?`).get(reference.id)!.bytes)
+        const messageBytes = Number(db.prepare(`SELECT coalesce(sum(${length('messages', messageFields)}),0) AS bytes FROM messages WHERE CAST(session_id AS BLOB) = ?`).get(reference.id)!.bytes)
         const overhead = 1024 + selected('sessions', sessionFields).length * 128 + count * (256 + selected('messages', messageFields).length * 128)
         if (!Number.isSafeInteger(sessionBytes + messageBytes) || (sessionBytes + messageBytes) * 24 + overhead > maxBytes) throw new SessionLimit('Hermes conversation byte limit exceeded')
         const session = db.prepare(`SELECT ${select('sessions', sessionFields)} FROM sessions WHERE rowid = ?`).get(reference.position)!
+        if (nativeIdentity(session.id) !== sessionId) throw new Error('invalid Hermes native identity')
+        session.id = sessionId
         const records: Row[] = []
         const messages: ArchiveConversation['messages'] = []
-        for (const row of db.prepare(`SELECT ${select('messages', messageFields)} FROM messages WHERE session_id = ? ORDER BY id`).iterate(session.id)) {
+        for (const row of db.prepare(`SELECT ${select('messages', messageFields)} FROM messages WHERE CAST(session_id AS BLOB) = ? ORDER BY id`).iterate(reference.id)) {
           cancelled(options.signal)
+          if (nativeIdentity(row.session_id) !== sessionId) throw new Error('invalid Hermes message session identity')
+          row.session_id = sessionId
           // node:sqlite text conversion truncates at NUL; fetch content bytes instead.
           if (row.content instanceof Uint8Array) row.content = Buffer.from(row.content).toString('utf8')
           let decoded: unknown = row.content
