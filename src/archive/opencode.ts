@@ -4,7 +4,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { snapshotDatabase, type SnapshotOptions } from './sqlite-snapshot.ts';
 import { conversationCursor, conversationOffset, type ConversationPage } from './conversation-page.ts';
-import type { ArchiveConversation } from './store.ts';
+import { clean as redactArchiveFields, type ArchiveConversation } from './store.ts';
 interface Options extends SnapshotOptions {
     maxSessions?: number;
     maxMessages?: number;
@@ -88,6 +88,27 @@ function decoded(row: Row, fields: string[]): {
     }
     raw._storageTypes = types;
     return { values, raw };
+}
+// SQL JSON is otherwise opaque to ArchiveStore's object-key policy. Parse and
+// filter it before raw or text serialization. Only changed cells lose their
+// original string/byte copy; retaining that copy would reintroduce credentials.
+function structuredCell(record: { values: Row; raw: Row }, field: string, required = false): unknown {
+    const original = record.values[field];
+    if (original === undefined || original === null) return original;
+    let parsed: unknown;
+    try { parsed = JSON.parse(String(original)); }
+    catch (error) {
+        if (required) throw error;
+        record.values[field] = record.raw[field] = '[OMITTED: malformed structured JSON]';
+        record.raw._archiveRedaction = { policy: 'archive credential fields', originalBytesRetained: false };
+        return undefined;
+    }
+    const filtered = redactArchiveFields(parsed);
+    if (JSON.stringify(parsed) !== JSON.stringify(filtered)) {
+        record.raw[field] = filtered;
+        record.raw._archiveRedaction = { policy: 'archive credential fields', originalBytesRetained: false };
+    }
+    return filtered;
 }
 function normalized(id: string, row: Row, data: Row, parts: Row[], raw: Row, v2: boolean): ArchiveConversation['messages'][number] {
     const role = v2 ? textId(row.type) : textId(data.role);
@@ -211,20 +232,21 @@ export async function opencodePage(root: string, source: string, limit = 5, curs
                 if (count > maxMessages)
                     throw new SourceLimit('OpenCode message limit exceeded');
                 const session = decoded(db.prepare(`SELECT ${selections(selectedSessions)} FROM ${table} WHERE rowid=?`).get(ref.position as SQLInputValue)!, selectedSessions);
+                for (const field of ['fork_boundary', 'summary_diffs', 'metadata', 'revert', 'model']) structuredCell(session, field);
                 const records: Row[] = [], normalizedMessages: ArchiveConversation['messages'] = [];
                 for (const row of db.prepare(`SELECT ${selections(selectedMessages)} FROM ${messages} WHERE CAST(session_id AS BLOB)=? ORDER BY ${v2 ? 'seq' : 'time_created,id'}`).iterate(ref.id as SQLInputValue)) {
                     cancelled(options.signal);
                     const messageId = identity(row.id);
                     if (identity(row.session_id) !== id)
                         throw new Error('invalid OpenCode identity');
-                    const message = decoded(row, selectedMessages), data = object(JSON.parse(String(message.values.data)));
+                    const message = decoded(row, selectedMessages), data = object(structuredCell(message, 'data', true));
                     const partData: Row[] = [], rawParts: Row[] = [];
                     if (parts)
                         for (const part of db.prepare(`SELECT ${selections(selectedParts)} FROM ${parts} WHERE CAST(session_id AS BLOB)=? AND CAST(message_id AS BLOB)=? ORDER BY ${v2 ? 'ordinal' : 'id'}`).iterate(ref.id as SQLInputValue, row.id as SQLInputValue)) {
                             cancelled(options.signal);
                             if (identity(part.session_id) !== id || identity(part.message_id) !== messageId)
                                 throw new Error('invalid OpenCode part identity');
-                            const p = decoded(part, selectedParts), value = object(JSON.parse(String(p.values.data)));
+                            const p = decoded(part, selectedParts), value = object(structuredCell(p, 'data', true));
                             const partId = v2 ? `derived:${digest([source, id, messageId, p.values.ordinal])}` : identity(part.id);
                             rawParts.push({ ...p.raw, nativePartId: v2 ? null : partId, derivedPartId: v2 ? partId : null });
                             partData.push({ ...value, ...(v2 ? { type: p.values.type } : {}), id: partId });
@@ -328,7 +350,10 @@ function legacyPage(root: string, source: string, limit: number, cursor: string 
             const after = fstatSync(fd, { bigint: true });
             if ([after.dev, after.ino, after.size, after.mtimeNs, after.ctimeNs].join(':') !== file.revision)
                 throw new Error('OpenCode source changed');
-            return result;
+            const filtered = object(redactArchiveFields(result));
+            if (JSON.stringify(result) !== JSON.stringify(filtered))
+                filtered._archiveRedaction = { policy: 'archive credential fields', originalBytesRetained: false };
+            return filtered;
         }
         finally {
             closeSync(fd);

@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import { mkdtempSync, mkdirSync, rmSync, readdirSync, writeFileSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, readdirSync, readFileSync, writeFileSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
@@ -367,3 +367,59 @@ test('OpenCode explicit database selection never falls back across profiles in p
         rmSync(base, { recursive: true, force: true });
     }
 });
+
+for (const layout of ['sqlite-text', 'sqlite-blob', 'legacy'] as const) {
+    test(`OpenCode ${layout} redacts structured credential fields before raw and tool text serialization`, async () => {
+        const f = fixture(false, true);
+        const marker = 'fixture-structured-credential-marker';
+        const ordinary = 'literal authorization=Bearer transcript-example';
+        const tool = { type: 'tool', tool: 'shell', agent: 'agent-safe', model: { id: 'model-safe', providerID: 'provider-safe' }, state: { status: 'completed', input: { command: 'pwd' }, output: ordinary, metadata: { authorization: `Bearer ${marker}`, nested: [{ apiKey: marker }], input_tokens: 42 }, time: { start: 1, end: 2 } } };
+        try {
+            if (layout === 'legacy') {
+                f.db.close();
+                rmSync(join(f.source, 'opencode.db'));
+                legacy(f.source);
+                writeFileSync(join(f.source, 'storage', 'part', 'm', 'p2.json'), JSON.stringify({ ...tool, id: 'p2', messageID: 'm', sessionID: 's' }));
+            } else {
+                const value = JSON.stringify(tool);
+                f.db.prepare('UPDATE part SET data=? WHERE id=?').run(layout === 'sqlite-blob' ? Buffer.from(value) : value, 'p2');
+                // Cover embedded message JSON and session JSON metadata too, not only parts.
+                f.db.prepare('UPDATE session_message SET data=? WHERE id=?').run(JSON.stringify({ content: [tool], metadata: { authorization: marker } }), 'z');
+                f.db.prepare('UPDATE session_v2 SET metadata=? WHERE id=?').run(JSON.stringify({ authorization: marker, agent: 'agent-safe' }), 'a');
+                f.db.prepare('UPDATE session_v2 SET model=?, agent=?, tokens_input=? WHERE id=?').run(JSON.stringify({ id: 'model-safe', providerID: 'provider-safe', variant: 'default' }), 'agent-safe', 42, 'a');
+            }
+            const native = await opencodePage(f.source, 'redaction-fixture');
+            assert.deepEqual(native.errors, []);
+            const nativeRaw = JSON.stringify(native);
+            assert.ok(!nativeRaw.includes(marker));
+            assert.ok(!nativeRaw.includes(Buffer.from(JSON.stringify(tool)).toString('base64')));
+            assert.match(nativeRaw, /"originalBytesRetained":false/);
+            assert.match(nativeRaw, /archive credential fields/);
+            const service = new ExportService(join(f.base, 'archive'), { owner: ['p'] }, { o: { project: 'p', kind: 'opencode', root: f.source } });
+            const page = await service.exportPage('owner', 'p', 'o');
+            assert.deepEqual(page.errors, []);
+            const id = layout === 'legacy' ? 's' : 'c';
+            const read = service.read('owner', 'p', 'o', id);
+            assert.ok(!JSON.stringify(read).includes(marker));
+            assert.match(JSON.stringify(read), /REDACTED/);
+            assert.ok(JSON.stringify(read).includes(ordinary));
+            assert.equal(service.search('owner', 'p', 'o', marker).matches.length, 0);
+            assert.ok(service.search('owner', 'p', 'o', 'transcript-example').matches.length > 0);
+            const files = readdirSync(join(f.base, 'archive'), { recursive: true }).map(String).filter(name => /\.(json|jsonl|md)$/.test(name));
+            assert.ok(files.some(name => name.endsWith('archive.json')));
+            assert.ok(files.some(name => name.endsWith('.jsonl')));
+            assert.ok(files.some(name => name.endsWith('.md')));
+            const serialized = files.map(name => readFileSync(join(f.base, 'archive', name), 'utf8')).join('\n');
+            assert.ok(!serialized.includes(marker));
+            assert.ok(!serialized.includes(Buffer.from(JSON.stringify(tool)).toString('base64')));
+            assert.ok(serialized.includes(ordinary));
+            assert.match(serialized, /agent-safe/);
+            assert.match(serialized, /model-safe/);
+            assert.match(serialized, /input_tokens/);
+            assert.match(serialized, /42/);
+        } finally {
+            try { f.db.close(); } catch { /* Legacy fixture closes SQLite before fallback. */ }
+            rmSync(f.base, { recursive: true, force: true });
+        }
+    });
+}
