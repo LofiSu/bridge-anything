@@ -136,3 +136,38 @@ WorkBuddy schemas and fixtures. Magpie has a unified session interface, but its
 HasTranscript only covers 21 IDs; no broad support assumption is authorized by
 that interface. Do not enable Magpie history consent or access live user history
 as a side effect of implementation/testing.
+
+## Qoder and WorkBuddy format-family milestone
+
+Implemented explicit qoder/qoder-cn and workbuddy/workbuddy-ai/codebuddy local
+kinds from pinned schemas, with shared CLI/MCP export and offline queries.
+Source provenance and fixture-only verification are recorded per registration.
+This brings registered local readers to 8/96, plus separate Grok.com sources.
+
+Qoder fixtures already fit the existing Claude parser; initial CLI tests failed
+because the source kinds were not accepted. Buddy tests initially exported zero
+messages. Implementation adds SDK messages, function calls/results, full user
+context, title precedence, numeric timestamps and raw usage. Normalized SDK IDs
+are scoped by item type to prevent call/result collisions; append-only updates
+keep the newest logical version while raw records preserve every version.
+
+Independent whole-branch review found P2 identity instability when sessionId was
+missing at first and appeared later. An observed failing repeated-export test
+was fixed by keeping WorkBuddy-family archive IDs file-based and enriching native
+ID metadata separately. No demonstrated authorization/path-isolation regression.
+
+Ruling: WorkBuddy-family archive identity is the stable relative-file hash even
+when a native session ID is present. This avoids a duplicate archive when metadata
+arrives later. Native IDs stay in raw metadata; renaming/moving a source file still
+creates a distinct archive record, as with the existing file-based source model.
+
+Verification: pnpm typecheck exit 0; pnpm build exit 0; pnpm test 130 passed,
+0 failed; git diff --check exit 0. Test log:
+/private/tmp/bridge-native-families-full.log. No live installation or account
+history was accessed. Attachment extraction for these five targets is not yet
+implemented. No new runtime dependencies were added.
+
+Next: open/integrate this cohort after normal CI gates, then investigate Hermes,
+OpenCode, Kimi, OMP and remaining source formats, alongside scalable archive and
+export-job work. Goal remains active; all remaining 88 registrations and final
+acceptance evidence are still required.

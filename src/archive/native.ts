@@ -3,7 +3,8 @@ import { constants, closeSync, fstatSync, lstatSync, openSync, readFileSync, rea
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { ArchiveConversation } from './store.ts'
 
-export type NativeKind = 'codex' | 'claude' | 'pi'
+export const nativeKinds = ['codex', 'claude', 'pi', 'qoder', 'qoder-cn', 'workbuddy', 'workbuddy-ai', 'codebuddy'] as const
+export type NativeKind = typeof nativeKinds[number]
 export interface NativeFile { path: string; relative: string; size: number; modified: number }
 
 type RecordValue = Record<string, unknown>
@@ -35,6 +36,7 @@ function safeFile(root: string, file: string): string {
 }
 
 export function nativeFiles(root: string, kind: NativeKind): NativeFile[] {
+  if (!nativeKinds.includes(kind)) throw new Error('unsupported native history format')
   const base = rootPath(root)
   const files: NativeFile[] = []
   let visited = 0
@@ -78,6 +80,7 @@ function timestamp(value: unknown): string | null {
 }
 
 export function readNative(root: string, file: string, kind: NativeKind): ArchiveConversation {
+  if (!nativeKinds.includes(kind)) throw new Error('unsupported native history format')
   const path = safeFile(root, file)
   const sourceFile = relative(rootPath(root), path).split(sep).join('/')
   const fileIdentity = createHash('sha256').update(sourceFile).digest('hex')
@@ -94,6 +97,8 @@ export function readNative(root: string, file: string, kind: NativeKind): Archiv
   } finally { closeSync(fd) }
   if (!records.length) throw new Error('invalid empty native session')
   let id: string
+  let derivedConversationId = false
+  const buddyFamily = kind === 'workbuddy' || kind === 'workbuddy-ai' || kind === 'codebuddy'
   let title = basename(path, '.jsonl')
   const messages: ArchiveConversation['messages'] = []
   if (kind === 'pi') {
@@ -132,7 +137,35 @@ export function readNative(root: string, file: string, kind: NativeKind): Archiv
       const messageId = typeof payload.id === 'string' && payload.id ? payload.id : `derived:${id}:${fileIdentity}:${index}`
       messages.push({ id: messageId, role: string(payload.role), content: content(payload.content), timestamp: timestamp(entry.timestamp), raw: entry })
     }
+  } else if (buddyFamily) {
+    if (!records.some(entry => ['message', 'function_call', 'function_call_result', 'reasoning', 'ai-title', 'custom-title'].includes(String(entry.type)))) throw new Error('unsupported WorkBuddy item format')
+    const first = records.find(entry => typeof entry.sessionId === 'string' && entry.sessionId.length)
+    id = first ? string(first.sessionId) : `derived:file:${fileIdentity}`
+    derivedConversationId = !first
+    title = namedTitle(records, title)
+    for (const [index, entry] of records.entries()) {
+      if (entry.sessionId !== undefined && entry.sessionId !== id) throw new Error('mixed native sessions')
+      const messageId = typeof entry.id === 'string' && entry.id ? `${entry.type}:${entry.id}` : `derived:${fileIdentity}:${index}`
+      let role: string
+      let text: string
+      if (entry.type === 'message') {
+        role = string(entry.role); text = content(entry.content)
+      } else if (entry.type === 'function_call') {
+        role = 'assistant'
+        const args = typeof entry.arguments === 'string' ? entry.arguments : JSON.stringify(entry.arguments ?? null)
+        text = `${typeof entry.name === 'string' ? entry.name : 'tool'}\n${args}`
+      } else if (entry.type === 'function_call_result') {
+        role = 'tool'
+        const output = entry.output
+        if (output && typeof output === 'object' && !Array.isArray(output) && typeof (output as RecordValue).text === 'string') text = String((output as RecordValue).text)
+        else if (typeof output === 'string') text = output
+        else if (Array.isArray(output) && output.every(block => block && typeof block === 'object' && ['text', 'input_text', 'output_text', 'image', 'input_image', 'output_image'].includes(String(block.type)))) text = content(output)
+        else text = JSON.stringify(output ?? null)
+      } else continue
+      messages.push({ id: messageId, role, content: text, timestamp: timestamp(entry.timestamp), raw: entry })
+    }
   } else {
+    title = namedTitle(records, title)
     const first = records.find(entry => typeof entry.sessionId === 'string')
     if (!first) throw new Error('unsupported Claude transcript format')
     id = string(first.sessionId)
@@ -145,5 +178,21 @@ export function readNative(root: string, file: string, kind: NativeKind): Archiv
   }
   // Hash the preserved record representation; whitespace is not retained.
   const hash = createHash('sha256').update(JSON.stringify(records)).digest('hex')
-  return { id: `${id}#file:${fileIdentity}`, title, messages, raw: { format: kind, nativeConversationId: id, sourceFile, recordsHash: hash, records } }
+  // Claude-family UUIDs and SDK item IDs can be updated by append-only records.
+  // Keep their last version in text while retaining every original raw record.
+  const normalized = kind === 'pi' || kind === 'codex' ? messages : [...new Map(messages.map(message => [message.id, message])).values()]
+  return { id: buddyFamily ? `file:${fileIdentity}` : `${id}#file:${fileIdentity}`, title, messages: normalized, raw: {
+    format: kind, nativeConversationId: derivedConversationId ? null : id,
+    derivedConversationId, sourceFile, recordsHash: hash, records,
+  } }
+}
+
+function namedTitle(records: RecordValue[], fallback: string): string {
+  let ai: string | undefined
+  let custom: string | undefined
+  for (const entry of records) {
+    if (entry.type === 'ai-title' && typeof entry.aiTitle === 'string' && entry.aiTitle) ai = entry.aiTitle
+    if (entry.type === 'custom-title' && typeof entry.customTitle === 'string' && entry.customTitle) custom = entry.customTitle
+  }
+  return custom ?? ai ?? fallback
 }

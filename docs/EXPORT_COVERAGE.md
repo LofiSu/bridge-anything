@@ -1,17 +1,18 @@
 # Native export coverage
 
 This inventory tracks export separately from MCP messaging and task execution.
-The local native-reader batch implements the three formats below with offline
-fixtures based on upstream schemas. Live installations and attachment extraction
+The local native-reader batches implement eight registered targets through
+verified format families, with offline fixtures based on upstream schemas. Live installations and attachment extraction
 are not verified. The remaining registrations are unfinished work.
 
 Configured sources are authorized by project, have bounded paged export with
 safe per-file error reports, and share CLI/stdio/HTTP tools. Portable views
 include conversation Markdown, normalized JSONL and redacted original parsed
-records. Native IDs remain in raw metadata; archive IDs additionally include a stable
-relative-file hash to distinguish reverts and subagent histories. Source and
-archive trees cannot overlap. All native records are retained; text is projected in file order, not
-replayed as an active branch. Credentials inside transcript strings are not
+records. Native IDs remain in raw metadata; archive IDs distinguish source files to
+separate reverts and subagent histories. WorkBuddy-family identity is file-based
+even when a native session ID arrives later; a missing native ID is explicitly
+marked as derived. Source and archive trees cannot overlap. All native records
+are retained; text is projected in file order, not replayed as an active branch. Credentials inside transcript strings are not
 removed automatically. No new chats are sent and source files are never written.
 
 Limits: 32 MiB per native file, 64 MiB per source snapshot, 100,000 messages per
@@ -25,6 +26,24 @@ export-job lifecycle/cancellation are still required by the overall goal.
 - Pi v3: [SessionHeader, SessionMessageEntry and SessionInfoEntry](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/session-manager.ts), inspected blob `96dc95d3710e292169e016a8590fd689668c29a9`. Other versions fail explicitly.
 - Codex: [JSONL recorder](https://github.com/openai/codex/blob/main/codex-rs/rollout/src/recorder.rs), inspected blob `0ef24f0b66c03587fc01df2aa526b50b6c19979a`; [RolloutLine and RolloutItem](https://github.com/openai/codex/blob/main/codex-rs/history/src/lib.rs). Reads session_meta and response_item message payloads; all event records are preserved in raw. Compressed rollouts are not handled.
 - Claude Code: official SDK [session storage and transcript reader](https://github.com/anthropics/claude-agent-sdk-python/blob/main/src/claude_agent_sdk/_internal/sessions.py), inspected blob `6caae8dd202247a46d2d1ff0e61bb6b3764c435c`. Reads JSONL user/assistant records by UUID, sessionId and message.content, retaining parentUuid and tool structure in raw.
+
+### Qoder and WorkBuddy families
+
+Pinned Magpie revision: `95fe12464144898126db2056c5ad7963696ef122`.
+
+- [Qoder/Qoder CN layout and shared Claude schema](https://github.com/yetone/magpie/blob/95fe12464144898126db2056c5ad7963696ef122/internal/sessions/qoder.go), blob `66ef34cfd8c94d41bcaa170dca6e93dcba0dd320`; versioned 1.1.89 fixture under `internal/sessions/testdata/qoder-1.1.89/`, inspected blob `beed8104c1bc0baeb770634195899f18614453f5`.
+- [WorkBuddy, WorkBuddy AI and CodeBuddy shared storage](https://github.com/yetone/magpie/blob/95fe12464144898126db2056c5ad7963696ef122/internal/sessions/workbuddy.go), blob `ade29091b1b3031f5d3417b92d02d48d7e1c06b4`; [tool/message projection](https://github.com/yetone/magpie/blob/95fe12464144898126db2056c5ad7963696ef122/internal/sessions/transcript_workbuddy.go), blob `a210fd7871a26b50cb6baf34482e9308a165eac4`.
+
+WorkBuddy-family readers retain full context and raw provider usage; they do not
+apply a UI's context filtering. User-selected custom titles take precedence over
+AI titles. Text normalization keeps the newest append-only item version; all raw
+versions remain. SDK item IDs are scoped by record type so a call and result can
+share a native ID without overwriting one another. Tool results that contain
+arbitrary JSON remain readable, rather than being treated as text blocks and lost.
+
+Magpie's `HasTranscript` currently names only 21 source IDs. Its unified CLI/MCP
+session interface does not prove support for all 96 registered targets. These
+five rows are based on explicit schemas/fixtures; other rows remain pending.
 
 ## Per-registration status
 
@@ -89,15 +108,15 @@ export-job lifecycle/cancellation are still required by the overall goal.
 | `miniMax` | Pending source interface investigation | Not verified |
 | `droid` | Pending source interface investigation | Not verified |
 | `cline` | Pending source interface investigation | Not verified |
-| `qoder` | Pending source interface investigation | Not verified |
-| `qoderCN` | Pending source interface investigation | Not verified |
+| `qoder` | `qoder`: local Claude-family transcript JSONL reader | Pinned 1.1.89 schema fixture; live/attachments pending |
+| `qoderCN` | `qoder-cn`: local Claude-family transcript JSONL reader | Pinned 1.1.89 schema fixture; live/attachments pending |
 | `grok` | Pending source interface investigation | Not verified |
 | `kigi` | Pending source interface investigation | Not verified |
 | `grokApp` | Pending source interface investigation | Not verified |
 | `zcode` | Pending source interface investigation | Not verified |
-| `workbuddy` | Pending source interface investigation | Not verified |
-| `workbuddyAI` | Pending source interface investigation | Not verified |
-| `codebuddy` | Pending source interface investigation | Not verified |
+| `workbuddy` | `workbuddy`: local SDK-item JSONL reader | Pinned shared-schema fixture; live/attachments pending |
+| `workbuddyAI` | `workbuddy-ai`: local SDK-item JSONL reader | Pinned shared-schema fixture; live/attachments pending |
+| `codebuddy` | `codebuddy`: local SDK-item JSONL reader | Pinned shared-schema fixture; live/attachments pending |
 | `pencil` | Pending source interface investigation | Not verified |
 | `piDesktop` | Pending source interface investigation | Not verified |
 | `paseo` | Pending source interface investigation | Not verified |
