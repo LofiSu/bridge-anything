@@ -1,7 +1,7 @@
 # Native export coverage
 
 This inventory tracks export separately from MCP messaging and task execution.
-The local native-reader batches implement nine registered targets through
+The local native-reader batches implement ten registered targets through
 verified format families, with offline fixtures based on upstream schemas. Live installations and attachment extraction
 are not verified. The remaining registrations are unfinished work.
 
@@ -74,7 +74,7 @@ five rows are based on explicit schemas/fixtures; other rows remain pending.
 | `agy` | Pending source interface investigation | Not verified |
 | `dim` | Pending source interface investigation | Not verified |
 | `antigravity` | Pending source interface investigation | Not verified |
-| `opencode` | Pending source interface investigation | Not verified |
+| `opencode` | `opencode`: legacy JSON and V1/embedded V2/split V2 SQLite history | Pinned first-party serializer/schema fixtures; native/live/media pending |
 | `openChamber` | Pending source interface investigation | Not verified |
 | `mimocode` | Pending source interface investigation | Not verified |
 | `deveco` | Pending source interface investigation | Not verified |
@@ -255,3 +255,35 @@ Archive field and 64 MiB source limits also apply.
 Changed source invalidates cursors; snapshots are not pinned across calls/restarts.
 Durable jobs, scalable archives, media extraction and native/live verification
 remain unfinished requirements of the full goal.
+
+## OpenCode native storage layouts
+
+`opencode` uses an explicit root and optional operator-only databaseName basename.
+Automatic mode probes opencode.db, then legacy storage/session, message and part
+subtrees only when the default DB is missing. An explicitly selected missing DB,
+unsafe path, corrupt DB or unsupported schema fails without switching sources.
+No native migrations, broad home scan or auth/config stores are invoked.
+
+Current split V2, embedded V2 and V1 SQLite readers query private DB/WAL snapshots.
+V2 IDs take precedence; V1-only sessions supplement until migration phase completed,
+then V1 is ignored. Split parts ordered by ordinal precede inline content. V2
+messages use seq; V1 uses time_created/id; historical JSON uses lexical native
+keys. Physical columns/locators provide identity; raw parsed data and unknown
+part/visibility/compaction/tool/reasoning fields retain provenance. Structured
+metadata is filtered before tool-text and raw serialization. When credential-key
+redaction changes a SQL JSON cell, exported raw uses the filtered value and marks
+originalBytesRetained:false; no unfiltered string/base64 copy remains. Ordinary
+transcript strings remain unchanged. Other SQLite TEXT/BLOB values preserve bytes
+and native identity handling rejects invalid encodings explicitly.
+Old JSON never supplements an existing recognized DB. First-party pins and exact
+blobs are in inventory/native-history-schemas.md, including the historical writer.
+
+Complete successful conversations use ordered snapshot retention: source membership
+flags distinguish latest native projection from previously archived missing rows.
+Actual native V1-to-V2 synthetic-message insertion and subsequent removal are tested
+through persisted offline archive queries. Malformed/oversized sessions report
+errors while healthy records and page progress survive. Limits are100k sessions,
+messages and parts; conservative32MiB conversation budget, shared64MiB archive
+and1MiB message caps still apply. Source changes invalidate cursors; snapshots
+are not pinned across pages/restarts. No installed native/live acceptance or media
+extraction is claimed, and OpenCode support does not imply support for its forks.

@@ -34,7 +34,8 @@ include credentials in archives. See the [export design](docs/TECHNICAL_DESIGN.m
 Configure an operator-owned private archive directory and named history roots.
 The current source supports **Pi v3**, **Codex**, **Claude Code**, **Qoder /
 Qoder CN**, **WorkBuddy / WorkBuddy AI / CodeBuddy** native JSONL histories,
-and **Hermes** physical SQLite histories. These readers have native-schema fixture
+**Hermes** physical SQLite histories, and **OpenCode** legacy JSON / V1 / V2
+SQLite histories. These readers have native-schema fixture
 coverage; they do not establish live-account or attachment export support.
 Other local agents remain in progress. Grok online sources are described below. See
 [export coverage](docs/EXPORT_COVERAGE.md).
@@ -55,7 +56,8 @@ Add this to the same Bridge configuration. Paths are relative to its file:
       "claude-work": {"project": "demo", "kind": "claude", "root": "/absolute/path/to/.claude/projects"},
       "qoder-work": {"project": "demo", "kind": "qoder", "root": "/absolute/path/to/.qoder/projects"},
       "buddy-work": {"project": "demo", "kind": "workbuddy", "root": "/absolute/path/to/.workbuddy/projects"},
-      "hermes-work": {"project": "demo", "kind": "hermes", "root": "/absolute/path/to/hermes-profile"}
+      "hermes-work": {"project": "demo", "kind": "hermes", "root": "/absolute/path/to/hermes-profile"},
+      "opencode-work": {"project": "demo", "kind": "opencode", "root": "/absolute/path/to/opencode-data"}
     }
   }
 }
@@ -73,6 +75,17 @@ this is the ALL view, not the active or deduplicated UI transcript. Configuratio
 metadata is parsed and filtered; attachments remain unimplemented. Bad or
 oversized sessions appear in `errors` while healthy sessions continue. SQL size
 preflight runs before payload extraction and uses a conservative byte budget.
+
+OpenCode reads `opencode.db` or legacy `storage/session`, `storage/message` and
+`storage/part` trees under its source root. Set operator-only `databaseName` for
+another database basename; an explicitly selected missing database fails rather
+than switching to legacy history. Automatic mode falls back only when the default
+database is absent. Existing bad/unsupported databases never trigger legacy
+fallback. Database migration state selects V1/V2 sessions without mixing stale JSON;
+message/part order follows each pinned native serializer. Structured metadata
+credential fields are filtered before text/raw serialization; changed raw cells
+are marked rather than retaining unfiltered original bytes. Media remains raw
+references; no referenced file or URL is fetched.
 
 Source and archive directory trees must not overlap.
 Only configure history you intend to share with **every identity granted that

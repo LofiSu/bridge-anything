@@ -11,7 +11,9 @@ adapter interface instead of another parallel export orchestration path.
   credentials or native migrations may be touched during implementation/testing.
 - Source IDs select operator-configured roots. Database names, if configurable,
   are operator configuration only and must be single path components; callers
-  cannot provide paths, SQL, processes or endpoint overrides.
+  cannot provide paths, SQL, processes or endpoint overrides. An explicitly
+  selected databaseName is exclusive: if absent, report it unavailable; only
+  automatic mode without databaseName may fall back to legacy JSON.
 - Inspect fixed schema on private DB/WAL snapshots. Never open native SQLite
   stores or use immutable=1 as a shortcut for live WAL.
 - Support current split V2, embedded V2, V1 SQLite and legacy JSON explicitly.
