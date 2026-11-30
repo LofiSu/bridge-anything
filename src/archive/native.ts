@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { constants, closeSync, fstatSync, lstatSync, openSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import type { ArchiveConversation } from './store.ts'
+import { clean, type ArchiveConversation } from './store.ts'
 
 export const nativeKinds = ['hermes', 'opencode', 'codex', 'claude', 'pi', 'qoder', 'qoder-cn', 'workbuddy', 'workbuddy-ai', 'codebuddy'] as const
 export type NativeKind = typeof nativeKinds[number]
@@ -154,7 +154,7 @@ export function readNative(root: string, file: string, kind: NativeKind): Archiv
         role = string(entry.role); text = content(entry.content)
       } else if (entry.type === 'function_call') {
         role = 'assistant'
-        const args = typeof entry.arguments === 'string' ? entry.arguments : JSON.stringify(entry.arguments ?? null)
+        const args = typeof entry.arguments === 'string' ? entry.arguments : JSON.stringify(clean(entry.arguments ?? null))
         text = `${typeof entry.name === 'string' ? entry.name : 'tool'}\n${args}`
       } else if (entry.type === 'function_call_result') {
         role = 'tool'
@@ -162,7 +162,7 @@ export function readNative(root: string, file: string, kind: NativeKind): Archiv
         if (output && typeof output === 'object' && !Array.isArray(output) && typeof (output as RecordValue).text === 'string') text = String((output as RecordValue).text)
         else if (typeof output === 'string') text = output
         else if (Array.isArray(output) && output.every(block => block && typeof block === 'object' && ['text', 'input_text', 'output_text', 'image', 'input_image', 'output_image'].includes(String(block.type)))) text = content(output)
-        else text = JSON.stringify(output ?? null)
+        else text = JSON.stringify(clean(output ?? null))
       } else continue
       messages.push({ id: messageId, role, content: text, timestamp: timestamp(entry.timestamp), raw: entry })
     }

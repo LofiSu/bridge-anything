@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises'
-import type { ArchiveConversation } from './store.ts'
+import { clean, type ArchiveConversation } from './store.ts'
 
 export type GrokRecord = Record<string, unknown>
 export function grokObject(value: unknown): GrokRecord {
@@ -145,7 +145,7 @@ export class GrokChatReader {
       id, title: typeof item.title === 'string' ? item.title : id,
       messages: responses.map(response => ({
         id: grokId(response.responseId), role: response.sender === 'human' ? 'user' : String(response.sender ?? 'assistant'),
-        content: typeof response.message === 'string' ? response.message : JSON.stringify(response.message ?? ''),
+        content: typeof response.message === 'string' ? response.message : JSON.stringify(clean(response.message ?? '')),
         timestamp: grokTime(response.createTime), raw: response,
       })), raw: { format: 'grok-chat', conversation: item, responseNodes: nodes, responses, attachmentsDownloaded: false },
     }

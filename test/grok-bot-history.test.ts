@@ -1,3 +1,4 @@
+import { assertFilteredArchive } from './projection-fixture.ts'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import test from 'node:test'
@@ -97,5 +98,37 @@ test('Grok Bot accepts a zero-byte attachment response', async () => {
   try {
     const result = await new GrokBotReader(f.rpc).chunk('bot-1', '/empty', 0, 1)
     assert.equal(result.totalSize, 0); assert.equal(result.bytes.length, 0)
+  } finally { await f.close() }
+})
+
+test('Grok Bot filters structured fallbacks and encoded raw shadows, preserving unchanged bytes', async () => {
+  const plain = '{"apiKey":"BOT_PLAIN_EXAMPLE"}'
+  const unchanged = entry(5, 'message', { role: 'user', content: plain })
+  const entries = [
+    entry(1, 'message', { role: 'assistant', content: { apiKey: 'BOT_CONTENT_CANARY', count: 1 } }),
+    entry(2, 'message', { richText: { password: 'BOT_RICH_CANARY', text: 'fixture' } }),
+    entry(3, 'send-message', { message: { type: 'text', content: { accessToken: 'BOT_SEND_CANARY' }, usage: { inputTokens: 42 } } }),
+    entry(4, 'runtime-event', { credential: 'BOT_EVENT_CANARY', count: 2 }),
+    unchanged,
+    entry(6, 'send-message', { message: { type: 'text', content: '{"secret":"SEND_PLAIN_EXAMPLE"}' } }),
+    entry(7, 'message', { richText: '{"secret":"RICHTEXT_PLAIN_EXAMPLE"}' }),
+  ]
+  const f = await fixture(() => ({ entries }))
+  try {
+    const result = await new GrokBotReader(f.rpc).read({ agentId: 'fixture' })
+    assert.match(result.conversation.messages[2].content, /"inputTokens":42/)
+    assert.equal(result.conversation.messages[4].content, plain)
+    assert.equal(result.conversation.messages[5].content, '{"secret":"SEND_PLAIN_EXAMPLE"}')
+    assert.equal(result.conversation.messages[6].content, JSON.stringify('{"secret":"RICHTEXT_PLAIN_EXAMPLE"}'))
+    const raw = result.conversation.raw as { entries: Record<string, unknown>[] }
+    for (let i = 0; i < 4; i++) {
+      const messageRaw = result.conversation.messages[i].raw as Record<string, unknown>
+      assert.equal(messageRaw.originalBytesRetained, false)
+      assert.equal(raw.entries[i].originalBytesRetained, false)
+      assert.deepEqual(JSON.parse(Buffer.from(String(messageRaw.body), 'base64').toString()), messageRaw.decodedBody)
+    }
+    assert.equal(raw.entries[4].body, unchanged.body)
+    assert.equal(raw.entries[4].originalBytesRetained, undefined)
+    assertFilteredArchive(result.conversation, ['BOT_CONTENT_CANARY', 'BOT_RICH_CANARY', 'BOT_SEND_CANARY', 'BOT_EVENT_CANARY'], plain)
   } finally { await f.close() }
 })

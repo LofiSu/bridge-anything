@@ -1,3 +1,4 @@
+import { assertFilteredArchive } from './projection-fixture.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { GrokChatReader, GrokHttp, grokCookie } from '../src/archive/grok-http.ts'
@@ -109,4 +110,20 @@ test('discarding failed HTTP response bodies cannot leak their stream error text
       assert.equal((error as Error).message, `Grok HTTP request failed (${status})`); return true
     })
   }
+})
+
+test('Grok HTTP structured fallback follows shared filtering while string examples remain verbatim', async () => {
+  const plain = '{"apiKey":"HTTP_PLAIN_EXAMPLE"}'
+  const reader = new GrokChatReader(new GrokHttp(cookie, async input => String(input).includes('/response-node?')
+    ? Response.json({ responseNodes: [{ responseId: 'object' }, { responseId: 'array' }, { responseId: 'plain' }] })
+    : Response.json({ responses: [
+      { responseId: 'object', message: { apiKey: 'HTTP_OBJECT_CANARY', usage: { outputTokens: 7 } } },
+      { responseId: 'array', message: [{ refreshToken: 'HTTP_ARRAY_CANARY', count: 2 }] },
+      { responseId: 'plain', message: plain },
+    ] })))
+  const result = await reader.read({ conversationId: 'fixture' })
+  assert.match(result.messages[0].content, /"outputTokens":7/)
+  assert.match(result.messages[1].content, /"count":2/)
+  assert.equal(result.messages[2].content, plain)
+  assertFilteredArchive(result, ['HTTP_OBJECT_CANARY', 'HTTP_ARRAY_CANARY'], plain)
 })
