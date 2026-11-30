@@ -15,10 +15,10 @@ export function registerArchiveTools(server: McpServer, service: ExportService, 
     annotations: readOnly, inputSchema: { project: identifier },
   }, ({ project }) => result({ sources: service.sources(principal, project) }))
   server.registerTool('export_run', {
-    description: 'Export a bounded page of local native history files. Reuse nextCursor while the source inventory is unchanged. Inspect errors on every page; restart without cursor to retry failed files. No new chats are sent.',
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    inputSchema: { ...source, limit: z.number().int().min(1).max(10).optional(), cursor },
-  }, ({ project, source, limit, cursor }) => result(service.run(principal, project, source, limit, cursor)))
+    description: 'Export a bounded page from a configured local or Grok source. Inspect errors on every page. Restart without cursor to retry failed records; set textOnly to skip Bot attachment downloads. No new chats are sent.',
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    inputSchema: { ...source, limit: z.number().int().min(1).max(10).optional(), cursor, textOnly: z.boolean().optional() },
+  }, async ({ project, source, limit, cursor, textOnly }, extra) => result(await service.exportPage(principal, project, source, limit, cursor, textOnly, extra.signal)))
   server.registerTool('archive_list', {
     description: 'List exported conversations offline. Cursor expires when this source archive changes.',
     annotations: readOnly, inputSchema: { ...source, ...page },

@@ -51,3 +51,21 @@ test('CLI and stdio MCP export named native sources and query the same offline a
     await assert.rejects(call('outsider', 'archive_read', { project: 'demo', source: 'pi', id: 'session' }), /forbidden/)
   } finally { await client.close(); rmSync(root, { recursive: true, force: true }) }
 })
+
+test('CLI discovers Grok sources without cookies and refuses export before any connection when credentials are missing', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'bridge-grok-cli-'))
+  const archive = join(root, 'archive'); mkdirSync(archive); chmodSync(archive, 0o700)
+  const config = join(root, 'bridge.json')
+  const variable = 'BRIDGE_TEST_GROK_COOKIE_MISSING'
+  writeFileSync(config, JSON.stringify({ database: 'bridge.sqlite', grants: { owner: ['demo'] }, archive: {
+    root: 'archive', sources: { grok: { project: 'demo', kind: 'grok-bot', account: 'fixture', cookieEnv: variable } },
+  } }))
+  const env = { ...process.env }; delete env[variable]
+  const execute = (name: string) => run(process.execPath, [cli, 'call', config, 'owner', name, '{"project":"demo","source":"grok"}'], { timeout: 10_000, env })
+  try {
+    const discovered = JSON.parse((await execute('export_sources')).stdout)
+    assert.equal(discovered.sources[0].kind, 'grok-bot')
+    assert.equal(discovered.sources[0].attachments, true)
+    await assert.rejects(execute('export_run'), /cookie configuration missing or invalid/)
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})

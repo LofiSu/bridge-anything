@@ -79,3 +79,46 @@ implement the Grok online reader/attachment plan in
 2026-12-01-grok-history-export.md, starting with HTTP fixture tests and fixed-origin
 request validation. The reference protocol was inspected directly; no live
 cookie or account history has been accessed. Goal remains active and incomplete.
+
+## Grok protocol and attachment milestone on 2026-12-01
+
+Implemented grok-chat HTTPS readers and grok-bot WebSocket read-only RPC against
+the inspected reference interfaces. Named operator sources use environment-only
+cookies and an account/profile label; authorization runs before credential access.
+Shared export_run now awaits remote sources and accepts textOnly. Archive queries
+stay offline. Grok.com sources are distinct from pending Grok Build/App readers.
+
+Bot attachment exports have private durable partial/checkpoint files, prefix
+revalidation, per-chunk size checks, SHA-256 publication and archive/Markdown
+links, including empty files. MCP request cancellation closes the connection;
+a later export resumes a checkpoint. No real account or browser store was read.
+
+Independent security/correctness review found three P2 defects: attachment link
+loss on text-only/failed refresh, fixed history deadline preventing resumed
+transfers from advancing, and unbounded aggregate history retention across
+individually bounded responses. Each received an observed RED-to-GREEN regression.
+Fixes preserve references only for unchanged source records, remove the shared
+history deadline for attachment-enabled Bot calls, and enforce 8 MiB aggregate
+record limits before decoding/duplication. Added regressions also preserve precise
+string timestamps and decimal-string sequence ordering, sanitize stream errors
+including failed-body cancellation, and support zero-byte attachments.
+
+Ruling: attachment-enabled Bot exports use caller cancellation and per-RPC
+15-second timeouts instead of the fixed overall history deadline. Full remote
+prefix revalidation could otherwise consume every retry without forward progress.
+Cost: long transfers remain inline; CLI allows 24 hours, other MCP clients must
+choose their request timeout. Durable background export jobs remain unfinished.
+
+Ruling: verified attachment files are content-addressed and immutable rather than
+replaced by remote path identity. This keeps existing archive references valid
+if a later snapshot write/refresh fails. Cost: superseded unreferenced versions
+can consume disk until a future explicit cleanup workflow.
+
+Evidence after all fixes: pnpm typecheck exit 0; pnpm build exit 0;
+pnpm test 120 passed, 0 failed; node dist/cli.js --help exit 0;
+git diff --check exit 0. Test log: /private/tmp/bridge-grok-export-release-check.log.
+
+Next: open Grok milestone PR and integrate after all CI gates; continue remaining
+93 registered native readers, scalable archive storage, background job lifecycle,
+ordinary-chat attachment interface investigation, and live-account acceptance.
+Goal remains active; this milestone is not full universal export completion.

@@ -24,11 +24,13 @@ const configSchema = z.object({
   database: z.string().min(1),
   archive: z.object({
     root: z.string().min(1),
-    sources: z.record(z.string().min(1).max(256), z.object({
-      project: z.string().min(1).max(256),
-      kind: z.enum(['codex', 'claude', 'pi']),
-      root: z.string().min(1),
-    })),
+    sources: z.record(z.string().min(1).max(256), z.union([
+      z.object({ project: z.string().min(1).max(256), kind: z.enum(['codex', 'claude', 'pi']), root: z.string().min(1) }),
+      z.object({
+        project: z.string().min(1).max(256), kind: z.enum(['grok-chat', 'grok-bot']),
+        account: z.string().min(1).max(256), cookieEnv: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/),
+      }),
+    ])),
   }).optional(),
   telegram: z.object({
     tokenEnv: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/),
@@ -131,7 +133,7 @@ async function main(args: string[]): Promise<void> {
   }))
   const archive = config.archive && (isMcp || isTools || isCall || isHttp)
     ? new ExportService(resolve(base, config.archive.root), config.grants,
-      Object.fromEntries(Object.entries(config.archive.sources).map(([id, source]) => [id, { ...source, root: resolve(base, source.root) }])))
+      Object.fromEntries(Object.entries(config.archive.sources).map(([id, source]) => [id, 'root' in source ? { ...source, root: resolve(base, source.root) } : source])))
     : undefined
   const database = resolve(base, config.database)
   const bridge = new Bridge(database, config.grants, [...config.taskTargets, ...commands.keys()], config.routes)
@@ -154,7 +156,7 @@ async function main(args: string[]): Promise<void> {
         for await (const chunk of process.stdin) json += chunk
       }
       const args = z.record(z.string(), z.unknown()).parse(JSON.parse(json))
-      const result = CallToolResultSchema.parse(await client.callTool({ name, arguments: args }))
+      const result = CallToolResultSchema.parse(await client.callTool({ name, arguments: args }, CallToolResultSchema, { timeout: name === 'export_run' ? 86_400_000 : 60_000 }))
       if (result.isError) {
         const detail = result.content.find(item => item.type === 'text')
         throw new Error(detail?.text ?? 'Bridge tool call failed')

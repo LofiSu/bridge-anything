@@ -3,8 +3,10 @@ import { basename, dirname, join, resolve, sep } from 'node:path'
 import { realpathSync } from 'node:fs'
 import { nativeFiles, readNative, type NativeKind } from './native.ts'
 import { ArchiveStore } from './store.ts'
+import { exportRemote, type GrokDependencies, type RemoteExportSource } from './remote-export.ts'
 
-export interface ExportSource { project: string; kind: NativeKind; root: string }
+export interface LocalExportSource { project: string; kind: NativeKind; root: string }
+export type ExportSource = LocalExportSource | RemoteExportSource
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 
 function pageOffset(binding: string, cursor?: string): number {
@@ -43,12 +45,15 @@ export class ExportService {
   private readonly archive: ArchiveStore
   private readonly grants: Map<string, Set<string>>
   private readonly configured: Map<string, ExportSource>
+  private readonly grok: GrokDependencies
 
-  constructor(root: string, grants: Readonly<Record<string, readonly string[]>>, sources: Readonly<Record<string, ExportSource>>) {
+  constructor(root: string, grants: Readonly<Record<string, readonly string[]>>, sources: Readonly<Record<string, ExportSource>>, grok: GrokDependencies = {}) {
+    this.grok = grok
     this.archive = new ArchiveStore(root, grants)
     this.grants = new Map(Object.entries(grants).map(([id, projects]) => [id, new Set(projects)]))
     const archivePath = canonical(root)
-    this.configured = new Map(Object.entries(sources).map(([id, value]) => {
+    this.configured = new Map(Object.entries(sources).map(([id, value]): [string, ExportSource] => {
+      if (!('root' in value)) return [id, { ...value }]
       const sourcePath = canonical(value.root)
       if (within(archivePath, sourcePath) || within(sourcePath, archivePath)) throw new Error('archive and source roots must not overlap')
       return [id, { ...value, root: resolve(value.root) }]
@@ -69,13 +74,14 @@ export class ExportService {
   sources(principal: string, project: string) {
     this.authorize(principal, project)
     return [...this.configured].filter(([, source]) => source.project === project).map(([id, source]) => ({
-      id, kind: source.kind, history: true, attachments: false, verification: 'native-format-fixture',
+      id, kind: source.kind, history: true, attachments: source.kind === 'grok-bot', verification: 'root' in source ? 'native-format-fixture' : 'protocol-fixture',
     }))
   }
 
   run(principal: string, project: string, id: string, limit = 5, cursor?: string) {
     const { source, key } = this.source(principal, project, id)
     validLimit(limit, 10)
+    if (!('root' in source)) throw new Error('remote source requires asynchronous export')
     let files
     try { files = nativeFiles(source.root, source.kind) } catch { throw new Error('source inventory unavailable or unsafe') }
     const binding = hash([project, key, files.map(({ relative, size, modified }) => [relative, size, modified])])
@@ -100,6 +106,16 @@ export class ExportService {
       nextCursor: offset + limit < files.length ? pageCursor(binding, offset + limit) : null,
       scope: 'local_history_text_and_raw_records', attachments: false,
     }
+  }
+
+  async exportPage(principal: string, project: string, id: string, limit = 5, cursor?: string, textOnly = false, signal?: AbortSignal) {
+    const { source, key } = this.source(principal, project, id)
+    validLimit(limit, 10)
+    if ('root' in source) {
+      const value = this.run(principal, project, id, limit, cursor)
+      return { ...value, attachments: { supported: false, requested: !textOnly, downloaded: 0, failed: 0 } }
+    }
+    return exportRemote(this.archive, principal, project, key, source, limit, cursor, textOnly, this.grok, signal)
   }
 
   list(principal: string, project: string, id: string, limit = 20, cursor?: string) {
