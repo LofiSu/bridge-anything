@@ -310,6 +310,29 @@ Independent scoped security/correctness review APPROVE: all four findings addres
 no new important issues. Push latest PR updates and verify current-head CI before
 integration; universal goal remains active with fixture/native/live/media limits.
 
+
+## Hermes integration checkpoint
+
+PR #260 merged normally at cc9ce844559489990bc0d8e686463ba57cdafe4c after all
+15 current-head CI/native workflows passed, internal reviews approved and all
+four external review threads were fixed and resolved. Merged-main typecheck
+passed; merged-main full offline test suite155/155 passed, log
+/private/tmp/hermes-merged-main.log. Local reader coverage is9/96 plus separate
+Grok.com sources. No native/live/media or full-goal completion claim.
+
+Current branch codex/opencode-history-export, base cc9ce84. Execute
+2026-12-01-opencode-history-export.md next. OpenCode schemas are already pinned
+in inventory/native-history-schemas.md; use reviewed shared conversation page
+contract, private snapshots, lossless SQLite identities and raw bytes.
+Additional read-only Gemini/OMP/Cline source investigations completed; reports
+/private/tmp/{gemini,omp,cline}-export-source-report.md and consolidated
+/private/tmp/bridge-next-native-sources.md retain source/fixture boundaries.
+They are not new implemented-reader coverage. Gemini pinned source/fixture
+evidence retained at /private/tmp/gemini-export-pinned-evidence after task-only
+clone cleanup for ENOSPC. No user histories, auth stores or consent settings read.
+Universal goal remains active; remaining87 registrations, scalable archives,
+durable jobs, media and final native/live acceptance are unfinished.
+
 ## Ordered snapshot prerequisite
 
 OpenCode adapter commits71e9952/54fdc08 remain on codex/opencode-history-export.
