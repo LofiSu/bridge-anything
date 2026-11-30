@@ -20,15 +20,15 @@ export function registerArchiveTools(server: McpServer, service: ExportService, 
     inputSchema: { ...source, limit: z.number().int().min(1).max(10).optional(), cursor, textOnly: z.boolean().optional() },
   }, async ({ project, source, limit, cursor, textOnly }, extra) => result(await service.exportPage(principal, project, source, limit, cursor, textOnly, extra.signal)))
   server.registerTool('archive_list', {
-    description: 'List exported conversations offline. Cursor expires when this source archive changes.',
+    description: 'List exported conversations offline. Cursor expires when this source archive changes. Source and retained history counts appear only when membership is known.',
     annotations: readOnly, inputSchema: { ...source, ...page },
   }, ({ project, source, limit, cursor }) => result(service.list(principal, project, source, limit, cursor)))
   server.registerTool('archive_read', {
-    description: 'Read a bounded offline conversation text page. Raw records and attachments remain in the local archive.',
+    description: 'Read a bounded offline conversation text page. Raw records and attachments remain in the local archive. When known, source/retained counts and inLatestSource flags distinguish latest source membership from retained archive history; retained order is not native chronology.',
     annotations: readOnly, inputSchema: { ...source, id: identifier, ...page },
   }, ({ project, source, id, limit, cursor }) => result(service.read(principal, project, source, id, limit, cursor)))
   server.registerTool('archive_search', {
-    description: 'Search exported message text offline by case-sensitive substring. Raw records are omitted from tool responses.',
+    description: 'Search exported message text offline by case-sensitive substring. Raw records are omitted from tool responses. Optional inLatestSource flags distinguish source membership from retained history.',
     annotations: readOnly, inputSchema: { ...source, query: z.string().min(1).max(4096), ...page },
   }, ({ project, source, query, limit, cursor }) => result(service.search(principal, project, source, query, limit, cursor)))
 }
