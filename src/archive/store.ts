@@ -47,7 +47,7 @@ function privatePath(path: string, directory: boolean): void {
   if (typeof process.getuid === 'function' && stat.uid !== process.getuid()) throw new Error('unsafe archive owner')
 }
 
-function clean(value: unknown): unknown {
+export function clean(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(clean)
   if (value && typeof value === 'object') {
     return Object.fromEntries(Object.entries(value).map(([key, entry]) => {

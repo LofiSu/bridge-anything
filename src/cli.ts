@@ -26,7 +26,7 @@ const configSchema = z.object({
   archive: z.object({
     root: z.string().min(1),
     sources: z.record(z.string().min(1).max(256), z.union([
-      z.object({ project: z.string().min(1).max(256), kind: z.enum(nativeKinds), root: z.string().min(1) }),
+      z.object({ project: z.string().min(1).max(256), kind: z.enum(nativeKinds), root: z.string().min(1), databaseName: z.string().min(1).max(255).refine(value => value !== '.' && value !== '..' && !/[/\\\x00-\x1f]/.test(value) && Buffer.byteLength(value) <= 255).optional() }),
       z.object({
         project: z.string().min(1).max(256), kind: z.enum(['grok-chat', 'grok-bot']),
         account: z.string().min(1).max(256), cookieEnv: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/),

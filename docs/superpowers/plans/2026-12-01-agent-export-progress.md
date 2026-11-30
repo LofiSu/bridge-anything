@@ -310,6 +310,29 @@ Independent scoped security/correctness review APPROVE: all four findings addres
 no new important issues. Push latest PR updates and verify current-head CI before
 integration; universal goal remains active with fixture/native/live/media limits.
 
+
+## Hermes integration checkpoint
+
+PR #260 merged normally at cc9ce844559489990bc0d8e686463ba57cdafe4c after all
+15 current-head CI/native workflows passed, internal reviews approved and all
+four external review threads were fixed and resolved. Merged-main typecheck
+passed; merged-main full offline test suite155/155 passed, log
+/private/tmp/hermes-merged-main.log. Local reader coverage is9/96 plus separate
+Grok.com sources. No native/live/media or full-goal completion claim.
+
+Current branch codex/opencode-history-export, base cc9ce84. Execute
+2026-12-01-opencode-history-export.md next. OpenCode schemas are already pinned
+in inventory/native-history-schemas.md; use reviewed shared conversation page
+contract, private snapshots, lossless SQLite identities and raw bytes.
+Additional read-only Gemini/OMP/Cline source investigations completed; reports
+/private/tmp/{gemini,omp,cline}-export-source-report.md and consolidated
+/private/tmp/bridge-next-native-sources.md retain source/fixture boundaries.
+They are not new implemented-reader coverage. Gemini pinned source/fixture
+evidence retained at /private/tmp/gemini-export-pinned-evidence after task-only
+clone cleanup for ENOSPC. No user histories, auth stores or consent settings read.
+Universal goal remains active; remaining87 registrations, scalable archives,
+durable jobs, media and final native/live acceptance are unfinished.
+
 ## Ordered snapshot prerequisite
 
 OpenCode adapter commits71e9952/54fdc08 remain on codex/opencode-history-export.
@@ -339,3 +362,43 @@ the existing checkout, with only one implementation writer. Backend creation
 state is unknown; Git inventory still showed only the original checkout.
 Universal goal remains active:9/96 local readers plus Grok.com; remaining platforms,
 scalable archives, durable jobs, media and native/live acceptance still unfinished.
+
+## Snapshot-order integration and OpenCode acceptance
+
+PR #261 merged normally at463802887da3c3a1cb8c6a0e8d2e288ef6b63b3f after both
+independent reviews approved and all15 current-head CI/native workflows passed.
+Merged-main typecheck and full offline suite161/161 passed; log
+/private/tmp/archive-order-merged-main.log. Existing-worktree Git inventory showed
+no newly registered checkout. No universal-goal completion claim.
+
+OpenCode rebased onto this prerequisite: febe847/07a9376, with one progress-document
+append conflict resolved by preserving both checkpoints. Native migration and
+retained/offline membership regression a66ddf0 proves correct intermediate-message
+order. Controller also reproduced explicit missing databaseName silently selecting
+legacy history;00656d5 makes explicit database selection exclusive while preserving
+automatic fallback. Actual new RED13/14 before that fix, targeted34/34 and final
+full suite175/175 after; typecheck/build/compiled custom DB CLI/diff checks passed.
+Log /private/tmp/opencode-exclusive-db-full-final.log.
+
+OpenCode independent task review is running. Current branch has proposed tenth
+local-reader coverage but main still has9/96 until this cohort integrates.
+Native/live/media verification, other86 registrations after OpenCode, configured
+custom source paths, scalable archives, durable jobs and final acceptance remain.
+
+## OpenCode structured-metadata review checkpoint
+
+Independent task review reproduced structured tool metadata.authorization surviving
+both opaque SQL JSON/raw and generated tool text. The native tool schema permits
+arbitrary metadata, so this was a real serialization boundary defect, not a
+plain transcript-string exception. Fix478d9e3 reuses the existing pure archive
+credential-field policy before raw/text serialization for SQLite JSON and legacy
+records; the shared policy itself is unchanged. Redacted raw cells mark original
+bytes not retained; original string/BLOB/base64 copies cannot reintroduce the data.
+Ordinary transcript strings, model/agent IDs and token counters remain intact.
+
+Actual RED14/17, then targeted51/51/full178/178; original independent repro now
+rawCredentialPersisted:false and normalizedCredentialReturned:false. Typecheck,
+build, compiled custom DB CLI and diff checks pass. Independent scoped re-review
+APPROVE, no important findings open. Log /private/tmp/opencode-redaction-full-final.log.
+Whole-branch security review, PR/CI and integration remain next. This is still
+fixture-based history support with media/live/scalable-job work unfinished.

@@ -86,6 +86,26 @@ Magpie's bounded traces lose large bodies and rows; they are not a full exporter
 Pinned fixtures include legacy testdata/opencode/storage and constructed V2 tables
 in internal/sessions/transcript_opencode_test.go, blob `05cd8590ec4fbc9b5f5f4a6232e465b2c5c1f97b`.
 
+### OpenCode legacy JSON first-party pin
+
+The current pin no longer contains the old JSON storage writer. Historical
+first-party pin `dac73572e0ecf708d2968bb981e3fe65743dfbda` (2026-01-21) supplies:
+
+- `packages/opencode/src/storage/storage.ts`, blob `18f2d67e7ac0334b3d3f140a5b5f367fa70b231f`.
+- `packages/opencode/src/session/index.ts`, blob `b81a21a57bee0c8f6d48ee6b73a9866aa6bb0810`.
+- `packages/opencode/src/session/message-v2.ts`, blob `08e6cf0bc763619672c457c1ea40cf7213406f8a`.
+
+Storage root is Global.Path.data/storage. The writer serializes keys as JSON:
+session/<projectID>/<sessionID>.json, message/<sessionID>/<messageID>.json and
+part/<messageID>/<partID>.json. Storage.list sorts lexical paths. MessageV2.stream
+walks message keys descending and Session.messages reverses that result, yielding
+full-message ID/key ascending order; parts explicitly sort by part.id. Do not
+substitute V1 SQLite's time_created/id ordering for this legacy behavior.
+Native state initialization performs migrations/writes and must not be invoked.
+This historical serializer evidence is separate from the current SQLite pin;
+it is not native/live acceptance or a promise to cover pre-migration layouts
+such as storage/session/info without an additional explicit reader.
+
 ## Kimi
 
 Two source families must remain distinct.
