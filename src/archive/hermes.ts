@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { snapshotDatabase, type SnapshotOptions } from './sqlite-snapshot.ts'
 import { conversationCursor, conversationOffset, type ConversationPage } from './conversation-page.ts'
-import type { ArchiveConversation } from './store.ts'
+import { clean, type ArchiveConversation } from './store.ts'
 
 interface HermesOptions extends SnapshotOptions {
   maxSessions?: number
@@ -101,6 +101,45 @@ function content(value: unknown): string {
   if (Array.isArray(value)) return value.map(item => typeof item === 'string' ? item : item && typeof item === 'object' && typeof item.text === 'string' ? item.text : '').filter(Boolean).join('\n')
   return value === null ? '' : JSON.stringify(value)
 }
+// Pinned native codecs only: strings returned by a JSON codec are never parsed again.
+const jsonFields = new Set(['tool_calls', 'reasoning_details', 'codex_reasoning_items', 'codex_message_items', 'display_metadata', 'absorbed_message_uids', 'tool_call_uids'])
+function structuredFields(data: { values: Row; raw: Row }): unknown {
+  const { values, raw } = data
+  const types = raw._storageTypes as Row
+  const mark = (field: string, reason: string) => {
+    const projections = (raw._fieldProjections ??= {}) as Row
+    projections[field] = { originalBytesRetained: false, reason }
+  }
+  for (const field of ['content', ...jsonFields]) {
+    if (!(field in raw) || raw[field] === null) continue
+    const sentinel = field === 'content'
+    // Binary/plain transcript content is intentionally outside the JSON boundary.
+    const source = raw[field]
+    if (sentinel && !(types[field] === 'text' && typeof values[field] === 'string' && values[field].startsWith('\0json:'))) continue
+    try {
+      if (types[field] !== 'text' || typeof source !== 'string') throw new Error()
+      let decoded: unknown = JSON.parse(sentinel ? source.slice(6) : source)
+      if (field === 'display_metadata') {
+        if (typeof decoded === 'string') decoded = JSON.parse(decoded)
+        if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)) throw new Error()
+      }
+      if (field === 'absorbed_message_uids' && !(Array.isArray(decoded) && decoded.every(id => typeof id === 'string' && id.length > 0))) throw new Error()
+      if (field === 'tool_call_uids' && !(decoded && typeof decoded === 'object' && !Array.isArray(decoded) && Object.entries(decoded).every(([key,id]) => key.length > 0 && (typeof id === 'string' ? id.length > 0 : Array.isArray(id) && id.length > 0 && id.every(value => typeof value === 'string' && value.length > 0))))) throw new Error()
+      const filtered = clean(decoded)
+      if (JSON.stringify(filtered) !== JSON.stringify(decoded)) {
+        raw[field] = (sentinel ? '\0json:' : '') + JSON.stringify(filtered)
+        mark(field, 'credential-named structured fields filtered')
+      }
+      if (sentinel) { values.content = filtered; raw.decodedContent = filtered }
+    } catch {
+      const placeholder = `[REDACTED: malformed ${field}]`
+      raw[field] = placeholder
+      mark(field, 'malformed native structured encoding')
+      if (sentinel) values.content = placeholder
+    }
+  }
+  return values.content
+}
 export async function hermesPage(root: string, source: string, limit = 5, cursor?: string, options: HermesOptions = {}): Promise<ConversationPage> {
   bound(limit, 10)
   const maxSessions = bound(options.maxSessions ?? 100_000, 100_000)
@@ -164,11 +203,8 @@ export async function hermesPage(root: string, source: string, limit = 5, cursor
           cancelled(options.signal)
           if (nativeIdentity(row.session_id) !== sessionId) throw new Error('invalid Hermes message session identity')
           const messageData = preservedRow(row, selected('messages', messageFields))
-          let decoded: unknown = messageData.values.content
+          const decoded = structuredFields(messageData)
           const raw = messageData.raw
-          if ((raw._storageTypes as Row).content === 'text' && typeof raw.content === 'string' && typeof decoded === 'string' && decoded.startsWith('\x00json:')) {
-            try { decoded = JSON.parse(decoded.slice(6)); raw.decodedContent = decoded } catch { raw.warning = 'malformed NUL-json content retained as text' }
-          }
           let timestamp: string | null = null
           if (row.timestamp !== null) {
             if (typeof row.timestamp !== 'number' || !Number.isFinite(row.timestamp) || !Number.isFinite(new Date(row.timestamp * 1000).getTime())) throw new Error('invalid Hermes timestamp')
