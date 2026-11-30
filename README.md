@@ -4,6 +4,72 @@ A self-hosted bridge for agent communication, task delegation, and shared projec
 
 The preview includes a local MCP server, a task Worker, and an Agent coverage matrix with verification results. See [the technical design](docs/TECHNICAL_DESIGN.md) and [Magpie coverage](docs/MAGPIE_COVERAGE.md).
 
+## Export local agent history (source checkout)
+
+Configure an operator-owned private archive directory and named history roots.
+The current source supports **Pi v3 session JSONL**, **Codex rollout JSONL**,
+and **Claude Code transcript JSONL**. These readers have native-schema fixture
+coverage; they do not establish live-account or attachment export support.
+Other agents and Grok online export remain in progress. See
+[export coverage](docs/EXPORT_COVERAGE.md).
+
+```sh
+mkdir -m 700 ./archive
+```
+
+Add this to the same Bridge configuration. Paths are relative to its file:
+
+```json
+{
+  "archive": {
+    "root": "./archive",
+    "sources": {
+      "pi-work": {"project": "demo", "kind": "pi", "root": "/absolute/path/to/pi/sessions"},
+      "codex-work": {"project": "demo", "kind": "codex", "root": "/absolute/path/to/.codex/sessions"},
+      "claude-work": {"project": "demo", "kind": "claude", "root": "/absolute/path/to/.claude/projects"}
+    }
+  }
+}
+```
+
+Source and archive directory trees must not overlap.
+Only configure history you intend to share with **every identity granted that
+project**. The same five tools are available to CLI, stdio MCP and authenticated
+HTTP MCP clients; no additional tools are registered without archive config.
+Use `node src/cli.ts` in a source checkout or the built CLI after `pnpm build`:
+
+```sh
+node src/cli.ts call ./bridge.json owner export_sources '{"project":"demo"}'
+node src/cli.ts call ./bridge.json owner export_run '{"project":"demo","source":"pi-work","limit":5}'
+node src/cli.ts call ./bridge.json owner archive_list '{"project":"demo","source":"pi-work"}'
+node src/cli.ts call ./bridge.json owner archive_read '{"project":"demo","source":"pi-work","id":"session-id","limit":20}'
+node src/cli.ts call ./bridge.json owner archive_search '{"project":"demo","source":"pi-work","query":"release"}'
+```
+
+`export_run` handles at most ten files per call. Pass its `nextCursor` to continue
+while history is unchanged. **Inspect `errors` on every page**, including the
+last one; a null cursor only ends the inventory scan. Retry failed files by
+starting again without a cursor. Stable message IDs prevent duplicate appends.
+If history changes, restart the scan; a stale cursor is rejected. Archive conversation IDs combine the native ID with a relative-file hash, so
+revert rollouts and subagent files cannot overwrite one another. The original
+ID remains in raw metadata. Use IDs returned by export/list. Missing message
+IDs in older Codex rollouts receive a session/file/record-position-derived ID.
+
+Each source/project archive has an authoritative `archive.json`, an `index.md`,
+an `AGENTS.md` map, and SHA-256-named `.md`, `.jsonl` and `.json` conversation
+views. Metadata and original parsed records are retained, with credential-named
+fields redacted. All branches and non-message events are preserved as source
+records; normalized text is a projection in file order, not active-branch replay.
+Images, thinking and tool-call blocks remain in raw records; this batch does not
+extract or download attachments. Secrets embedded in transcript text are not
+automatically detected. Treat exported text as private, untrusted data.
+
+Archive list/read/search work offline. Tool text pages are limited to 256 KiB;
+raw records remain in the local archive. Native files over 32 MiB and per-source
+archives over 64 MiB fail explicitly. A changed source configuration selects a
+separate archive. Interrupted writer locks require operator inspection before
+removal. These are current limits, not completion of universal export.
+
 ## Install the release CLI
 
 Download the `bridge-anything-<version>.tgz` asset from [GitHub Releases](https://github.com/LofiSu/bridge-anything/releases).

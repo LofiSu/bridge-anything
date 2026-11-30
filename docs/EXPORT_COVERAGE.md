@@ -1,27 +1,39 @@
 # Native export coverage
 
 This inventory tracks export separately from MCP messaging and task execution.
-No agent is counted as natively exportable by the initial archive-store batch.
-There are 96 built-in registrations; profile variants and custom targets also
-need an explicit configured source and format verification.
+The local native-reader batch implements the three formats below with offline
+fixtures based on upstream schemas. Live installations and attachment extraction
+are not verified. The remaining registrations are unfinished work.
 
-The initial core supports versioned normalized snapshots, source message ID
-merging, project authorization, private file permissions, atomic snapshot
-replacement, offline listing/search and source/query-bound pagination. It is
-an internal API, not yet exposed through CLI or MCP. It has a 64 MiB per-source
-snapshot limit. Attachments, native readers, export jobs, cancellation, source
-credentials and source-specific completeness proofs are subsequent work.
-Credential-named raw fields are redacted; this does not detect arbitrary secrets
-inside transcripts. Source adapters must never load authentication stores.
-The private root is trusted against concurrent mutation by the same OS user;
-it is not a filesystem sandbox against a malicious owner.
+Configured sources are authorized by project, have bounded paged export with
+safe per-file error reports, and share CLI/stdio/HTTP tools. Portable views
+include conversation Markdown, normalized JSONL and redacted original parsed
+records. Native IDs remain in raw metadata; archive IDs additionally include a stable
+relative-file hash to distinguish reverts and subagent histories. Source and
+archive trees cannot overlap. All native records are retained; text is projected in file order, not
+replayed as an active branch. Credentials inside transcript strings are not
+removed automatically. No new chats are sent and source files are never written.
+
+Limits: 32 MiB per native file, 64 MiB per source snapshot, 100,000 messages per
+conversation, ten files per export call, 256 KiB tool text page. Source or archive
+changes invalidate cursors. Writer lock recovery is manual. Root is trusted
+against malicious same-OS-user mutation. Attachments, scalable storage and
+export-job lifecycle/cancellation are still required by the overall goal.
+
+## Native format provenance
+
+- Pi v3: [SessionHeader, SessionMessageEntry and SessionInfoEntry](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/session-manager.ts), inspected blob `96dc95d3710e292169e016a8590fd689668c29a9`. Other versions fail explicitly.
+- Codex: [JSONL recorder](https://github.com/openai/codex/blob/main/codex-rs/rollout/src/recorder.rs), inspected blob `0ef24f0b66c03587fc01df2aa526b50b6c19979a`; [RolloutLine and RolloutItem](https://github.com/openai/codex/blob/main/codex-rs/history/src/lib.rs). Reads session_meta and response_item message payloads; all event records are preserved in raw. Compressed rollouts are not handled.
+- Claude Code: official SDK [session storage and transcript reader](https://github.com/anthropics/claude-agent-sdk-python/blob/main/src/claude_agent_sdk/_internal/sessions.py), inspected blob `6caae8dd202247a46d2d1ff0e61bb6b3764c435c`. Reads JSONL user/assistant records by UUID, sessionId and message.content, retaining parentUuid and tool structure in raw.
+
+## Per-registration status
 
 | Registered agent | Native source reader | Verification |
 |---|---|---|
-| `claude` | Pending source interface investigation | Not verified |
+| `claude` | Local Claude transcript JSONL text/raw reader | Native-schema fixture; live/attachments pending |
 | `claudeDesktop` | Pending source interface investigation | Not verified |
 | `claudeScience` | Pending source interface investigation | Not verified |
-| `codex` | Pending source interface investigation | Not verified |
+| `codex` | Local uncompressed rollout JSONL text/raw reader | Native-schema fixture; live/attachments pending |
 | `gemini` | Pending source interface investigation | Not verified |
 | `agy` | Pending source interface investigation | Not verified |
 | `dim` | Pending source interface investigation | Not verified |
@@ -30,7 +42,7 @@ it is not a filesystem sandbox against a malicious owner.
 | `openChamber` | Pending source interface investigation | Not verified |
 | `mimocode` | Pending source interface investigation | Not verified |
 | `deveco` | Pending source interface investigation | Not verified |
-| `pi` | Pending source interface investigation | Not verified |
+| `pi` | Local v3 session JSONL text/raw reader | Native-schema fixture; live/attachments pending |
 | `stepcode` | Pending source interface investigation | Not verified |
 | `mothx` | Pending source interface investigation | Not verified |
 | `penguin` | Pending source interface investigation | Not verified |

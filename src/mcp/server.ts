@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
+import { registerArchiveTools } from '../archive/mcp.ts'
+import type { ExportService } from '../archive/export.ts'
 import type { Bridge } from '../core/bridge.ts'
 
 function result(value: Record<string, unknown>) {
@@ -15,7 +17,7 @@ const { version } = JSON.parse(readFileSync(new URL('../../package.json', import
 const identifier = z.string().trim().min(1).max(256)
 const text = z.string().min(1).max(65_536)
 
-export function createMcpServer(bridge: Bridge, principal: string): McpServer {
+export function createMcpServer(bridge: Bridge, principal: string, archive?: ExportService): McpServer {
   const server = new McpServer({ name: 'bridge-anything', version })
 
   server.registerTool('targets_list', {
@@ -83,5 +85,6 @@ export function createMcpServer(bridge: Bridge, principal: string): McpServer {
     inputSchema: { id: identifier },
   }, ({ id }) => result({ task: bridge.cancelTask(principal, id) }))
 
+  if (archive) registerArchiveTools(server, archive, principal)
   return server
 }

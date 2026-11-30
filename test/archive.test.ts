@@ -127,3 +127,19 @@ test('raw credential filtering preserves token usage metadata', () => {
     })
   } finally { f.close() }
 })
+
+test('save emits portable Markdown, normalized JSONL and original record views', () => {
+  const f = fixture()
+  try {
+    f.store.save('owner', 'demo', 'codex', { ...conversation('../../chat', 'portable text'), raw: { records: [{ type: 'source_event', api_key: 'hidden' }] } })
+    const project = join(f.root, readdirSync(f.root)[0])
+    const source = join(project, readdirSync(project)[0])
+    const markdown = readdirSync(source).find(name => /^[a-f0-9]{64}\.md$/.test(name))
+    assert.ok(markdown)
+    const stem = markdown.slice(0, -3)
+    assert.match(readFileSync(join(source, markdown), 'utf8'), /portable text/)
+    assert.equal(JSON.parse(readFileSync(join(source, `${stem}.jsonl`), 'utf8').trim()).content, 'portable text')
+    assert.deepEqual(JSON.parse(readFileSync(join(source, `${stem}.json`), 'utf8')).records, [{ type: 'source_event', api_key: '[REDACTED]' }])
+    assert.equal(statSync(join(source, markdown)).mode & 0o777, 0o600)
+  } finally { f.close() }
+})

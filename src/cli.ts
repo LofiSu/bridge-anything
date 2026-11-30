@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { dirname, isAbsolute, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { ExportService } from './archive/export.ts'
 import { planMagpieRegistrations } from './adapters/magpie.ts'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
@@ -21,6 +22,14 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 const configSchema = z.object({
   database: z.string().min(1),
+  archive: z.object({
+    root: z.string().min(1),
+    sources: z.record(z.string().min(1).max(256), z.object({
+      project: z.string().min(1).max(256),
+      kind: z.enum(['codex', 'claude', 'pi']),
+      root: z.string().min(1),
+    })),
+  }).optional(),
   telegram: z.object({
     tokenEnv: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/),
     chatId: z.number().int(),
@@ -120,11 +129,15 @@ async function main(args: string[]): Promise<void> {
     const promptFlag = preset?.promptFlag
     return [id, { ...entry, args, promptMode, promptFlag, cwd: resolve(base, entry.cwd), env }]
   }))
+  const archive = config.archive && (isMcp || isTools || isCall || isHttp)
+    ? new ExportService(resolve(base, config.archive.root), config.grants,
+      Object.fromEntries(Object.entries(config.archive.sources).map(([id, source]) => [id, { ...source, root: resolve(base, source.root) }])))
+    : undefined
   const database = resolve(base, config.database)
   const bridge = new Bridge(database, config.grants, [...config.taskTargets, ...commands.keys()], config.routes)
   if (isTools || isCall) {
     const client = new Client({ name: 'bridge-anything-cli', version: '1' })
-    const server = createMcpServer(bridge, principal!)
+    const server = createMcpServer(bridge, principal!, archive)
     const [local, remote] = InMemoryTransport.createLinkedPair()
     try {
       await server.connect(remote)
@@ -271,7 +284,7 @@ async function main(args: string[]): Promise<void> {
         webhookSecrets.add(secret)
         return [name, { ...route, secret }] as const
       }))
-      const http = await startHttp(bridge, credentials, config.http.port, webhooks, oauth)
+      const http = await startHttp(bridge, credentials, config.http.port, webhooks, oauth, archive)
       console.error(`Bridge Anything listening on http://127.0.0.1:${http.port}/mcp`)
       await new Promise<void>(resolve => {
         process.once('SIGINT', resolve)
@@ -283,7 +296,7 @@ async function main(args: string[]): Promise<void> {
     }
     return
   }
-  const server = createMcpServer(bridge, principal!)
+  const server = createMcpServer(bridge, principal!, archive)
   server.server.onclose = () => bridge.close()
   await server.connect(new StdioServerTransport())
 }

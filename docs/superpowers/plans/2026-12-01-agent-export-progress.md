@@ -41,3 +41,29 @@ Status: active; initial internal archive-store milestone implemented.
 
 The deepseek-super-agent orchestration state is not changed: this work is in the
 separate bridge-anything repository and does not schedule that project's loop.
+
+## Native local-reader batch on 2026-12-01
+
+Core PR #255 merged normally as main commit 0cfc406 after all CI checks passed.
+Scope/design PR #254 also merged after user design confirmation and green CI.
+
+The next batch adds Pi v3, Codex rollout and Claude transcript readers; portable
+Markdown/JSONL/raw views; five conditional CLI/stdio/HTTP MCP tools; safe per-file
+errors; offline paginated queries. Native fixture provenance is in EXPORT_COVERAGE.
+
+Independent whole-branch review identified three defects. Regression tests were
+observed failing, then passing after: file-scoped conversation IDs preserve
+multiple rollouts/subagent files sharing a native ID; canonical source/archive
+overlap is rejected; Pi custom, bash execution and summary text is projected.
+The native ID and all original parsed records remain in raw metadata.
+
+Validation after fixes: `pnpm typecheck` exit 0; `pnpm build` exit 0;
+`pnpm test` 98 passed, 0 failed; `git diff --check` exit 0. Typecheck caught a
+response-typing issue in the HTTP fixture, corrected with the MCP result schema.
+
+No live history or account was accessed. Only 3/96 registrations have readers,
+with fixture-only verification and no extracted attachments. Remaining native
+readers, Grok online export, attachment downloads, scalable storage, durable
+export jobs/cancellation, and full native/live acceptance remain unfinished.
+Next: create and integrate this batch after CI; then implement Grok Bot/chat
+source and attachment flow using the reference tool's actual source contracts.
