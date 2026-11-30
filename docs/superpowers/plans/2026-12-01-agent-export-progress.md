@@ -289,3 +289,23 @@ exit 0, compiled CLI help and diff check exit 0. Full log
 /private/tmp/hermes-final-wave-full.log. PR #260 is open; push latest fixes, verify
 current-head CI/approval gates, merge normally and verify merged main next.
 No native/live or media acceptance claim. Full universal goal remains active.
+
+
+## Hermes PR feedback acceptance
+
+PR #260's external review added four verified issues after internal final review:
+remaining credential aliases, page-wide empty/non-text-ID failure, NUL loss in
+other selected TEXT, and original BLOB-content byte loss. Commit 5b8adee fixes
+these with real SQLite and persisted-archive regressions. Configuration filtering
+now matches the complete pinned Hermes key/suffix classifier while shared archive
+filtering adds the four credential aliases without stripping generic token usage.
+Selected TEXT/BLOB raw types and bytes remain recoverable; anomalous model_config
+bytes remain redacted rather than becoming a base64 credential escape.
+
+Observed RED 19/23 before fixes, then covering tests30/30. One run hit ENOSPC and
+was not counted as code validation. Only task-created research-clone data was
+cleaned after retaining pinned evidence. Final full suite155/155, typecheck/build,
+compiled CLI help and diff checks passed. Log /private/tmp/hermes-feedback-full.log.
+Independent scoped security/correctness review APPROVE: all four findings addressed,
+no new important issues. Push latest PR updates and verify current-head CI before
+integration; universal goal remains active with fixture/native/live/media limits.

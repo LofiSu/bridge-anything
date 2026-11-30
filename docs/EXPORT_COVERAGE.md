@@ -218,8 +218,11 @@ exported; endpoints and operational configuration references are omitted/redacte
 This is physical ALL history ordered by integer messages.id, including inactive
 and compacted rows. It is not DISPLAY/ACTIVE replay or UI deduplication. Epoch
 seconds and fractions remain in raw; normalized ISO dates have millisecond precision.
-NUL-prefixed JSON content is decoded from SQLite bytes; malformed encoding stays
-text with a warning. model_config is parsed before structural credential cleanup;
+NUL-prefixed JSON TEXT content is decoded from SQLite bytes; malformed sentinel
+encoding stays text with a warning. Selected TEXT preserves embedded NULs;
+invalid UTF-8 and native BLOB content retain original base64 bytes/storage types
+in both raw record collections before text normalization. Opaque configuration
+bytes are excluded from this retention rule and cannot bypass redaction. model_config is parsed before structural credential cleanup;
 malformed values are replaced rather than exported as opaque strings. Existing
 archive credential-key filtering still applies, and transcript strings may contain
 user-provided secrets. No attachments or arbitrary referenced paths are read.
