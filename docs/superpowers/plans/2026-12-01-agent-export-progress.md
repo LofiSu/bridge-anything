@@ -122,3 +122,17 @@ Next: open Grok milestone PR and integrate after all CI gates; continue remainin
 93 registered native readers, scalable archive storage, background job lifecycle,
 ordinary-chat attachment interface investigation, and live-account acceptance.
 Goal remains active; this milestone is not full universal export completion.
+
+## Grok integration checkpoint
+
+PR #257 merged normally as main commit 5c24a2c after all CI/native interoperability
+workflows succeeded. Independent security findings were fixed with regressions.
+Optional CodeRabbit was still pending at merge and is not counted as review
+completion evidence. Integration typecheck on merged main passed.
+
+Current branch: codex/native-history-families, based on 5c24a2c. Next: implement
+2026-12-01-native-history-families.md using the inspected pinned Qoder and
+WorkBuddy schemas and fixtures. Magpie has a unified session interface, but its
+HasTranscript only covers 21 IDs; no broad support assumption is authorized by
+that interface. Do not enable Magpie history consent or access live user history
+as a side effect of implementation/testing.
