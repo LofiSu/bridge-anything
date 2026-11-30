@@ -32,6 +32,27 @@ require explicit provenance. Do not use native session APIs that migrate/repair.
 Native inputs may be in `cache/documents/native-inputs/<sha256>/<name>` with path,
 size/hash references; never read arbitrary referenced files or remote URLs.
 
+### Hermes configuration boundary
+
+Follow-up inspection at the same first-party pin found that standard writers
+avoid raw runtime API keys, but storage accepts arbitrary model_config JSON.
+`agent/agent_init.py` builds safe initial keys; `tui_gateway/agent_factory.py`
+merges pre-existing values, so historical/plugin fields survive. The insert in
+`persistence/sqlite/conversation/_store/worker_lifecycle.py` and update in
+`persistence/sqlite/conversation/_store/sessions.py` serialize supplied JSON
+without intrinsic export redaction. Native serialization is not sanitization.
+
+`agent/credential_persistence.py` and `gateway/session_policy.py` provide a
+configuration-only structural classifier: normalize camelCase, hyphens and dots;
+redact credential keys plus env/header containers and operational credential
+references. Keep token usage/limits and branch/delegate/reset lineage. Parse the
+model_config cell before classification; malformed/non-object JSON must be
+omitted with a warning instead of exporting its opaque text. Metadata endpoint
+URLs may contain userinfo/query credentials and can be omitted. Transcript text,
+tool arguments/results and replay data remain authorized history; this does not
+promise to remove secrets users placed inside transcript strings. Select history
+rows only, never auxiliary credential/policy tables or the database itself.
+
 ## OpenCode
 
 Native pin: anomalyco/opencode `e673ccdcf519ad396e622a603781fe15d5ebd224`.

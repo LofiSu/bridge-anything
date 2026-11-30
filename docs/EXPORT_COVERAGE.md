@@ -1,7 +1,7 @@
 # Native export coverage
 
 This inventory tracks export separately from MCP messaging and task execution.
-The local native-reader batches implement eight registered targets through
+The local native-reader batches implement nine registered targets through
 verified format families, with offline fixtures based on upstream schemas. Live installations and attachment extraction
 are not verified. The remaining registrations are unfinished work.
 
@@ -89,7 +89,7 @@ five rows are based on explicit schemas/fixtures; other rows remain pending.
 | `fx` | Pending source interface investigation | Not verified |
 | `omp` | Pending source interface investigation | Not verified |
 | `devin` | Pending source interface investigation | Not verified |
-| `hermes` | Pending source interface investigation | Not verified |
+| `hermes` | `hermes`: SQLite physical ALL history, selected metadata and raw rows | Pinned native-schema SQLite/WAL fixtures; live/media pending |
 | `morph` | Pending source interface investigation | Not verified |
 | `kimi` | Pending source interface investigation | Not verified |
 | `qwen` | Pending source interface investigation | Not verified |
@@ -176,8 +176,8 @@ source-size limits also remain; no current limit is presented as full-goal compl
 ## SQLite source snapshot prerequisite
 
 The internal snapshotDatabase helper prepares a coherent private DB+WAL copy for
-future Hermes/OpenCode readers. It is not yet a source kind or CLI/MCP reader and
-does not increase the eight delivered native registration rows.
+the Hermes reader and future OpenCode readers. The helper alone does not establish
+platform support; the Hermes source kind adds the ninth local registration.
 
 Actual SQLite fixtures retain uncheckpointed WAL commits, detect changed source
 files, retry boundedly, and prove source bytes/directory entries remain unchanged.
@@ -201,3 +201,35 @@ and recover them across pages/restarts before claiming long-export completion.
 The later database readers must query private copies read-only and preserve
 physical rows, source view flags, schema versions and ordering as described in
 docs/inventory/native-history-schemas.md.
+
+## Hermes native SQLite source
+
+`hermes` reads fixed `state.db` under an explicitly configured profile root. It
+queries only private snapshots, never native migrations or source SQLite handles.
+Pinned DDL and configuration-writer evidence is in
+[inventory/native-history-schemas.md](inventory/native-history-schemas.md).
+Required columns are probed; unknown schema fails. Selected history columns retain
+roles, tools/reasoning/replay data, display flags, binary display identity, lineage,
+usage and costs. Auxiliary credential, policy, runtime and routing tables are not
+exported; endpoints and operational configuration references are omitted/redacted.
+
+This is physical ALL history ordered by integer messages.id, including inactive
+and compacted rows. It is not DISPLAY/ACTIVE replay or UI deduplication. Epoch
+seconds and fractions remain in raw; normalized ISO dates have millisecond precision.
+NUL-prefixed JSON content is decoded from SQLite bytes; malformed encoding stays
+text with a warning. model_config is parsed before structural credential cleanup;
+malformed values are replaced rather than exported as opaque strings. Existing
+archive credential-key filtering still applies, and transcript strings may contain
+user-provided secrets. No attachments or arbitrary referenced paths are read.
+
+Actual SQLite/WAL fixtures verify source immutability, insertion ordering, multiple
+sessions, cursor revision/source binding, repeat export dedup, authorization,
+cancellation/cleanup, limits and CLI configuration. No installed native/live
+history was accessed. Limits: 100,000 sessions, 100,000 messages and 32 MiB
+retained data per conversation; SQL preflight uses a conservative serialization
+budget, so some smaller source rows can also report source_limit_exceeded.
+Per-session errors preserve healthy sessions and advance the inspected cursor.
+Archive field and 64 MiB source limits also apply.
+Changed source invalidates cursors; snapshots are not pinned across calls/restarts.
+Durable jobs, scalable archives, media extraction and native/live verification
+remain unfinished requirements of the full goal.
