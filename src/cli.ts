@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { dirname, isAbsolute, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { nativeKinds } from './archive/native.ts'
 import { ExportService } from './archive/export.ts'
 import { planMagpieRegistrations } from './adapters/magpie.ts'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -25,7 +26,7 @@ const configSchema = z.object({
   archive: z.object({
     root: z.string().min(1),
     sources: z.record(z.string().min(1).max(256), z.union([
-      z.object({ project: z.string().min(1).max(256), kind: z.enum(['codex', 'claude', 'pi']), root: z.string().min(1) }),
+      z.object({ project: z.string().min(1).max(256), kind: z.enum(nativeKinds), root: z.string().min(1) }),
       z.object({
         project: z.string().min(1).max(256), kind: z.enum(['grok-chat', 'grok-bot']),
         account: z.string().min(1).max(256), cookieEnv: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/),

@@ -32,8 +32,8 @@ include credentials in archives. See the [export design](docs/TECHNICAL_DESIGN.m
 ## Export local agent history (source checkout)
 
 Configure an operator-owned private archive directory and named history roots.
-The current source supports **Pi v3 session JSONL**, **Codex rollout JSONL**,
-and **Claude Code transcript JSONL**. These readers have native-schema fixture
+The current source supports **Pi v3**, **Codex**, **Claude Code**, **Qoder /
+Qoder CN**, and **WorkBuddy / WorkBuddy AI / CodeBuddy** native JSONL histories. These readers have native-schema fixture
 coverage; they do not establish live-account or attachment export support.
 Other local agents remain in progress. Grok online sources are described below. See
 [export coverage](docs/EXPORT_COVERAGE.md).
@@ -51,11 +51,19 @@ Add this to the same Bridge configuration. Paths are relative to its file:
     "sources": {
       "pi-work": {"project": "demo", "kind": "pi", "root": "/absolute/path/to/pi/sessions"},
       "codex-work": {"project": "demo", "kind": "codex", "root": "/absolute/path/to/.codex/sessions"},
-      "claude-work": {"project": "demo", "kind": "claude", "root": "/absolute/path/to/.claude/projects"}
+      "claude-work": {"project": "demo", "kind": "claude", "root": "/absolute/path/to/.claude/projects"},
+      "qoder-work": {"project": "demo", "kind": "qoder", "root": "/absolute/path/to/.qoder/projects"},
+      "buddy-work": {"project": "demo", "kind": "workbuddy", "root": "/absolute/path/to/.workbuddy/projects"}
     }
   }
 }
 ```
+
+Other explicit local kinds are `qoder-cn`, `workbuddy-ai` and `codebuddy`.
+Configure each platform/profile with its own named source and history root.
+WorkBuddy-family exports preserve the full user context, tools, usage metadata
+and user-selected titles. Append-only item updates appear once in normalized
+text; every original record remains in raw JSON.
 
 Source and archive directory trees must not overlap.
 Only configure history you intend to share with **every identity granted that
@@ -76,9 +84,10 @@ while history is unchanged. **Inspect `errors` on every page**, including the
 last one; a null cursor only ends the inventory scan. Retry failed files by
 starting again without a cursor. Stable message IDs prevent duplicate appends.
 If history changes, restart the scan; a stale cursor is rejected.
-Archive conversation IDs combine the native ID with a relative-file hash, so
-revert rollouts and subagent files cannot overwrite one another. The original
-ID remains in raw metadata. Use IDs returned by export/list. Missing message
+Archive conversation IDs distinguish source files so revert rollouts and
+subagent files cannot overwrite one another. WorkBuddy-family archive identities
+remain stable if a file acquires its native session ID later. Original native
+IDs remain in raw metadata; missing IDs are marked as derived. Use IDs returned by export/list. Missing message
 IDs in older Codex rollouts receive a session/file/record-position-derived ID.
 
 Each source/project archive has an authoritative `archive.json`, an `index.md`,
