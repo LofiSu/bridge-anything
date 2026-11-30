@@ -67,3 +67,15 @@ readers, Grok online export, attachment downloads, scalable storage, durable
 export jobs/cancellation, and full native/live acceptance remain unfinished.
 Next: create and integrate this batch after CI; then implement Grok Bot/chat
 source and attachment flow using the reference tool's actual source contracts.
+
+## Integration checkpoint
+
+PR #256 merged normally as main commit 16306b3 after all CI and native
+interoperability checks passed. Main includes the three native readers and five
+conditional CLI/stdio/HTTP archive tools. Integration typecheck passed.
+
+Current branch: codex/grok-history-export, based on 16306b3. Next action:
+implement the Grok online reader/attachment plan in
+2026-12-01-grok-history-export.md, starting with HTTP fixture tests and fixed-origin
+request validation. The reference protocol was inspected directly; no live
+cookie or account history has been accessed. Goal remains active and incomplete.
