@@ -208,7 +208,9 @@ docs/inventory/native-history-schemas.md.
 queries only private snapshots, never native migrations or source SQLite handles.
 Pinned DDL and configuration-writer evidence is in
 [inventory/native-history-schemas.md](inventory/native-history-schemas.md).
-Required columns are probed; unknown schema fails. Selected history columns retain
+Required columns are probed; unknown schema fails. Native session identities use
+strict UTF-8 byte validation and bytewise foreign-key matching; NUL/invalid UTF-8
+identities fail explicitly instead of aliasing another conversation. Selected history columns retain
 roles, tools/reasoning/replay data, display flags, binary display identity, lineage,
 usage and costs. Auxiliary credential, policy, runtime and routing tables are not
 exported; endpoints and operational configuration references are omitted/redacted.

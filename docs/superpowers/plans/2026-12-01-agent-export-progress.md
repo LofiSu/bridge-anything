@@ -271,3 +271,21 @@ integration; Grok.com remains separate. Snapshot pinning/jobs, scalable storage,
 media, other registrations and installed native/live acceptance remain unfinished.
 Next action: finish scoped and whole-branch reviews, open cohort PR, satisfy CI
 and approval gates, integrate normally; continue OpenCode using its pinned schema.
+
+
+## Hermes final review and release evidence
+
+Task review's counter-preservation regression was fixed in 8edf5d3 and independently
+approved. Whole-branch security review then reproduced NUL and invalid UTF-8
+session-ID aliasing that could cross-read and merge same-source conversations.
+Fix 8971c61 validates bounded BLOB identities with strict UTF-8/roundtrip checks,
+rejects NUL, preserves valid Unicode/BOM and matches foreign keys bytewise.
+Actual adapter/service/persisted-archive regressions observed two failures before
+fixes, then passed. Final scoped security review approved the fix; no important
+findings remain open or parked in this cohort.
+
+Final current-code checks: full offline pnpm test 150/150, pnpm typecheck/build
+exit 0, compiled CLI help and diff check exit 0. Full log
+/private/tmp/hermes-final-wave-full.log. PR #260 is open; push latest fixes, verify
+current-head CI/approval gates, merge normally and verify merged main next.
+No native/live or media acceptance claim. Full universal goal remains active.
