@@ -8,7 +8,7 @@ import {DatabaseSync} from 'node:sqlite'
 import {fork} from 'node:child_process'
 import {ArchiveCatalog,type RecordInput,type Counts,type State} from '../src/archive/catalog.ts'
 import {ArchiveChunkStore} from '../src/archive/chunk-store.ts'
-import {admitJob,jobCells,jobReadCells,jobCellNames,type Job} from '../src/archive/catalog-job-codec.ts'
+import {admitJob,jobCells,jobReadCells,jobCellNames,recoveryPhases,type Job} from '../src/archive/catalog-job-codec.ts'
 const scope={principal:'owner',project:'project',source:'source'}
 const uuid='00000000-0000-4000-8000-000000000000',hash='0'.repeat(64),max=Number.MAX_SAFE_INTEGER
 const zero=():Counts=>({conversations:0,messages:0,failures:0,missing:0})
@@ -72,7 +72,7 @@ test('actual seventeen-cell codec worst structural budget fits every legacy-admi
  const minimum=Buffer.byteLength(JSON.stringify(admission))-payloadBytes(admission)
  let worst=0
  const large={conversations:max,messages:max,failures:max,missing:max}
- for(const state of ['preparing','staging','paused','recovering','cancelling','cancelled','conflict','published','failed'] as State[])for(const complete of ['unknown','complete','partial'] as const)for(let bits=0;bits<8;bits++)for(const base of [null,max])for(const lease of ['',uuid])for(const resumeHash of ['',hash])for(const phase of ['scan','messages','facts'] as const)for(const kind of ['failure','missing'] as const){
+ for(const state of ['preparing','staging','paused','recovering','cancelling','cancelled','conflict','published','failed'] as State[])for(const complete of ['unknown','complete','partial'] as const)for(let bits=0;bits<8;bits++)for(const base of [null,max])for(const lease of ['',uuid])for(const resumeHash of ['',hash])for(const phase of recoveryPhases)for(const kind of ['failure','missing'] as const){
   const j:Job={...admission,rev:max,base,state,complete,checkpoint:max,control:max,lease,resume_hash:resumeHash,counts:large,checkpoint_counts:large,manifest:{history:!!(bits&1),raw:!!(bits&2),attachments:!!(bits&4)},recovery:{phase,ordinal:max,kind,seq:max}}
   for(const recovery of [j.recovery,null]){
    const cells=jobCells({...j,recovery}),bytes=Buffer.byteLength(JSON.stringify(cells))-payloadBytes(j);worst=Math.max(worst,bytes)

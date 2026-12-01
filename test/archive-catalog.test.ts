@@ -147,7 +147,7 @@ test('publication requires acknowledged final checkpoint, explicit inventory and
  const failed=await catalog.query(scope,{type:'facts',job:job.job,kind:'failure'});assert.deepEqual(failed.items,[{code:'source_error',record:'native-record'}])
  await assert.rejects(catalog.query({...scope,principal:'other'},{type:'facts',job:job.job,kind:'missing'}),{code:'job_not_found'})
  await publish(catalog,job.job,'partial')
- const next=await begin(catalog).then(()=>null,e=>e);assert.equal(next.code,'unsupported_update')
+ const next=await begin(catalog);assert.equal(next.state,'preparing')
 })
 
 import { fork, spawnSync } from 'node:child_process'

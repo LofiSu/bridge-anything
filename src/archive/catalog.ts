@@ -1,7 +1,7 @@
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import type { ChunkScope } from './chunk-store.ts'
-import { admitJob, jobCells, jobReadCells, type Job, type Recovery } from './catalog-job-codec.ts'
+import { admitJob, jobCells, jobReadCells, recoveryPhases, type Job, type Recovery } from './catalog-job-codec.ts'
 import { columns, statement, safeRow, validRow, type Row } from './catalog-sql.ts'
 import { ChunkHeaderError } from './chunk-store-header.ts'
 import { CatalogStorage, digest, type Location } from './catalog-storage.ts'
@@ -52,8 +52,8 @@ function readJob(row:Row):Job {
   if(Array.isArray(recoveryValue)){
    if(recoveryValue.length!==5||recoveryValue[0]!==1)fail('unsafe_store')
    const phase=integer(recoveryValue[1]),ordinal=integer(recoveryValue[2]),kind=integer(recoveryValue[3]),seq=integer(recoveryValue[4])
-   if(phase>2||kind>1||(phase===1&&ordinal===0))fail('unsafe_store')
-   recovery={phase:(['scan','messages','facts'] as const)[phase]!,ordinal,kind:kind===0?'failure':'missing',seq}
+   if(phase>=recoveryPhases.length||kind>1||([1,4,5,6].includes(phase)&&ordinal===0))fail('unsafe_store')
+   recovery={phase:recoveryPhases[phase]!,ordinal,kind:kind===0?'failure':'missing',seq}
   }else if(recoveryValue!==null){
    // Old pre-integration jobs can restart the idempotent initial-source rollback
    // from the beginning; no old ID-order cursor is reinterpreted as a row ordinal.
@@ -83,10 +83,11 @@ function attachments(value:unknown):ExistingAttachment[]{
 }
 function readMsg(row:Row):Msg {
  try{
-  safeRow(row);const grp=integer(row.grp),seen=row.seen===null?null:integer(row.seen),latest=row.latest===null?null:integer(row.latest)
+  validRow(row);const grp=integer(row.grp),seen=row.seen===null?null:integer(row.seen),latest=row.latest===null?null:integer(row.latest)
   if(grp>1||(latest!==null&&latest>1))fail('unsafe_store')
   const logical=string(row.logical,64);if(!hex.test(logical))fail('unsafe_store')
-  return {rev:integer(row.rev,1),conv:string(row.conv,4096),id:string(row.id,4096),role:string(row.role,256),stamp:row.stamp===null?null:string(row.stamp,256,true),content:blob(row.content),raw:row.raw===null?null:blob(row.raw),attachments:attachments(parsed(row.attachments)),logical,grp,pos:integer(row.pos),seen,latest,epoch:integer(row.epoch)}
+  const m:Msg={rev:integer(row.rev,1),conv:string(row.conv,4096),id:string(row.id,4096),role:string(row.role,256),stamp:row.stamp===null?null:string(row.stamp,256,true),content:blob(row.content),raw:row.raw===null?null:blob(row.raw),attachments:attachments(parsed(row.attachments)),logical,grp,pos:integer(row.pos),seen,latest,epoch:integer(row.epoch)}
+  rowBudget(m);return m
  }catch{fail('unsafe_store')}
 }
 function jobId(j:Pick<Job,'rev'|'nonce'>){return Buffer.from(json({rev:j.rev,nonce:j.nonce})).toString('base64url')}
@@ -105,9 +106,11 @@ interface Session {scope:Readonly<ChunkScope>;storage:CatalogStorage;loc:Locatio
 interface Producer extends Session {job:Job;nonce:string;control:number}
 const notifications=new Map<string,()=>void>()
 const yieldTurn=()=>new Promise<void>(resolve=>setImmediate(resolve))
+// Reserve two writes for conversation and owner-job progress in every data batch.
+const writeBatch=62
 
 /** Source-private durable metadata over independently sealed, scoped chunks.
- * This initial backend rejects updates to a nonempty published base explicitly.
+ * Existing-source jobs copy immutable metadata before accepting producer frames.
  */
 export class ArchiveCatalog {
  private readonly root:string
@@ -153,7 +156,7 @@ export class ArchiveCatalog {
  private active(p:Producer):Job {
   this.check(p.scope,p.signal);p.loc.validate();const j=this.job(p,jobId(p.job))
   if(j.lease!==p.nonce||j.control!==p.control||j.state==='cancelling'||j.state==='cancelled')fail('cancelled')
-  if(!['staging','recovering'].includes(j.state))fail('invalid_state')
+  if(!['preparing','staging','recovering'].includes(j.state))fail('invalid_state')
   if(this.head(p.db).revision!==j.base)fail('source_conflict')
   return j
  }
@@ -164,7 +167,7 @@ export class ArchiveCatalog {
    this.check(scope,signal);db=storage.open(loc,true);if(!db)fail('job_not_found')
    const s:Session={scope,storage,loc,db,signal};let j=this.job(s,id)
    if(j.lease)fail('write_conflict')
-   if(mode==='resume'?!['staging','paused','cancelled','failed','recovering'].includes(j.state):mode==='publish'?!['staging','paused'].includes(j.state):j.state!=='staging')fail('invalid_state')
+   if(mode==='resume'?!['preparing','staging','paused','cancelled','failed','recovering'].includes(j.state):mode==='publish'?!['staging','paused'].includes(j.state):j.state!=='staging')fail('invalid_state')
    const nonce=randomUUID(),control=j.control
    this.transaction(s,()=>{
     j=this.job(s,id);if(j.lease||j.control!==control)fail('write_conflict')
@@ -214,9 +217,9 @@ export class ArchiveCatalog {
    try{
     db=storage.open(loc,true,true)!;const s={scope,storage,loc,db,signal}
     return this.transaction(s,()=>{
-     const h=this.head(db!);if(h.revision!==null)fail('unsupported_update')
-     const j:Job={rev:h.next,nonce:randomUUID(),owner:scope.principal,base:null,state:'staging',fingerprint,adapter,checkpoint:0,position,manifest:m,counts:zero(),complete:'unknown',resume_hash:'',checkpoint_counts:zero(),recovery:null,control:0,lease:''}
-     const resume=token(j);admitJob(j);rowBudget(jobCells(j))
+     const h=this.head(db!)
+     const j:Job={rev:h.next,nonce:randomUUID(),owner:scope.principal,base:h.revision,state:h.revision===null?'staging':'preparing',fingerprint,adapter,checkpoint:0,position,manifest:m,counts:zero(),complete:'unknown',resume_hash:'',checkpoint_counts:zero(),recovery:h.revision===null?null:{phase:'copy-scan',ordinal:0,kind:'failure',seq:0},control:0,lease:''}
+     const resume=token(j);admitJob({...j,base:null,state:'staging',recovery:null});rowBudget(jobCells(j))
      statement(db!,'INSERT INTO jobs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(...jobCells(j))
      statement(db!,'UPDATE head SET next_revision=? WHERE id=1').run(increment(h.next));loc.sync()
      return this.receipt(j,resume)
@@ -249,10 +252,11 @@ export class ArchiveCatalog {
      const j=this.active(p)
      if(!constant(j.fingerprint,command.sourceFingerprint)||!constant(j.adapter,command.adapterVersion))fail('source_conflict')
      if(!/^[A-Za-z0-9_-]{43}$/.test(supplied)||!constant(j.resume_hash,digest(supplied)))fail('invalid_token')
-     if(!j.recovery)j.recovery={phase:'scan',ordinal:0,kind:'failure',seq:0}
+     if(!j.recovery||j.recovery.phase==='finalizing')j.recovery={phase:'scan',ordinal:0,kind:'failure',seq:0}
      j.state='recovering';j.resume_hash='';this.save(p.db,j)
     })
-    await this.recover(p)
+    if(this.active(p).recovery?.phase.startsWith('copy-'))await this.prepare(p)
+    else await this.recover(p)
     const j=this.transaction(p,()=>{const j=this.active(p);j.state='staging';j.recovery=null;j.counts={...j.checkpoint_counts};resume=token(j);j.lease='';this.save(p.db,j);return j})
     return {status:this.receipt(j,resume),checkpoint:{epoch:j.checkpoint,position:j.position,sourceFingerprint:j.fingerprint,adapterVersion:j.adapter}}
    })
@@ -280,7 +284,7 @@ export class ArchiveCatalog {
  }
  private conv(db:DatabaseSync,rev:number,id:string):Conv|undefined {const r=statement(db,`SELECT ${convColumns} FROM conversations WHERE rev=? AND id=?`).get(rev,id);return r?readConv(r):undefined}
  private saveConv(db:DatabaseSync,c:Conv){rowBudget(c);statement(db,'INSERT INTO conversations VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(rev,id) DO UPDATE SET title=excluded.title,raw=excluded.raw,state=excluded.state,semantics=excluded.semantics,known=excluded.known,count=excluded.count,source_count=excluded.source_count,seen_count=excluded.seen_count,next_pos=excluded.next_pos,epoch=excluded.epoch').run(c.rev,c.id,c.title,c.raw,c.state,c.semantics,c.known,c.count,c.source_count,c.seen_count,c.next_pos,c.epoch)}
- private saveMsg(db:DatabaseSync,m:Msg){rowBudget(m);statement(db,'INSERT OR REPLACE INTO messages VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(m.rev,m.conv,m.id,m.role,m.stamp,m.content,m.raw,json(m.attachments),m.logical,m.grp,m.pos,m.seen,m.latest,m.epoch)}
+ private saveMsg(db:DatabaseSync,m:Msg){rowBudget(m);statement(db,'INSERT INTO messages VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(rev,conv,id) DO UPDATE SET role=excluded.role,stamp=excluded.stamp,content=excluded.content,raw=excluded.raw,attachments=excluded.attachments,logical=excluded.logical,grp=excluded.grp,pos=excluded.pos,seen=excluded.seen,latest=excluded.latest,epoch=excluded.epoch').run(m.rev,m.conv,m.id,m.role,m.stamp,m.content,m.raw,json(m.attachments),m.logical,m.grp,m.pos,m.seen,m.latest,m.epoch)}
  private reference(scope:Readonly<ChunkScope>,id:unknown,kind:'text'|'raw-json') {
   const value=blob(id)
   try{const ref=this.options.chunks.stat(scope,value);if(ref.kind!==kind)fail('invalid_reference');return ref}catch(e){this.check(scope);if(e instanceof CatalogError)throw e;fail('invalid_reference')}
@@ -341,20 +345,22 @@ export class ArchiveCatalog {
   }
   if(value.type==='conversation'){
    const id=string(value.id,4096),title=string(value.title,4096,true)
-   if(this.conv(p.db,j.rev,id))fail('duplicate_record')
-   const raw=value.raw===undefined?null:this.reference(p.scope,value.raw,'raw-json').id
-   const c:Conv={rev:j.rev,id,title,raw,state:'open',semantics:null,known:0,count:0,source_count:null,seen_count:0,next_pos:0,epoch}
-   j.counts.conversations=increment(j.counts.conversations);this.recordBudget(j);this.saveConv(p.db,c)
+   const previous=this.conv(p.db,j.rev,id)
+   if(previous&&previous.epoch!==0)fail('duplicate_record')
+   const raw=value.raw===undefined?previous?.raw??null:this.reference(p.scope,value.raw,'raw-json').id
+   const c:Conv=previous?{...previous,title,raw,state:'open',semantics:null,seen_count:0,epoch}:{rev:j.rev,id,title,raw,state:'open',semantics:null,known:0,count:0,source_count:null,seen_count:0,next_pos:0,epoch}
+   if(!previous)j.counts.conversations=increment(j.counts.conversations);this.recordBudget(j);this.saveConv(p.db,c)
   }else if(value.type==='message'){
    const conversation=string(value.conversation,4096),id=string(value.id,4096),role=string(value.role,256),stamp=value.timestamp===null?null:string(value.timestamp,256,true)
    const c=this.conv(p.db,j.rev,conversation);if(!c||c.state!=='open'||c.epoch!==epoch)fail('invalid_state')
-   if(statement(p.db,'SELECT 1 AS present FROM messages WHERE rev=? AND conv=? AND id=?').get(j.rev,conversation,id))fail('duplicate_record')
+   const previousRow=statement(p.db,`SELECT ${msgColumns} FROM messages WHERE rev=? AND conv=? AND id=?`).get(j.rev,conversation,id)
+   const previous=previousRow?readMsg(previousRow):undefined;if(previous?.seen!==null&&previous!==undefined)fail('duplicate_record')
    const content=this.reference(p.scope,value.content,'text'),raw=value.raw===undefined?undefined:this.reference(p.scope,value.raw,'raw-json')
-   const attached=value.attachments===undefined?[]:attachments(value.attachments);this.verifyAttachments(p.scope,attached)
    const logical=digest(json({v:1,role,stamp,text:content.sha256,units:content.codeUnits,raw:raw?.tokenSha256??null}))
-   const m:Msg={rev:j.rev,conv:conversation,id,role,stamp,content:content.id,raw:raw?.id??null,attachments:attached,logical,grp:0,pos:c.next_pos,seen:c.seen_count,latest:null,epoch}
-   c.next_pos=increment(c.next_pos);c.seen_count=increment(c.seen_count);c.count=increment(c.count)
-   j.counts.messages=increment(j.counts.messages);this.recordBudget(j);this.saveMsg(p.db,m);this.saveConv(p.db,c)
+   const attached=value.attachments===undefined?(previous?.logical===logical?previous.attachments:[]):attachments(value.attachments);this.verifyAttachments(p.scope,attached)
+   const m:Msg={rev:j.rev,conv:conversation,id,role,stamp,content:content.id,raw:raw?.id??null,attachments:attached,logical,grp:0,pos:previous?.pos??c.next_pos,seen:c.seen_count,latest:null,epoch}
+   c.seen_count=increment(c.seen_count);if(!previous){c.next_pos=increment(c.next_pos);c.count=increment(c.count);j.counts.messages=increment(j.counts.messages)}
+   this.recordBudget(j);this.saveMsg(p.db,m);this.saveConv(p.db,c)
   }else if(value.type==='failure'||value.type==='missing'){
    // Fact codes are identifiers, never arbitrary upstream diagnostic strings.
    const code=string(value.code,128);if(!/^[A-Za-z0-9_.:-]+$/.test(code))fail('invalid_input')
@@ -366,23 +372,86 @@ export class ArchiveCatalog {
   }else fail('invalid_input')
   this.save(p.db,j);return null
  }
+ private ordinal(db:DatabaseSync,table:'conversations'|'messages',rev:number,id:string,conversation?:string):number {
+  const row=statement(db,`SELECT ${ordinalColumns} FROM ${table} WHERE rev=? AND ${table==='messages'?'conv=? AND ':''}id=?`).get(...(table==='messages'?[rev,conversation!,id]:[rev,id]))
+  if(!row)fail('unsafe_store');validRow(row);return integer(row.rowid,1)
+ }
+ private conversationAt(db:DatabaseSync,rev:number,ordinal:number):Conv {
+  const row=statement(db,`SELECT ${convColumns} FROM conversations WHERE rev=? AND rowid=?`).get(rev,ordinal)
+  if(!row)fail('unsafe_store');return readConv(row)
+ }
+ /** Reread the immutable base row's order key rather than persisting native IDs. */
+ private orderedBatch(db:DatabaseSync,rev:number,conv:string,after:number):Msg[] {
+  let key:Msg|undefined
+  if(after){const row=statement(db,`SELECT ${msgColumns} FROM messages WHERE rev=? AND conv=? AND rowid=?`).get(rev,conv,after);if(!row)fail('unsafe_store');key=readMsg(row)}
+  const rows=key?statement(db,`SELECT ${msgColumns} FROM messages WHERE rev=? AND conv=? AND (grp,pos,id)>(?,?,?) ORDER BY grp,pos,id LIMIT ${writeBatch}`).all(rev,conv,key.grp,key.pos,key.id):statement(db,`SELECT ${msgColumns} FROM messages WHERE rev=? AND conv=? ORDER BY grp,pos,id LIMIT ${writeBatch}`).all(rev,conv)
+  return rows.map(readMsg)
+ }
+ private copyMessages(p:Producer,j:Job,c:Conv,source:Conv,r:Recovery,preparing:boolean):boolean {
+  const rows=this.orderedBatch(p.db,source.rev,source.id,r.seq)
+  for(const m of rows){
+   r.seq=this.ordinal(p.db,'messages',source.rev,m.id,source.id)
+   this.saveMsg(p.db,{...m,rev:j.rev,grp:0,pos:c.next_pos,seen:null,epoch:0})
+   c.count=increment(c.count);c.next_pos=increment(c.next_pos)
+   if(preparing)j.counts.messages=increment(j.counts.messages)
+  }
+  if(rows.length<writeBatch){
+   if(c.count!==source.count)fail('unsafe_store')
+   c.state='complete';c.known=source.known;c.source_count=source.source_count;c.seen_count=0;c.epoch=0
+  }
+  this.recordBudget(j);this.saveConv(p.db,c);return rows.length<writeBatch
+ }
+ private async prepare(p:Producer){
+  while(true){
+   const done=this.transaction(p,()=>{
+    const j=this.active(p),r=j.recovery;if(!r||j.base===null)fail('unsafe_store')
+    if(r.phase==='copy-scan'){
+     const window=statement(p.db,`SELECT ${ordinalColumns} FROM conversations NOT INDEXED WHERE rowid>? ORDER BY rowid LIMIT 64`).all(r.ordinal)
+     for(const row of window)validRow(row)
+     const high=window.length?integer(window.at(-1)!.rowid,1):r.ordinal
+     const row=statement(p.db,`SELECT ${columns(['id'],['rowid'])} FROM conversations NOT INDEXED WHERE rev=? AND rowid>? AND rowid<=? ORDER BY rowid LIMIT 1`).get(j.base,r.ordinal,high)
+     if(row){
+      safeRow(row);r.ordinal=integer(row.rowid,1);const old=this.conv(p.db,j.base,string(row.id,4096));if(!old||old.state!=='complete')fail('unsafe_store')
+      if(this.conv(p.db,j.rev,old.id))fail('unsafe_store')
+      this.saveConv(p.db,{...old,rev:j.rev,state:'finalizing',known:0,count:0,source_count:null,seen_count:0,next_pos:0,epoch:0})
+      j.counts.conversations=increment(j.counts.conversations);r.phase='copy-messages';r.seq=0
+     }else{
+      r.ordinal=high
+      if(window.length<64){j.checkpoint_counts={...j.counts};j.recovery=null;this.save(p.db,j);return true}
+     }
+    }else if(r.phase==='copy-messages'){
+     const old=this.conversationAt(p.db,j.base,r.ordinal),c=this.conv(p.db,j.rev,old.id);if(!c)fail('unsafe_store')
+     if(this.copyMessages(p,j,c,old,r,true)){r.phase='copy-scan';r.seq=0}
+    }else fail('unsafe_store')
+    this.recordBudget(j);this.save(p.db,j);return false
+   })
+   if(done)return;await yieldTurn()
+  }
+ }
  private async endConversation(p:Producer,value:Extract<RecordInput,{type:'conversation-end'}>){
   const id=string(value.id,4096),semantics=value.semantics??'delta';if(!['delta','snapshot-retain'].includes(semantics))fail('invalid_input')
   this.transaction(p,()=>{
    const j=this.active(p),c=this.conv(p.db,j.rev,id)
-   if(!c||c.state!=='open'||c.epoch!==increment(j.checkpoint))fail('invalid_state')
-   c.state='finalizing';c.semantics=semantics;this.saveConv(p.db,c);this.save(p.db,j)
+   if(!c||c.state!=='open'||c.epoch!==increment(j.checkpoint)||j.recovery)fail('invalid_state')
+   c.state='finalizing';c.semantics=semantics;this.saveConv(p.db,c)
+   j.recovery={phase:'finalizing',ordinal:this.ordinal(p.db,'conversations',j.rev,id),kind:'failure',seq:0};this.save(p.db,j)
   })
-  // Initially every row is new, with arrival ordinal==position. Keep immutable-ID
-  // keyset finalization already, so Task 2 can retain old rows without revisits.
-  let after:string|null=null
   while(true){
    const done=this.transaction(p,()=>{
-    const j=this.active(p),c=this.conv(p.db,j.rev,id);if(!c||c.state!=='finalizing'||c.semantics!==semantics)fail('invalid_state')
-    const rows=after===null?statement(p.db,`SELECT ${msgColumns} FROM messages WHERE rev=? AND conv=? ORDER BY id LIMIT 64`).all(j.rev,id):statement(p.db,`SELECT ${msgColumns} FROM messages WHERE rev=? AND conv=? AND id>? ORDER BY id LIMIT 64`).all(j.rev,id,after)
-    for(const row of rows){const m=readMsg(row);m.latest=semantics==='snapshot-retain'?1:null;this.saveMsg(p.db,m);after=m.id}
-    if(rows.length<64){c.state='complete';c.known=semantics==='snapshot-retain'?1:0;c.source_count=c.known?c.seen_count:null;this.saveConv(p.db,c);return true}
-    return false
+    const j=this.active(p),r=j.recovery;if(!r||r.phase!=='finalizing')fail('unsafe_store')
+    const c=this.conversationAt(p.db,j.rev,r.ordinal);if(c.state!=='finalizing'||c.semantics!==semantics)fail('invalid_state')
+    // Anchor is stable because message writes UPDATE existing rows in place.
+    let after:string|null=null
+    if(r.seq){const row=statement(p.db,`SELECT ${recoveryMessageColumns} FROM messages WHERE rev=? AND conv=? AND rowid=?`).get(j.rev,id,r.seq);if(!row)fail('unsafe_store');safeRow(row);after=string(row.id,4096)}
+    const rows=after===null?statement(p.db,`SELECT ${msgColumns} FROM messages WHERE rev=? AND conv=? ORDER BY id LIMIT ${writeBatch}`).all(j.rev,id):statement(p.db,`SELECT ${msgColumns} FROM messages WHERE rev=? AND conv=? AND id>? ORDER BY id LIMIT ${writeBatch}`).all(j.rev,id,after)
+    for(const row of rows){
+     const m=readMsg(row);r.seq=this.ordinal(p.db,'messages',j.rev,m.id,id)
+     m.latest=semantics==='snapshot-retain'?(m.seen===null?0:1):null
+     if(semantics==='snapshot-retain'){m.grp=m.seen===null?1:0;if(m.seen!==null)m.pos=m.seen}else m.grp=0
+     this.saveMsg(p.db,m)
+    }
+    if(rows.length<writeBatch){c.state='complete';c.known=semantics==='snapshot-retain'?1:0;c.source_count=c.known?c.seen_count:null;j.recovery=null;this.saveConv(p.db,c);this.save(p.db,j);return true}
+    this.save(p.db,j);return false
    })
    if(done)break;await yieldTurn()
   }
@@ -407,16 +476,24 @@ export class ArchiveCatalog {
      const id=string(conversation.id,4096)
      // Delete remaining first keys. Progress is the deletion itself, committed
      // atomically with phase; retaining a giant redundant message ID is unnecessary.
-     const rows=statement(p.db,`SELECT ${recoveryMessageColumns} FROM messages WHERE rev=? AND conv=? ORDER BY id LIMIT 64`).all(j.rev,id)
+     const rows=statement(p.db,`SELECT ${recoveryMessageColumns} FROM messages WHERE rev=? AND conv=? ORDER BY id LIMIT ${writeBatch}`).all(j.rev,id)
      for(const row of rows){safeRow(row);statement(p.db,'DELETE FROM messages WHERE rev=? AND conv=? AND id=?').run(j.rev,id,string(row.id,4096))}
-     if(rows.length<64){statement(p.db,'DELETE FROM conversations WHERE rev=? AND rowid=?').run(j.rev,r.ordinal);r.phase='scan'}
-     // Task2 restoration must UPDATE this conversation in place until progress
-     // commits, preserving r.ordinal even when copying metadata/messages from base.
-    }else{
-     const rows=statement(p.db,`SELECT ${recoveryFactColumns} FROM facts WHERE rev=? AND kind=? AND seq>? ORDER BY seq LIMIT 64`).all(j.rev,r.kind,r.seq)
+     if(rows.length<writeBatch){
+      const previous=j.base===null?undefined:this.conv(p.db,j.base,id)
+      if(previous){this.saveConv(p.db,{...previous,rev:j.rev,state:'finalizing',known:0,count:0,source_count:null,seen_count:0,next_pos:0,epoch:increment(j.checkpoint)});r.phase='restore';r.seq=0}
+      else{statement(p.db,'DELETE FROM conversations WHERE rev=? AND rowid=?').run(j.rev,r.ordinal);r.phase='scan'}
+     }
+     // Restoration UPDATEs this conversation in place until progress commits,
+     // preserving r.ordinal while copying metadata/messages from the base.
+    }else if(r.phase==='restore'){
+     if(j.base===null)fail('unsafe_store');const c=this.conversationAt(p.db,j.rev,r.ordinal),old=this.conv(p.db,j.base,c.id);if(!old)fail('unsafe_store')
+     if(this.copyMessages(p,j,c,old,r,false)){r.phase='scan';r.seq=0}
+    }else if(r.phase==='facts'){
+     const rows=statement(p.db,`SELECT ${recoveryFactColumns} FROM facts WHERE rev=? AND kind=? AND seq>? ORDER BY seq LIMIT ${writeBatch}`).all(j.rev,r.kind,r.seq)
      for(const row of rows){safeRow(row);const seq=integer(row.seq,1);if(integer(row.epoch)>j.checkpoint)statement(p.db,'DELETE FROM facts WHERE rev=? AND kind=? AND seq=?').run(j.rev,r.kind,seq);r.seq=seq}
-     if(rows.length<64){if(r.kind==='failure'){r.kind='missing';r.seq=0}else{return true}}
+     if(rows.length<writeBatch){if(r.kind==='failure'){r.kind='missing';r.seq=0}else{return true}}
     }
+    else fail('unsafe_store')
     this.save(p.db,j);return false
    })
    if(done)return;await yieldTurn()
