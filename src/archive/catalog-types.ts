@@ -19,16 +19,19 @@ export type Status = {job:string;base:number|null;revision:number|null;state:Sta
 export type Receipt = Status & {resume:string|null}
 export type ResumeResult = {status:Receipt;checkpoint:{epoch:number;position:string;sourceFingerprint:string;adapterVersion:string}|null}
 export type PageRequest = {cursor?:string;limit?:number;maxBytes?:number}
+export type SearchQuery = PageRequest & {type:'search';text:string;scanBudgetBytes?:number}
+export type SearchHit = {conversation:string;message:string;content:string;offsetCodeUnits:number;inLatestSource?:boolean}
+export type SearchPage = {revision:number|null;items:readonly SearchHit[];nextCursor:string|null;scannedBytes:number;scannedRecords:number}
 export type TextQuery = {type:'text';conversation:string;message:string;cursor?:string;maxCodeUnits?:number;maxBytes?:number}
 export type RawQuery = {type:'raw';conversation:string;message?:string;cursor?:string;maxDataBytes?:number;maxBytes?:number}
 export type TextFragment = {revision:number;content:string;offsetCodeUnits:number;totalCodeUnits:number;nextCursor:string|null}
 export type RawFragment = {revision:number;encoding:'base64';data:string;offsetBytes:number;totalBytes:number;nextCursor:string|null}
-export type Query = TextQuery|RawQuery| ({type:'list'}&PageRequest)|({type:'records';conversation:string}&PageRequest)|({type:'facts';job:string;kind:'failure'|'missing'}&PageRequest)|{type:'status';job:string}
+export type Query = SearchQuery|TextQuery|RawQuery| ({type:'list'}&PageRequest)|({type:'records';conversation:string}&PageRequest)|({type:'facts';job:string;kind:'failure'|'missing'}&PageRequest)|{type:'status';job:string}
 export type Conversation = {id:string;title:string;raw?:string;messageCount:number;sourceMessageCount?:number;retainedMessageCount?:number}
 export type Message = {id:string;role:string;timestamp:string|null;content:string;raw?:string;attachments:readonly ExistingAttachment[];inLatestSource?:boolean}
 export type Page<T> = {revision:number|null;items:readonly T[];nextCursor:string|null}
 export type Fact = {code:string;record?:string;capability?:string}
-export type Replies = {text:TextFragment;raw:RawFragment;list:Page<Conversation>;records:Page<Message>;facts:Page<Fact>;status:Status}
+export type Replies = {search:SearchPage;text:TextFragment;raw:RawFragment;list:Page<Conversation>;records:Page<Message>;facts:Page<Fact>;status:Status}
 export interface CatalogOptions {
  authorize:(scope:Readonly<ChunkScope>)=>boolean
  chunks:ArchiveChunkStore

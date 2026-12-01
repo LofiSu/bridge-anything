@@ -16,8 +16,15 @@ export interface CatalogReadContext {
  uncursor:(value:unknown,binding:string)=>unknown
  binding:(request:unknown)=>string
 }
+export interface SearchMessage extends PublishedMessage {id:string;grp:number;pos:number;latest:number|null}
+export interface CatalogSearchContext extends CatalogReadContext {
+ conversationAnchor:(ordinal:number)=>PublishedConversation|undefined
+ nextConversation:(after:string|null)=>PublishedConversation|undefined
+ messageAnchor:(conversation:string,ordinal:number)=>SearchMessage|undefined
+ nextMessage:(conversation:string,after:SearchMessage|null)=>SearchMessage|undefined
+}
 export interface FragmentRequest {query:TextQuery|RawQuery;max:number;maxBytes:number}
-function inputInteger(value:unknown,min:number,max:number):number {
+export function inputInteger(value:unknown,min:number,max:number):number {
  if(typeof value!=='number'||!Number.isSafeInteger(value)||value<min||value>max)fail('invalid_input');return value
 }
 /** Validate even when a source has no head. */
@@ -27,10 +34,10 @@ export function fragmentRequest(query:TextQuery|RawQuery):FragmentRequest {
  if(query.cursor!==undefined&&(typeof query.cursor!=='string'||query.cursor.length>65536))fail('invalid_cursor')
  return {query,max:query.type==='text'?inputInteger(query.maxCodeUnits??16384,1,32768):inputInteger(query.maxDataBytes??32768,1,65536),maxBytes:inputInteger(query.maxBytes??131072,1,262144)}
 }
-function storedRef<T>(read:()=>T):T {
+export function storedRef<T>(read:()=>T):T {
  try{return read()}catch(e){if(e instanceof ChunkStoreError){if(e.code==='forbidden'||e.code==='write_conflict'||e.code==='unsafe_store'||e.code==='budget_exceeded')fail(e.code);fail('invalid_reference')}throw e}
 }
-function rangeRef(actual:ChunkRef,expected:ChunkRef){
+export function rangeRef(actual:ChunkRef,expected:ChunkRef){
  if(actual.id!==expected.id||actual.kind!==expected.kind||actual.bytes!==expected.bytes||actual.sha256!==expected.sha256||actual.codeUnits!==expected.codeUnits||actual.tokenSha256!==expected.tokenSha256)fail('unsafe_store')
 }
 function fits(value:unknown,maxBytes:number){return Buffer.byteLength(JSON.stringify(value))<=maxBytes}
