@@ -86,7 +86,7 @@ test('native software runs real Git, generated CLI and independent backend', asy
   await assert.rejects(pending, /cancelled/)
 
   const bridge = new Bridge(join(f.root, 'bridge.sqlite'), grants)
-  const server = createMcpServer(bridge, 'owner', undefined, service)
+  const server = createMcpServer(bridge, 'owner', undefined, undefined, service)
   const client = new Client({ name: 'software-test', version: '1' })
   const [local, remote] = InMemoryTransport.createLinkedPair()
   try {

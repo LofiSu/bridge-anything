@@ -1,0 +1,96 @@
+import { ArchiveCatalog, type Query, type Replies, type Receipt } from './catalog.ts'
+import { realpathSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { ArchiveChunkStore, type ChunkScope } from './chunk-store.ts'
+import { piInventory, piRecords, type PiInventory } from './catalog-native-producer.ts'
+import type { ExportService } from './export.ts'
+
+const adapterVersion = 'pi-jsonl-v2-normalized-1'
+export class ExportV2Service {
+  readonly catalog: ArchiveCatalog
+  readonly chunks: ArchiveChunkStore
+  private readonly legacy: ExportService
+  private readonly grants: Readonly<Record<string, readonly string[]>>
+  constructor(root: string, legacy: ExportService, grants: Readonly<Record<string, readonly string[]>>) {
+    this.legacy = legacy
+    this.grants = grants
+    const authorize = (scope: Readonly<ChunkScope>) => this.grants[scope.principal]?.includes(scope.project) === true &&
+      this.legacy.permitsCatalogScope(scope.principal, scope.project, scope.source)
+    const canonicalRoot = realpathSync(root)
+    this.chunks = new ArchiveChunkStore(canonicalRoot, { authorize })
+    this.catalog = new ArchiveCatalog(canonicalRoot, { authorize, chunks: this.chunks })
+  }
+  private source(principal: string, project: string, id: string) {
+    if (this.grants[principal]?.includes(project) !== true) throw new Error('forbidden')
+    const resolved = this.legacy.configuredSource(principal, project, id)
+    if (!('root' in resolved.source) || resolved.source.kind !== 'pi') throw new Error('v2 source format unavailable: pi only')
+    return { root: resolved.source.root, scope: { principal, project, source: resolved.key } }
+  }
+  sources(principal: string, project: string, limit = 20, cursor?: string) {
+    if (this.grants[principal]?.includes(project) !== true) throw new Error('forbidden')
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new Error('invalid v2 source limit')
+    const sources = this.legacy.sources(principal, project).filter(source => source.kind === 'pi')
+      .map(source => ({id:source.id,kind:'pi',format:'pi-v3-jsonl',verification:'native-format-fixture',
+        history:true,raw:'normalized-credential-filtered',attachments:false,maxFileBytes:1024*1024}))
+      .sort((a,b)=>a.id.localeCompare(b.id))
+    const binding=createHash('sha256').update(JSON.stringify([principal,project,sources.map(source=>source.id)])).digest('hex')
+    let offset=0
+    if (cursor !== undefined) {
+      try {
+        if (cursor.length > 2048 || !/^[A-Za-z0-9_-]+$/.test(cursor)) throw new Error()
+        const decoded=JSON.parse(Buffer.from(cursor,'base64url').toString()) as {binding?:unknown;offset?:unknown}
+        if (decoded.binding !== binding || !Number.isSafeInteger(decoded.offset) || (decoded.offset as number) < 1 || (decoded.offset as number) >= sources.length ||
+            Buffer.from(JSON.stringify(decoded)).toString('base64url') !== cursor) throw new Error()
+        offset=decoded.offset as number
+      } catch { throw new Error('invalid v2 source cursor') }
+    }
+    const next=offset+limit
+    return {sources:sources.slice(offset,next),nextCursor:next<sources.length?Buffer.from(JSON.stringify({binding,offset:next})).toString('base64url'):null}
+  }
+  async query<Q extends Query>(principal: string, project: string, source: string, query: Q): Promise<Replies[Q['type']]> {
+    const resolved = this.source(principal, project, source)
+    return this.catalog.query(resolved.scope, query)
+  }
+  async control(principal: string, project: string, source: string, type: 'cancel'|'resume-token', job: string) {
+    const resolved = this.source(principal, project, source)
+    return this.catalog.command(resolved.scope, { type, job })
+  }
+  async run(principal: string, project: string, source: string, limit = 1, job?: string, token?: string, signal?: AbortSignal): Promise<{status:Receipt;nextPosition:number|null}> {
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 10 || (job === undefined) !== (token === undefined)) throw new Error('invalid v2 export request')
+    const resolved = this.source(principal, project, source)
+    let inventory: PiInventory
+    try { inventory = piInventory(resolved.root) }
+    catch { throw new Error('v2 Pi source inventory unavailable or unsafe') }
+    const scope = resolved.scope
+    let receipt: Receipt, start = 0
+    if (job !== undefined) {
+      const resumed = await this.catalog.command(scope, { type:'resume', job, token:token!, sourceFingerprint:inventory.fingerprint, adapterVersion }, { signal })
+      receipt = resumed.status
+      const position = resumed.checkpoint?.position
+      if (position === 'done') start = inventory.files.length
+      else if (position !== undefined && /^\d+$/.test(position)) start = Number(position)
+      else throw new Error('invalid v2 producer checkpoint')
+      if (!Number.isSafeInteger(start) || start < 0 || start > inventory.files.length) throw new Error('invalid v2 producer checkpoint')
+    } else {
+      receipt = await this.catalog.command(scope, { type:'begin', sourceFingerprint:inventory.fingerprint,
+        adapterVersion, startPosition:'0', manifest:{history:true,raw:true,attachments:true} }, { signal })
+      if (receipt.state === 'preparing') {
+        const resumed = await this.catalog.command(scope, { type:'resume', job:receipt.job, token:receipt.resume!, sourceFingerprint:inventory.fingerprint, adapterVersion }, { signal })
+        receipt = resumed.status
+      }
+    }
+    const end = Math.min(inventory.files.length, start + limit)
+    if (start < end || (inventory.files.length === 0 && receipt.checkpoint === 0)) {
+      receipt = await this.catalog.stage(scope, receipt.job,
+        piRecords(resolved.root, inventory, start, end, scope, this.chunks, signal), { signal })
+    }
+    if (end === inventory.files.length) {
+      if (!receipt.checkpoint) throw new Error('v2 inventory has no durable checkpoint')
+      receipt = await this.catalog.command(scope, { type:'publish', job:receipt.job,
+        completeness: receipt.counts.failures || receipt.counts.missing ? 'partial' : 'complete',
+        sourceFingerprint:inventory.fingerprint, inventoryComplete:true }, { signal })
+      return { status:receipt, nextPosition:null }
+    }
+    return { status:receipt, nextPosition:end }
+  }
+}

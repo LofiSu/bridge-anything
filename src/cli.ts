@@ -4,6 +4,7 @@ import { dirname, isAbsolute, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { nativeKinds } from './archive/native.ts'
 import { ExportService } from './archive/export.ts'
+import { ExportV2Service } from './archive/export-v2.ts'
 import { planMagpieRegistrations } from './adapters/magpie.ts'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
@@ -158,6 +159,9 @@ async function main(args: string[]): Promise<void> {
     ? new ExportService(resolve(base, config.archive.root), config.grants,
       Object.fromEntries(Object.entries(config.archive.sources).map(([id, source]) => [id, 'root' in source ? { ...source, root: resolve(base, source.root) } : source])))
     : undefined
+  const archiveV2 = archive && config.archive
+    ? new ExportV2Service(resolve(base, config.archive.root), archive, config.grants)
+    : undefined
   const software = config.software && (isMcp || isTools || isCall || isHttp)
     ? new SoftwareService(config.software.specs as SoftwareSpec[], config.software.bindings.map(entry => {
       const env: Record<string, string> = Object.create(null)
@@ -169,7 +173,7 @@ async function main(args: string[]): Promise<void> {
   const bridge = new Bridge(database, config.grants, [...config.taskTargets, ...commands.keys()], config.routes)
   if (isTools || isCall) {
     const client = new Client({ name: 'bridge-anything-cli', version: '1' })
-    const server = createMcpServer(bridge, principal!, archive, software)
+    const server = createMcpServer(bridge, principal!, archive, archiveV2, software)
     const [local, remote] = InMemoryTransport.createLinkedPair()
     const cancellation = new AbortController()
     const stop = () => cancellation.abort()
@@ -192,7 +196,7 @@ async function main(args: string[]): Promise<void> {
         for await (const chunk of process.stdin) json += chunk
       }
       const args = z.record(z.string(), z.unknown()).parse(JSON.parse(json))
-      const result = CallToolResultSchema.parse(await client.callTool({ name, arguments: args }, CallToolResultSchema, { signal: cancellation.signal, timeout: name === 'export_run' ? 86_400_000 : name === 'software_run' ? 620_000 : 60_000 }))
+      const result = CallToolResultSchema.parse(await client.callTool({ name, arguments: args }, CallToolResultSchema, { signal: cancellation.signal, timeout: name === 'export_run' || name === 'export_v2_run' ? 86_400_000 : name === 'software_run' ? 620_000 : 60_000 }))
       if (result.isError) {
         const detail = result.content.find(item => item.type === 'text')
         throw new Error(detail?.text ?? 'Bridge tool call failed')
@@ -324,7 +328,7 @@ async function main(args: string[]): Promise<void> {
         webhookSecrets.add(secret)
         return [name, { ...route, secret }] as const
       }))
-      const http = await startHttp(bridge, credentials, config.http.port, webhooks, oauth, archive, software)
+      const http = await startHttp(bridge, credentials, config.http.port, webhooks, oauth, archive, archiveV2, software)
       console.error(`Bridge Anything listening on http://127.0.0.1:${http.port}/mcp`)
       await new Promise<void>(resolve => {
         process.once('SIGINT', resolve)
@@ -336,7 +340,7 @@ async function main(args: string[]): Promise<void> {
     }
     return
   }
-  const server = createMcpServer(bridge, principal!, archive, software)
+  const server = createMcpServer(bridge, principal!, archive, archiveV2, software)
   server.server.onclose = () => bridge.close()
   await server.connect(new StdioServerTransport())
 }
