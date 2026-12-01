@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { registerArchiveTools } from '../archive/mcp.ts'
 import type { ExportService } from '../archive/export.ts'
 import type { Bridge } from '../core/bridge.ts'
+import type { SoftwareService } from '../software/service.ts'
 
 function result(value: Record<string, unknown>) {
   return {
@@ -17,7 +18,7 @@ const { version } = JSON.parse(readFileSync(new URL('../../package.json', import
 const identifier = z.string().trim().min(1).max(256)
 const text = z.string().min(1).max(65_536)
 
-export function createMcpServer(bridge: Bridge, principal: string, archive?: ExportService): McpServer {
+export function createMcpServer(bridge: Bridge, principal: string, archive?: ExportService, software?: SoftwareService): McpServer {
   const server = new McpServer({ name: 'bridge-anything', version })
 
   server.registerTool('targets_list', {
@@ -86,5 +87,25 @@ export function createMcpServer(bridge: Bridge, principal: string, archive?: Exp
   }, ({ id }) => result({ task: bridge.cancelTask(principal, id) }))
 
   if (archive) registerArchiveTools(server, archive, principal)
+  if (software) {
+    server.registerTool('software_list', {
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      description: 'List configured software operations available to a project.',
+      inputSchema: { project: identifier, limit: z.number().int().min(1).max(100).optional(), cursor: identifier.optional() },
+    }, ({ project, limit, cursor }) => result(software.list(principal, project, limit, cursor)))
+    server.registerTool('software_info', {
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      description: 'Describe the typed operations of a configured software binding.',
+      inputSchema: { project: identifier, binding: identifier },
+    }, ({ project, binding }) => result(software.info(principal, project, binding)))
+    server.registerTool('software_run', {
+      description: 'Execute a typed operation through a configured real software backend.',
+      inputSchema: { project: identifier, binding: identifier, operation: identifier, revision: identifier, input: z.record(z.string(), z.unknown()) },
+    }, async ({ project, binding, operation, revision, input }, extra) => result(await software.run(principal, project, binding, operation, revision, input, extra.signal)))
+    server.registerTool('software_generate', {
+      description: 'Generate a Bridge-owned CLI for a configured software binding.',
+      inputSchema: { project: identifier, binding: identifier },
+    }, ({ project, binding }) => result(software.generate(principal, project, binding)))
+  }
   return server
 }

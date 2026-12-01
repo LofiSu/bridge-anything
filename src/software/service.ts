@@ -1,0 +1,180 @@
+import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { mkdirSync, lstatSync, writeFileSync } from 'node:fs'
+import { isAbsolute, join, resolve } from 'node:path'
+
+export type Field = { type: 'string'; maxBytes: number } | { type: 'integer'; min: number; max: number } | { type: 'boolean' }
+export type Arg = { literal: string } | { field: string }
+export type Operation = { id: string; description: string; effect: 'read' | 'write'; input: Record<string, Field>; args: Arg[]; stdinField?: string; output: 'text' | 'base64' }
+export type SoftwareSpec = { id: string; revision: string; title: string; operations: Operation[] }
+export type BackendBinding = { id: string; project: string; software: string; revision: string; command: string; cwd: string; operations: string[]; timeoutMs: number; outputBytes: number; env: Record<string, string> }
+
+const idPattern = /^[A-Za-z][A-Za-z0-9_-]{0,127}$/
+function validId(value: string): void { if (!idPattern.test(value)) throw new Error('invalid software identifier') }
+function unique(values: string[]): void { if (new Set(values).size !== values.length) throw new Error('duplicate software identifier') }
+function jsonBytes(value: unknown): number { return Buffer.byteLength(JSON.stringify(value)) }
+
+export function validateCatalog(specs: SoftwareSpec[], bindings: BackendBinding[]): void {
+  if (specs.length > 256 || bindings.length > 256) throw new Error('software catalog too large')
+  unique(specs.map(spec => JSON.stringify([spec.id, spec.revision]))); unique(bindings.map(binding => binding.id))
+  for (const spec of specs) {
+    validId(spec.id); validId(spec.revision)
+    if (!spec.title || Buffer.byteLength(spec.title) > 256 || spec.operations.length > 256) throw new Error('invalid software spec')
+    unique(spec.operations.map(operation => operation.id))
+    for (const operation of spec.operations) {
+      validId(operation.id)
+      if (!operation.description || Buffer.byteLength(operation.description) > 1024 || Object.keys(operation.input).length > 64 || operation.args.length > 256) throw new Error('invalid software operation')
+      for (const [name, field] of Object.entries(operation.input)) {
+        validId(name)
+        if (field.type === 'string' && (!Number.isSafeInteger(field.maxBytes) || field.maxBytes < 0 || field.maxBytes > 65536)) throw new Error('invalid software field')
+        if (field.type === 'integer' && (!Number.isSafeInteger(field.min) || !Number.isSafeInteger(field.max) || field.min > field.max)) throw new Error('invalid software field')
+      }
+      for (const arg of operation.args) {
+        if ('literal' in arg) {
+          if (typeof arg.literal !== 'string' || arg.literal.includes('\0') || Buffer.from(arg.literal).toString('utf8') !== arg.literal || Buffer.byteLength(arg.literal) > 4096) throw new Error('invalid software argument')
+        } else if (!Object.hasOwn(operation.input, arg.field)) throw new Error('unknown software argument field')
+      }
+      if (operation.stdinField && (operation.input[operation.stdinField]?.type !== 'string' || operation.args.some(arg => 'field' in arg && arg.field === operation.stdinField))) throw new Error('invalid software stdin field')
+    }
+  }
+  for (const binding of bindings) {
+    validId(binding.id); validId(binding.software); validId(binding.revision)
+    const spec = specs.find(item => item.id === binding.software && item.revision === binding.revision)
+    if (!spec || !binding.project || !isAbsolute(binding.command) || !isAbsolute(binding.cwd) || binding.operations.length > 256 || !Number.isSafeInteger(binding.timeoutMs) || binding.timeoutMs < 1 || binding.timeoutMs > 600000 || !Number.isSafeInteger(binding.outputBytes) || binding.outputBytes < 1 || binding.outputBytes > 262144) throw new Error('invalid software binding')
+    unique(binding.operations)
+    if (binding.operations.some(id => !spec.operations.some(operation => operation.id === id))) throw new Error('invalid software binding operation')
+    const textOutput = binding.operations.some(id => spec.operations.find(operation => operation.id === id)?.output === 'text')
+    if (binding.outputBytes > (textOutput ? 32768 : 190000)) throw new Error('software response budget exceeded')
+  }
+}
+
+export class SoftwareService {
+  private readonly specs: SoftwareSpec[]
+  private readonly bindings: BackendBinding[]
+  private readonly grants: Readonly<Record<string, readonly string[]>>
+  private readonly outputRoot?: string
+  constructor(specs: SoftwareSpec[], bindings: BackendBinding[], grants: Readonly<Record<string, readonly string[]>>, outputRoot?: string) {
+    validateCatalog(specs, bindings)
+    this.specs = specs; this.bindings = bindings; this.grants = grants; this.outputRoot = outputRoot
+  }
+  private authorize(principal: string, project: string): void {
+    if (!this.grants[principal]?.includes(project)) throw new Error('forbidden')
+  }
+  list(principal: string, project: string, limit = 20, cursor?: string) {
+    this.authorize(principal, project)
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new Error('invalid limit')
+    const visible = this.bindings.filter(binding => binding.project === project).sort((a, b) => a.id.localeCompare(b.id))
+    const start = cursor === undefined ? 0 : visible.findIndex(binding => binding.id === cursor) + 1
+    if (cursor !== undefined && start === 0) throw new Error('invalid cursor')
+    const page = visible.slice(start, start + limit)
+    return { items: page.map(binding => ({ binding: binding.id, software: binding.software, revision: binding.revision, operations: binding.operations })), nextCursor: start + limit < visible.length ? page.at(-1)!.id : null }
+  }
+  info(principal: string, project: string, bindingId: string) {
+    const { binding, spec } = this.resolve(principal, project, bindingId)
+    return { binding: binding.id, software: spec.id, revision: spec.revision, title: spec.title, operations: spec.operations.filter(operation => binding.operations.includes(operation.id)).map(({ id, description, effect, input, output }) => ({ id, description, effect, input, output })) }
+  }
+  private resolve(principal: string, project: string, bindingId: string) {
+    this.authorize(principal, project)
+    const binding = this.bindings.find(item => item.id === bindingId && item.project === project)
+    if (!binding) throw new Error('software binding not found')
+    const spec = this.specs.find(item => item.id === binding.software && item.revision === binding.revision)!
+    return { binding, spec }
+  }
+  async run(principal: string, project: string, bindingId: string, operationId: string, revision: string, input: Record<string, unknown>, signal?: AbortSignal) {
+    const { binding, spec } = this.resolve(principal, project, bindingId)
+    if (revision !== spec.revision) throw new Error('software revision conflict')
+    const operation = spec.operations.find(item => item.id === operationId && binding.operations.includes(item.id))
+    if (!operation) throw new Error('software operation not found')
+    if (!input || Array.isArray(input) || typeof input !== 'object' || jsonBytes(input) > 65536) throw new Error('invalid software input')
+    const names = Object.keys(operation.input)
+    if (Object.keys(input).length !== names.length || Object.keys(input).some(name => !Object.hasOwn(operation.input, name))) throw new Error('invalid software input fields')
+    const values: Record<string, string> = {}
+    for (const name of names) {
+      const field = operation.input[name], value = input[name]
+      if (field.type === 'string') {
+        if (typeof value !== 'string' || value.includes('\0') || Buffer.from(value).toString('utf8') !== value || Buffer.byteLength(value) > field.maxBytes) throw new Error('invalid software input value')
+        values[name] = value
+      } else if (field.type === 'integer') {
+        if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < field.min || value > field.max) throw new Error('invalid software input value')
+        values[name] = String(value)
+      } else {
+        if (typeof value !== 'boolean') throw new Error('invalid software input value')
+        values[name] = String(value)
+      }
+    }
+    const args = operation.args.map((arg, index) => {
+      if ('literal' in arg) return arg.literal
+      const value = values[arg.field]
+      if (value.startsWith('-') && !operation.args.slice(0, index).some(previous => 'literal' in previous && previous.literal === '--')) throw new Error('software option-like input refused')
+      return value
+    })
+    if (args.length > 256 || args.reduce((count, arg) => count + Buffer.byteLength(arg), 0) > 65536) throw new Error('software argv too large')
+    const stdin = operation.stdinField ? Buffer.from(values[operation.stdinField]) : undefined
+    const bytes = await execute(binding, args, stdin, signal)
+    const response = { binding: binding.id, operation: operation.id, revision: spec.revision, output: operation.output === 'text' ? bytes.toString('utf8') : bytes.toString('base64'), encoding: operation.output === 'text' ? 'utf8' : 'base64', sha256: createHash('sha256').update(bytes).digest('hex'), bytes: bytes.length }
+    if (jsonBytes(response) > 262144) throw new Error('software response budget exceeded')
+    return response
+  }
+  generate(principal: string, project: string, bindingId: string): { path: string; operations: string[] } {
+    const { binding, spec } = this.resolve(principal, project, bindingId)
+    if (!this.outputRoot || !isAbsolute(this.outputRoot)) throw new Error('software output root is not configured')
+    const root = resolve(this.outputRoot)
+    if (!lstatSync(root).isDirectory() || lstatSync(root).isSymbolicLink()) throw new Error('invalid software output root')
+    const directory = join(root, `${spec.id}-${binding.id}-${spec.revision}`)
+    mkdirSync(directory, { mode: 0o700 })
+    const manifest = { project, binding: binding.id, revision: spec.revision, title: spec.title, operations: spec.operations.filter(operation => binding.operations.includes(operation.id)).map(({ id, description, input }) => ({ id, description, input })) }
+    writeFileSync(join(directory, 'manifest.json'), JSON.stringify(manifest), { flag: 'wx', mode: 0o600 })
+    writeFileSync(join(directory, 'cli.mjs'), generatedCli(), { flag: 'wx', mode: 0o700 })
+    return { path: directory, operations: manifest.operations.map(operation => operation.id) }
+  }
+}
+
+function execute(binding: BackendBinding, args: string[], stdin?: Buffer, signal?: AbortSignal): Promise<Buffer> {
+  return new Promise((resolveResult, reject) => {
+    if (signal?.aborted) { reject(new Error('software execution cancelled')); return }
+    const child = spawn(binding.command, args, { cwd: binding.cwd, env: binding.env, shell: false, stdio: ['pipe', 'pipe', 'pipe'] })
+    const chunks: Buffer[] = [], errors: Buffer[] = []
+    let size = 0, failure: string | undefined
+    const abort = () => { failure = 'software execution cancelled'; child.kill('SIGKILL') }
+    signal?.addEventListener('abort', abort, { once: true })
+    const timer = setTimeout(() => { failure = 'software execution timed out'; child.kill('SIGKILL') }, binding.timeoutMs)
+    const collect = (target: Buffer[]) => (chunk: Buffer) => {
+      size += chunk.length
+      if (size > binding.outputBytes) { failure = 'software output limit exceeded'; child.kill('SIGKILL') }
+      else target.push(chunk)
+    }
+    child.stdout.on('data', collect(chunks))
+    child.stderr.on('data', collect(errors))
+    child.on('error', error => { clearTimeout(timer); signal?.removeEventListener('abort', abort); reject(error) })
+    child.on('close', code => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', abort)
+      if (failure) reject(new Error(failure))
+      else if (code !== 0) reject(new Error(`software backend exited ${code}: ${Buffer.concat(errors).toString('utf8').slice(0, 4096)}`))
+      else resolveResult(Buffer.concat(chunks))
+    })
+    child.stdin.end(stdin)
+  })
+}
+
+function generatedCli(): string {
+  return `#!/usr/bin/env node
+import { readFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+const manifest = JSON.parse(readFileSync(new URL('./manifest.json', import.meta.url), 'utf8'))
+const [operation, input = '{}'] = process.argv.slice(2)
+if (!operation || operation === '--help') {
+  console.log(manifest.title + '\\n' + manifest.operations.map(item => item.id + ': ' + item.description).join('\\n') + '\\nUsage: cli.mjs <operation> [input-json]')
+  process.exit(0)
+}
+if (!manifest.operations.some(item => item.id === operation)) throw new Error('unknown operation')
+const bridge = process.env.BRIDGE_ANYTHING_CLI
+const config = process.env.BRIDGE_ANYTHING_CONFIG
+const principal = process.env.BRIDGE_ANYTHING_PRINCIPAL
+if (!bridge || !config || !principal) throw new Error('Bridge CLI, config and principal environment are required')
+const result = spawnSync(process.execPath, [bridge, 'call', config, principal, 'software_run', JSON.stringify({ project: manifest.project, binding: manifest.binding, operation, revision: manifest.revision, input: JSON.parse(input) })], { encoding: 'utf8', maxBuffer: 300000, timeout: 620000 })
+if (result.error) throw result.error
+if (result.status !== 0) throw new Error(result.stderr.trim() || 'Bridge execution failed')
+process.stdout.write(result.stdout)
+`
+}

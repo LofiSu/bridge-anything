@@ -6,11 +6,12 @@ import { handleWebhook, type WebhookRoute } from '../channels/webhook.ts'
 import type { OAuthResource } from './oauth.ts'
 import type { Bridge } from '../core/bridge.ts'
 import type { ExportService } from '../archive/export.ts'
+import type { SoftwareService } from '../software/service.ts'
 import { createMcpServer } from './server.ts'
 
 const digest = (token: string) => createHash('sha256').update(token).digest()
 
-export async function startHttp(bridge: Bridge, credentials: ReadonlyMap<string, string>, port: number, webhooks: ReadonlyMap<string, WebhookRoute> = new Map(), oauth?: OAuthResource, archive?: ExportService) {
+export async function startHttp(bridge: Bridge, credentials: ReadonlyMap<string, string>, port: number, webhooks: ReadonlyMap<string, WebhookRoute> = new Map(), oauth?: OAuthResource, archive?: ExportService, software?: SoftwareService) {
   const entries = [...credentials].map(([token, principal]) => ({ digest: digest(token), principal }))
   const http = createServer({ requestTimeout: 15_000, headersTimeout: 10_000 }, async (req, res) => {
     const host = `127.0.0.1:${(http.address() as AddressInfo).port}`
@@ -46,7 +47,7 @@ export async function startHttp(bridge: Bridge, credentials: ReadonlyMap<string,
       res.writeHead(401, { 'WWW-Authenticate': challenge }).end()
       return
     }
-    const mcp = createMcpServer(bridge, principal, archive)
+    const mcp = createMcpServer(bridge, principal, archive, software)
     const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true })
     res.once('close', () => { void mcp.close().catch(() => {}) })
     try {
