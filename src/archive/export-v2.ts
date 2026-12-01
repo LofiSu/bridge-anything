@@ -3,6 +3,7 @@ import { realpathSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { ArchiveChunkStore, type ChunkScope } from './chunk-store.ts'
 import { piInventory, piRecords, type PiInventory } from './catalog-native-producer.ts'
+import { geminiInventory, geminiRecords, geminiAdapterVersion, type GeminiInventory } from './catalog-gemini-producer.ts'
 import { ArchiveStore } from './store.ts'
 import { CatalogAttachmentStore } from './catalog-attachments.ts'
 import { legacyAdapterVersion, legacyRecords } from './catalog-legacy-producer.ts'
@@ -35,15 +36,17 @@ export class ExportV2Service {
   }
   private source(principal: string, project: string, id: string) {
     const resolved = this.configured(principal,project,id)
-    if (!('root' in resolved.source) || resolved.source.kind !== 'pi') throw new Error('v2 source format unavailable: pi only')
-    return { root: resolved.source.root, scope: resolved.scope }
+    if (!('root' in resolved.source) || (resolved.source.kind !== 'pi' && resolved.source.kind !== 'gemini-cli')) throw new Error('v2 source format unavailable')
+    return { root: resolved.source.root, kind:resolved.source.kind, scope: resolved.scope }
   }
   sources(principal: string, project: string, limit = 20, cursor?: string) {
     if (this.grants[principal]?.includes(project) !== true) throw new Error('forbidden')
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new Error('invalid v2 source limit')
-    const sources = this.legacy.sources(principal, project).filter(source => source.kind === 'pi')
-      .map(source => ({id:source.id,kind:'pi',format:'pi-v3-jsonl',verification:'native-format-fixture',
-        history:true,raw:'normalized-credential-filtered',attachments:false,maxFileBytes:1024*1024}))
+    const sources = this.legacy.sources(principal, project).filter(source => source.kind === 'pi' || source.kind === 'gemini-cli')
+      .map(source => source.kind==='pi'?({id:source.id,kind:'pi',format:'pi-v3-jsonl',verification:'native-format-fixture',
+        history:true,raw:'normalized-credential-filtered',attachments:false,maxFileBytes:1024*1024}):
+        ({id:source.id,kind:'gemini-cli',format:'legacy-json-and-jsonl',verification:'pinned-official-fixture',
+          history:true,raw:'physical-events-normalized-credential-filtered',attachments:'declared-inline-only',maxFileBytes:128*1024*1024}))
       .sort((a,b)=>a.id.localeCompare(b.id))
     const binding=createHash('sha256').update(JSON.stringify([principal,project,sources.map(source=>source.id)])).digest('hex')
     let offset=0
@@ -118,13 +121,14 @@ export class ExportV2Service {
   async run(principal: string, project: string, source: string, limit = 1, job?: string, token?: string, signal?: AbortSignal): Promise<{status:Receipt;nextPosition:number|null}> {
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 10 || (job === undefined) !== (token === undefined)) throw new Error('invalid v2 export request')
     const resolved = this.source(principal, project, source)
-    let inventory: PiInventory
-    try { inventory = piInventory(resolved.root) }
-    catch { throw new Error('v2 Pi source inventory unavailable or unsafe') }
+    let inventory: PiInventory|GeminiInventory
+    try { inventory = resolved.kind==='pi'?piInventory(resolved.root):geminiInventory(resolved.root) }
+    catch { throw new Error('v2 source inventory unavailable or unsafe') }
+    const version=resolved.kind==='pi'?adapterVersion:geminiAdapterVersion
     const scope = resolved.scope
     let receipt: Receipt, start = 0
     if (job !== undefined) {
-      const resumed = await this.catalog.command(scope, { type:'resume', job, token:token!, sourceFingerprint:inventory.fingerprint, adapterVersion }, { signal })
+      const resumed = await this.catalog.command(scope, { type:'resume', job, token:token!, sourceFingerprint:inventory.fingerprint, adapterVersion:version }, { signal })
       receipt = resumed.status
       const position = resumed.checkpoint?.position
       if (position === 'done') start = inventory.files.length
@@ -133,16 +137,17 @@ export class ExportV2Service {
       if (!Number.isSafeInteger(start) || start < 0 || start > inventory.files.length) throw new Error('invalid v2 producer checkpoint')
     } else {
       receipt = await this.catalog.command(scope, { type:'begin', sourceFingerprint:inventory.fingerprint,
-        adapterVersion, startPosition:'0', manifest:{history:true,raw:true,attachments:true} }, { signal })
+        adapterVersion:version, startPosition:'0', manifest:{history:true,raw:true,attachments:true} }, { signal })
       if (receipt.state === 'preparing') {
-        const resumed = await this.catalog.command(scope, { type:'resume', job:receipt.job, token:receipt.resume!, sourceFingerprint:inventory.fingerprint, adapterVersion }, { signal })
+        const resumed = await this.catalog.command(scope, { type:'resume', job:receipt.job, token:receipt.resume!, sourceFingerprint:inventory.fingerprint, adapterVersion:version }, { signal })
         receipt = resumed.status
       }
     }
     const end = Math.min(inventory.files.length, start + limit)
     if (start < end || (inventory.files.length === 0 && receipt.checkpoint === 0)) {
       receipt = await this.catalog.stage(scope, receipt.job,
-        piRecords(resolved.root, inventory, start, end, scope, this.chunks, signal), { signal })
+        resolved.kind==='pi'?piRecords(resolved.root, inventory as PiInventory, start, end, scope, this.chunks, signal):
+          geminiRecords(resolved.root, inventory as GeminiInventory, start, end, scope, this.chunks, this.attachments, signal), { signal })
     }
     if (end === inventory.files.length) {
       if (!receipt.checkpoint) throw new Error('v2 inventory has no durable checkpoint')
