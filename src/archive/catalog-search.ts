@@ -87,7 +87,14 @@ export async function searchPublished(context:CatalogSearchContext,request:Searc
    if(match.hit){
     const item:SearchHit={conversation:conversation!.id,message:message.id,content:message.content,offsetCodeUnits:p[4]-query.text.length,...(message.latest===null?{}:{inLatestSource:message.latest===1})}
     const after:Progress=[1,3,p[2],p[3],0,0]
-    if(!fits(envelope(after,[...items,item]))){if(!items.length)fail('budget_exceeded');p=before;return finish()}
+    if(!fits(envelope(after,[...items,item]))){
+     p=before
+     // Earlier zero-hit messages can inflate this response's counters enough to
+     // exclude a hit that fits on a fresh page. Preserve that completed work and
+     // retry only this message; a lone unreturnable hit still fails explicitly.
+     if(!items.length&&(scannedRecords===1||!advanced()))fail('budget_exceeded')
+     return finish()
+    }
     items.push(item);p=after;hit=true;break
    }
   }

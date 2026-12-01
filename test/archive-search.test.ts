@@ -140,3 +140,14 @@ test('zero-hit scan shrinks progress to fit an available advancing response enve
  const tiny=await f.catalog.query(scope,{type:'search',text:'missing',scanBudgetBytes:2}),budget=Buffer.byteLength(JSON.stringify(tiny))
  let page=await f.catalog.query(scope,{type:'search',text:'missing',scanBudgetBytes:1048576,maxBytes:budget});if(page.scannedBytes===0){assert.ok(page.nextCursor);page=await f.catalog.query(scope,{type:'search',text:'missing',scanBudgetBytes:1048576,maxBytes:budget,cursor:page.nextCursor})}assert.equal(page.items.length,0);assert.ok(page.nextCursor);assert.ok(page.scannedBytes>0);assert.ok(Buffer.byteLength(JSON.stringify(page))<=budget)
 })
+test('earlier zero-hit records yield an advancing page when a later hit needs fresh response counters',async t=>{
+ const messages=Array.from({length:9},(_,i)=>({id:String(i),text:'x'}));messages.push({id:'hit',text:'hit'})
+ const f=await fixture([{conversation:'c',messages}]);t.after(()=>rmSync(f.root,{recursive:true,force:true}))
+ const baseline=await f.catalog.query(scope,{type:'search',text:'hit',limit:1});assert.equal(baseline.items.length,1);assert.equal(baseline.scannedRecords,10);assert.equal(baseline.scannedBytes,24)
+ // The same hit/cursor fits on its own: signatures/binding digests have fixed
+ // lengths, while a fresh response counts only this three-unit message.
+ const budget=Buffer.byteLength(JSON.stringify({...baseline,scannedBytes:6,scannedRecords:1}))
+ const first=await f.catalog.query(scope,{type:'search',text:'hit',limit:1,maxBytes:budget});assert.equal(first.items.length,0);assert.ok(first.nextCursor);assert.equal(first.scannedRecords,10);assert.equal(first.scannedBytes,24);assert.ok(Buffer.byteLength(JSON.stringify(first))<=budget)
+ const second=await f.catalog.query(scope,{type:'search',text:'hit',limit:1,maxBytes:budget,cursor:first.nextCursor});assert.equal(second.items.length,1);assert.equal(second.items[0]!.message,'hit');assert.equal(second.items[0]!.offsetCodeUnits,0);assert.equal(second.scannedRecords,1);assert.equal(second.scannedBytes,6);assert.notEqual(second.nextCursor,first.nextCursor);assert.ok(Buffer.byteLength(JSON.stringify(second))<=budget)
+ const end=await f.catalog.query(scope,{type:'search',text:'hit',limit:1,maxBytes:budget,cursor:second.nextCursor!});assert.equal(end.items.length,0);assert.equal(end.nextCursor,null)
+})
