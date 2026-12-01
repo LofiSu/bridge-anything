@@ -158,3 +158,21 @@ test('snapshot cleans a progress callback failure without exposing callback diag
     assert.deepEqual(readdirSync(f.work), [])
   } finally { f.close() }
 })
+
+test('default OS temporary-directory aliases are canonicalized but explicit temporary and source links stay forbidden', async () => {
+  const f = fixture(false)
+  const alias = join(f.base, 'os-temp-alias')
+  symlinkSync(f.work, alias)
+  try {
+    const { spawnSync } = await import('node:child_process')
+    const moduleUrl = new URL('../src/archive/sqlite-snapshot.ts', import.meta.url).href
+    const script = `import {snapshotDatabase} from ${JSON.stringify(moduleUrl)}; const value = await snapshotDatabase(process.argv[1], 'state.db'); await value.dispose(); console.log('default-alias-ok')`
+    const child = spawnSync(process.execPath, ['--input-type=module', '-e', script, f.source], { env: { ...process.env, TMPDIR: alias, TMP: alias, TEMP: alias }, encoding: 'utf8', timeout: 10_000 })
+    assert.equal(child.status, 0, child.stderr)
+    assert.match(child.stdout, /default-alias-ok/)
+    assert.deepEqual(readdirSync(f.work), [])
+    await assert.rejects(snapshotDatabase(f.source, 'state.db', { temporaryRoot: alias }), /unsafe/)
+    const sourceAlias = join(f.base, 'source-alias'); symlinkSync(f.source, sourceAlias)
+    await assert.rejects(snapshotDatabase(sourceAlias, 'state.db', { temporaryRoot: f.work }), /unsafe/)
+  } finally { f.close() }
+})

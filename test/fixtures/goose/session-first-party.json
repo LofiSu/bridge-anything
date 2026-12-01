@@ -1,0 +1,84 @@
+{
+            "id": "20260101_1",
+            "name": "Shared chat",
+            "working_dir": "/tmp/test",
+            "created_at": "2026-01-01T00:00:00Z",
+            "updated_at": "2026-01-01T00:00:00Z",
+            "goose_mode": "approve",
+            "extension_data": {},
+            "message_count": 5,
+            "conversation": [
+                {
+                    "role": "user",
+                    "created": 1767225600,
+                    "metadata": { "userVisible": true, "agentVisible": true },
+                    "content": [{ "type": "text", "text": "hello" }]
+                },
+                {
+                    "role": "assistant",
+                    "created": 1767225601,
+                    "metadata": { "userVisible": true, "agentVisible": true },
+                    "content": [
+                        {
+                            "type": "toolRequest",
+                            "id": "approved",
+                            "toolCall": {
+                                "status": "success",
+                                "value": { "name": "shell", "arguments": { "command": "id" } }
+                            },
+                            "_meta": {
+                                "goose.executable": true,
+                                "goose.toolSummary.title": "Run id"
+                            }
+                        },
+                        {
+                            "type": "toolRequest",
+                            "id": "answered",
+                            "toolCall": {
+                                "status": "success",
+                                "value": { "name": "shell", "arguments": { "command": "true" } }
+                            },
+                            "_meta": { "goose.executable": false }
+                        }
+                    ]
+                },
+                {
+                    "role": "assistant",
+                    "created": 1767225602,
+                    "metadata": { "userVisible": true, "agentVisible": false },
+                    "content": [{
+                        "type": "actionRequired",
+                        "data": {
+                            "actionType": "toolConfirmation",
+                            "id": "answered",
+                            "toolName": "shell",
+                            "arguments": { "command": "true" },
+                            "prompt": null
+                        }
+                    }]
+                },
+                {
+                    "role": "user",
+                    "created": 1767225603,
+                    "metadata": { "userVisible": false, "agentVisible": false },
+                    "content": [{
+                        "type": "actionRequired",
+                        "data": {
+                            "actionType": "toolConfirmationResponse",
+                            "id": "answered",
+                            "permission": "always_allow"
+                        }
+                    }]
+                },
+                {
+                    "role": "user",
+                    "created": 1767225604,
+                    "metadata": {
+                        "userVisible": false,
+                        "agentVisible": false,
+                        "operations": { "tool_approval": { "seen": ["approved"] } }
+                    },
+                    "content": []
+                }
+            ]
+        }
