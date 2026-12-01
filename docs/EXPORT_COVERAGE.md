@@ -30,8 +30,12 @@ Gemini CLI chat roots. It replays native `$set`, `$patch`, `orderIds`, and
 `$rewindTo` records in physical event order, publishes active messages, and
 seals the physical event stream separately as raw provenance. Inline media in
 declared message parts is copied to the private attachment store; `fileData`
-URIs are recorded as references and never fetched. The bounded scanner rejects
-symlinks and changed source files. JSONL is preferred when a migration leaves
+URIs are recorded as references and never fetched. The bounded scanner admits
+native `session-<timestamp>-<id>.json[l]` files at the selected chats root and
+sanitized subagent files one directory below it. It skips unrelated JSON before
+reading it, rejects symlinks in every configured root component, and rejects
+changed source files. Use a canonical root path if an OS temporary-directory
+alias is a symlink. JSONL is preferred when a migration leaves
 both formats for the same project and session. A pinned first-party 56 MB legacy
 fixture yielded 1,472 messages under a 96 MiB V8 heap cap, with matching text
 and raw page hashes. This is fixture verification, not a live Gemini installation

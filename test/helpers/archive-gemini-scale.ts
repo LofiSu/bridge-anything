@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdtempSync,mkdirSync,rmSync,createReadStream } from 'node:fs'
+import { mkdtempSync,mkdirSync,rmSync,createReadStream,linkSync,realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ExportService } from '../../src/archive/export.ts'
@@ -10,9 +10,11 @@ const fixture='/private/tmp/gemini-export-pinned-evidence/memory-tests/large-cha
 const fixtureSha='78908b3159fd6662d25a0430da9b89d1b041ce5a123839680420b0df5b99af41'
 const expectedIds='a9fca99cf121db5833ed074835bf9f011f62f5a12e9fdee54af4332387901978'
 const expectedText='5a88dce2cf93a8950dbc418273c3aa1bbfb603236415c4033244320efce78df8'
-const fixtureRoot='/private/tmp/gemini-export-pinned-evidence/memory-tests'
-const root=mkdtempSync(join(tmpdir(),'bridge-gemini-scale-')),archive=join(root,'archive')
+const root=realpathSync(mkdtempSync(join(tmpdir(),'bridge-gemini-scale-'))),archive=join(root,'archive')
 mkdirSync(archive,{mode:0o700})
+const fixtureRoot=join(root,'chats')
+mkdirSync(fixtureRoot)
+linkSync(fixture,join(fixtureRoot,'session-2026-01-01T00-00-12345678.json'))
 let peak=0
 const timer=setInterval(()=>{peak=Math.max(peak,process.memoryUsage().heapUsed)},50)
 try{

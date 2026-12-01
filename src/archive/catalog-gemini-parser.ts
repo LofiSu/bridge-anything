@@ -16,10 +16,10 @@ const id=(x:unknown):string=>typeof x==='string'&&x.length>0&&x.length<=4096&&!x
 export type GeminiFile={path:string;relative:string;size:number;digest:string;format:'json'|'jsonl';parent?:string}
 export type GeminiInventory={files:readonly GeminiFile[];fingerprint:string}
 function root(root:string){
- if(lstatSync(resolve(root)).isSymbolicLink())invalid('source link')
- const base=realpathSync(root)
- let at=base
+ const configured=resolve(root)
+ let at=configured
  for(;;){const stat=lstatSync(at);if(stat.isSymbolicLink())invalid('source link');if(at===resolve(at,'..'))break;at=resolve(at,'..')}
+ const base=realpathSync(configured)
  if(!lstatSync(base).isDirectory())invalid('source root')
  return base
 }
@@ -58,11 +58,13 @@ export function geminiInventory(configuredRoot:string):GeminiInventory{
    if(entry.isSymbolicLink())invalid('source link')
    if(entry.isDirectory()){walk(path,depth+1);continue}
    if(!entry.isFile())continue
-   if(!/\.jsonl?$/.test(entry.name))continue
+   const rel=relative(base,path),parts=rel.split(sep)
+   const main=parts.length===1&&/^session-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-(?:\d+-)?[A-Za-z0-9_-]{8}\.jsonl?$/.test(entry.name)
+   const child=parts.length===2&&/^[A-Za-z0-9_-]{8,128}$/.test(parts[0]!)&&/^[A-Za-z0-9_-]{8,128}\.jsonl?$/.test(entry.name)
+   if(!main&&!child)continue
    const stat=lstatSync(path)
    if(stat.size>maxFileBytes||files.length>=maxFiles||bytes+stat.size>maxInventoryBytes)invalid('source inventory')
    bytes+=stat.size
-   const rel=relative(base,path),parts=rel.split(sep)
    const format=entry.name.endsWith('.jsonl')?'jsonl':'json'
    files.push({path,relative:rel,size:stat.size,digest:fileHash(path),format,parent:parts.length>1?parts.at(-2):undefined})
   }
