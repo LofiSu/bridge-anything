@@ -97,7 +97,8 @@ export class ExportService {
     const { source, key } = this.source(principal, project, id)
     validLimit(limit, 10)
     if (!('root' in source)) throw new Error('remote source requires asynchronous export')
-    if (source.kind === 'goose' || source.kind === 'hermes' || source.kind === 'opencode' || source.kind === 'cline-classic' || source.kind === 'cline-sdk') throw new Error('source requires versioned export')
+    if (source.kind === 'goose' || source.kind === 'hermes' || source.kind === 'opencode') throw new Error('source requires asynchronous export')
+    if (source.kind === 'cline-classic' || source.kind === 'cline-sdk') throw new Error('source requires versioned export')
     let files
     try { files = nativeFiles(source.root, source.kind) } catch { throw new Error('source inventory unavailable or unsafe') }
     const binding = hash([project, key, files.map(({ relative, size, modified }) => [relative, size, modified])])

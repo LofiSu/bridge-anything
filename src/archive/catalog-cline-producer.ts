@@ -76,14 +76,18 @@ export async function* clineRecords(root:string,inventory:ClineInventory,start:n
   catch(error){if(error instanceof SyntaxError||error instanceof Error&&error.message.startsWith('invalid')){historyById=new Map();historyInvalid=true}else throw error}
  }
  if(historyInvalid&&start===0)yield {type:'failure',code:'invalid_cline_index',record:'state/taskHistory.json'}
+ if(start===0&&inventory.kind==='cline-classic'){
+  const present=new Set(inventory.entries.map(entry=>entry.id))
+  for(const key of historyById.keys())if(!present.has(key))yield {type:'failure',code:'missing_cline_task',record:key}
+ }
  for(let i=start;i<end;i++){
-  signal?.throwIfAborted();const entry=inventory.entries[i]!;let manifest:Record<string,unknown>|undefined,body:Record<string,unknown>[]|undefined,api:unknown,compaction:unknown,title=entry.id,kind=inventory.kind
+  signal?.throwIfAborted();const entry=inventory.entries[i]!;let manifest:Record<string,unknown>|undefined,body:Record<string,unknown>[]|undefined,api:unknown,compaction:unknown,payload:Record<string,unknown>|undefined,title=entry.id,kind=inventory.kind
   try{
    const get=(suffix:string)=>entry.files.find(f=>f.relative.endsWith(suffix))
    if(kind==='cline-sdk'){
     const m=get(`/${entry.id}.json`),b=get(`/${entry.id}.messages.json`),c=get(`/${entry.id}.compaction.json`)
     if(!m||!b)throw new Error('missing SDK manifest or transcript')
-    manifest=obj(read(m));const payload=obj(read(b));if(manifest.version!==1||payload.version!==1||id(manifest.session_id)!==entry.id||id(payload.sessionId)!==entry.id||!Array.isArray(payload.messages))throw new Error('invalid SDK session')
+    manifest=obj(read(m));payload=obj(read(b));if(manifest.version!==1||payload.version!==1||id(manifest.session_id)!==entry.id||id(payload.sessionId)!==entry.id||!Array.isArray(payload.messages))throw new Error('invalid SDK session')
     body=payload.messages.map(obj);if(c){const state=obj(read(c));if(state.version!==1||id(state.sessionId)!==entry.id)throw new Error('invalid SDK compaction');compaction=state}
     const metadata=manifest.metadata;if(metadata&&typeof metadata==='object'&&!Array.isArray(metadata)&&typeof (metadata as Record<string,unknown>).title==='string')title=text((metadata as Record<string,unknown>).title,4096)
    }else{
@@ -96,17 +100,16 @@ export async function* clineRecords(root:string,inventory:ClineInventory,start:n
    const ids=new Set<string>();for(let j=0;j<body.length;j++){const value=body[j]!,key=kind==='cline-sdk'&&value.id!==undefined?id(value.id):`${kind==='cline-sdk'?'ordinal':'ui'}:${j}`;if(ids.has(key))throw new Error('duplicate Cline message ID');ids.add(key);timestamp(value.ts);if(kind==='cline-sdk'){
     if(!['user','assistant','system','tool'].includes(id(value.role)))throw new Error('invalid Cline role')
     const blocks=sdkProjection(value).blocks
-    for(const block of blocks){if(block.type==='image'&&typeof block.data==='string')strictBase64(block.data);if(block.type==='file'&&typeof block.content==='string')text(block.content)}
+    for(const block of blocks)if(block.type==='file'&&typeof block.content==='string')text(block.content)
    }else{
     if(!['ask','say'].includes(id(value.type)))throw new Error('invalid Cline message type')
     if(value.ask!==undefined&&typeof value.ask!=='string'||value.say!==undefined&&typeof value.say!=='string')throw new Error('invalid Cline message subtype')
-    if(Array.isArray(value.images))for(const image of value.images)if(typeof image==='string'&&image.startsWith('data:')){const comma=image.indexOf(',');if(comma<0)throw new Error('invalid Cline image');strictBase64(image.slice(comma+1))}
    }}
   }catch(error){if(error instanceof SyntaxError||error instanceof TypeError||error instanceof RangeError||error instanceof Error&&/^(invalid|missing|duplicate|Cline message count)/.test(error.message)){
     yield {type:'failure',code:'invalid_cline_record',record:entry.id};yield {type:'checkpoint',position:String(i+1),sourceFingerprint:inventory.fingerprint,inventoryComplete:i+1===inventory.entries.length};continue
    }throw error}
   // Seal complete source payload and all message bytes before accepting metadata.
-  const conversationRaw=await raw(chunks,scope,{format:kind,manifest,historyItem:historyById.get(entry.id),apiConversationHistory:api,compaction,provenance:{ui:'ordered-native-view',api:'distinct-raw-view',compaction:'sidecar'}},signal)
+  const conversationRaw=await raw(chunks,scope,{format:kind,manifest,transcript:payload,historyItem:historyById.get(entry.id),apiConversationHistory:api,compaction,provenance:{ui:'ordered-native-view',api:'distinct-raw-view',compaction:'sidecar'}},signal)
   const sealed:{id:string;role:string;timestamp:string|null;content:string;raw:string;attachments:ExistingAttachment[]}[]=[]
   for(let j=0;j<body!.length;j++){
    signal?.throwIfAborted();const value=body![j]!,key=kind==='cline-sdk'&&value.id!==undefined?id(value.id):`${kind==='cline-sdk'?'ordinal':'ui'}:${j}`

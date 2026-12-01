@@ -21,7 +21,7 @@ test('SDK manifest and ordered blocks export with embedded bytes, raw, offline q
   {id:'m2',role:'assistant',ts:1000,content:[{type:'tool_use',id:'call-1',name:'read_file',input:{path:'/x'}},{type:'tool_result',tool_use_id:'call-1',content:'done'}]},
  ]
  writeFileSync(join(dir,`${sid}.json`),JSON.stringify({version:1,session_id:sid,messages_path:'/untrusted/no-read',metadata:{title:'Cline SDK'}}))
- writeFileSync(join(dir,`${sid}.messages.json`),JSON.stringify({version:1,sessionId:sid,messages}))
+ writeFileSync(join(dir,`${sid}.messages.json`),JSON.stringify({version:1,sessionId:sid,agent:'agent-unique-marker',system_prompt:'system-unique-marker',messages}))
  writeFileSync(join(dir,`${sid}.compaction.json`),JSON.stringify({version:1,sessionId:sid,messages:[{role:'user',content:'summary'}]}))
  const result=await f.v2.run('owner','demo','cline');assert.equal(result.status.state,'published');assert.equal(result.status.completeness,'complete')
  const listed=await f.v2.query('reader','demo','cline',{type:'list'});assert.equal(listed.items[0]?.id,sid);assert.equal(listed.items[0]?.title,'Cline SDK')
@@ -29,6 +29,7 @@ test('SDK manifest and ordered blocks export with embedded bytes, raw, offline q
  assert.equal(records.items[0]?.attachments[0]?.sha256,hash(image));assert.equal(records.items[0]?.attachments[1]?.sha256,hash(Buffer.from('file bytes')))
  const text=await f.v2.query('reader','demo','cline',{type:'text',conversation:sid,message:'m1'});assert.equal(text.content,'hello')
  const raw=await f.v2.query('reader','demo','cline',{type:'raw',conversation:sid,message:'m2'});assert.match(Buffer.from(raw.data,'base64').toString(),/tool_use/)
+ const container=await f.v2.query('reader','demo','cline',{type:'raw',conversation:sid});assert.match(Buffer.from(container.data,'base64').toString(),/agent-unique-marker/)
  assert.ok(f.v2.attachments.verify({principal:'reader',project:'demo',source:f.legacy.configuredSource('reader','demo','cline').key},records.items[0]!.attachments[0]!))
  assert.rejects(f.v2.query('outsider','demo','cline',{type:'list'}),/forbidden/)
  const reopened=new ExportV2Service(f.archive,f.legacy,f.grants);assert.equal((await reopened.query('reader','demo','cline',{type:'list'})).items[0]?.id,sid)
@@ -52,19 +53,29 @@ test('two SDK sessions checkpoint and resume without duplication; malformed sour
  const listed=await f.v2.query('reader','demo','cline',{type:'list'});assert.deepEqual(listed.items.map(x=>x.id),['a'])
  const facts=await f.v2.query('owner','demo','cline',{type:'facts',job:second.status.job,kind:'failure'});assert.equal(facts.items[0]?.code,'invalid_cline_record')
 })
-test('invalid role and embedded image are recorded per session without publishing their messages',async()=>{
+test('invalid role fails its session while malformed media retains transcript and reports missing attachment',async()=>{
  const f=setup('cline-sdk')
- for(const [sid,message] of [['bad-role',{id:'m',role:'alien',content:'text'}],['bad-image',{id:'m',role:'user',content:[{type:'image',mediaType:'image/png',data:'%%%'}]}]] as const){
+ for(const [sid,message] of [['bad-role',{id:'m',role:'alien',content:'text'}],['bad-image',{id:'m',role:'user',content:[{type:'text',text:'valuable transcript'},{type:'image',mediaType:'image/png',data:'%%%'}]}]] as const){
   const dir=join(f.history,sid);mkdirSync(dir)
   writeFileSync(join(dir,`${sid}.json`),JSON.stringify({version:1,session_id:sid}))
   writeFileSync(join(dir,`${sid}.messages.json`),JSON.stringify({version:1,sessionId:sid,messages:[message]}))
  }
  const result=await f.v2.run('owner','demo','cline',10)
  assert.equal(result.status.completeness,'partial')
- assert.deepEqual((await f.v2.query('owner','demo','cline',{type:'list'})).items,[])
+ assert.deepEqual((await f.v2.query('owner','demo','cline',{type:'list'})).items.map(x=>x.id),['bad-image'])
+ assert.equal((await f.v2.query('owner','demo','cline',{type:'text',conversation:'bad-image',message:'m'})).content,'valuable transcript')
  const facts=await f.v2.query('owner','demo','cline',{type:'facts',job:result.status.job,kind:'failure'})
- assert.equal(facts.items.length,2)
+ assert.equal(facts.items.length,1)
  assert.ok(facts.items.every(fact=>fact.code==='invalid_cline_record'))
+ assert.equal((await f.v2.query('owner','demo','cline',{type:'facts',job:result.status.job,kind:'missing'})).items.length,1)
+})
+test('classic history index without task files is an explicit partial export',async()=>{
+ const f=setup('cline-classic');mkdirSync(join(f.history,'tasks'));mkdirSync(join(f.history,'state'))
+ writeFileSync(join(f.history,'state','taskHistory.json'),JSON.stringify([{id:'index-only',task:'Known history'}]))
+ const result=await f.v2.run('owner','demo','cline')
+ assert.equal(result.status.completeness,'partial')
+ const facts=await f.v2.query('owner','demo','cline',{type:'facts',job:result.status.job,kind:'failure'})
+ assert.ok(facts.items.some(x=>x.record==='index-only'))
 })
 test('resume refuses a changed source inventory',async()=>{
  const f=setup('cline-sdk')
