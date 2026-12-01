@@ -171,6 +171,12 @@ async function main(args: string[]): Promise<void> {
     const client = new Client({ name: 'bridge-anything-cli', version: '1' })
     const server = createMcpServer(bridge, principal!, archive, software)
     const [local, remote] = InMemoryTransport.createLinkedPair()
+    const cancellation = new AbortController()
+    const stop = () => cancellation.abort()
+    if (isCall) {
+      process.once('SIGINT', stop)
+      process.once('SIGTERM', stop)
+    }
     try {
       await server.connect(remote)
       await client.connect(local)
@@ -186,13 +192,15 @@ async function main(args: string[]): Promise<void> {
         for await (const chunk of process.stdin) json += chunk
       }
       const args = z.record(z.string(), z.unknown()).parse(JSON.parse(json))
-      const result = CallToolResultSchema.parse(await client.callTool({ name, arguments: args }, CallToolResultSchema, { timeout: name === 'export_run' ? 86_400_000 : name === 'software_run' ? 620_000 : 60_000 }))
+      const result = CallToolResultSchema.parse(await client.callTool({ name, arguments: args }, CallToolResultSchema, { signal: cancellation.signal, timeout: name === 'export_run' ? 86_400_000 : name === 'software_run' ? 620_000 : 60_000 }))
       if (result.isError) {
         const detail = result.content.find(item => item.type === 'text')
         throw new Error(detail?.text ?? 'Bridge tool call failed')
       }
       console.log(JSON.stringify(result.structuredContent))
     } finally {
+      process.off('SIGINT', stop)
+      process.off('SIGTERM', stop)
       try {
         await Promise.allSettled([client.close(), server.close()])
       } finally {

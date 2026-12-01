@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
@@ -35,12 +35,14 @@ function fixture() {
       { id: 'flood', description: 'Produce bounded output failure', effect: 'read', input: {}, args: [{ literal: '-e' }, { literal: 'process.stdout.write("x".repeat(50000))' }], output: 'text' },
       { id: 'wait', description: 'Wait for cancellation', effect: 'read', input: {}, args: [{ literal: '-e' }, { literal: 'setTimeout(() => process.stdout.write("done"), 30000)' }], output: 'text' },
       { id: 'invalid-text', description: 'Emit invalid UTF-8', effect: 'read', input: {}, args: [{ literal: '-e' }, { literal: 'process.stdout.write(Buffer.from([0xff]))' }], output: 'text' },
+      { id: 'bom-text', description: 'Preserve UTF-8 BOM', effect: 'read', input: {}, args: [{ literal: '-e' }, { literal: 'process.stdout.write(Buffer.from([0xef,0xbb,0xbf,0x61]))' }], output: 'text' },
+      { id: 'signed', description: 'Print signed integer', effect: 'read', input: { count: { type: 'integer', min: -10, max: 10 } }, args: [{ literal: '-e' }, { literal: 'process.stdout.write(process.argv[1])' }, { literal: '--' }, { field: 'count' }], output: 'text' },
     ] },
   ]
   const env = { PATH: '/usr/bin:/bin', HOME: repo }
   const bindings: BackendBinding[] = [
-    { id: 'git-local', project: 'p', software: 'git-fixture', revision: 'v1', command: git, cwd: repo, operations: ['hash', 'archive'], timeoutMs: 10000, outputBytes: 32768, env },
-    { id: 'echo-local', project: 'p', software: 'echo-fixture', revision: 'v1', command: process.execPath, cwd: repo, operations: ['echo', 'flood', 'wait', 'invalid-text'], timeoutMs: 10000, outputBytes: 32768, env },
+    { id: 'git-local', project: 'p', software: 'git-fixture', revision: 'v1', command: git, cwd: repo, operations: ['hash', 'archive'], timeoutMs: 10000, outputBytes: 18000, env },
+    { id: 'echo-local', project: 'p', software: 'echo-fixture', revision: 'v1', command: process.execPath, cwd: repo, operations: ['echo', 'flood', 'wait', 'invalid-text', 'bom-text', 'signed'], timeoutMs: 10000, outputBytes: 18000, env },
   ]
   return { root, repo, output, specs, bindings }
 }
@@ -74,6 +76,10 @@ test('native software runs real Git, generated CLI and independent backend', asy
   await assert.rejects(service.run('owner', 'p', 'echo-local', 'echo', 'v1', { content: '\ud800' }), /invalid software input value/)
   await assert.rejects(service.run('owner', 'p', 'echo-local', 'flood', 'v1', {}), /output limit exceeded/)
   await assert.rejects(service.run('owner', 'p', 'echo-local', 'invalid-text', 'v1', {}), /invalid UTF-8/)
+  const bom = await service.run('owner', 'p', 'echo-local', 'bom-text', 'v1', {})
+  assert.equal(bom.output, '\ufeffa')
+  assert.equal(Buffer.byteLength(bom.output), bom.bytes)
+  assert.equal((await service.run('owner', 'p', 'echo-local', 'signed', 'v1', { count: -1 })).output, '-1')
   const controller = new AbortController()
   const pending = service.run('owner', 'p', 'echo-local', 'wait', 'v1', {}, controller.signal)
   controller.abort()
@@ -108,6 +114,73 @@ test('native software runs real Git, generated CLI and independent backend', asy
     assert.deepEqual(manifest.operations.map((operation: { id: string }) => operation.id), ['hash', 'archive'])
   } finally {
     await Promise.allSettled([client.close(), server.close()]); bridge.close()
+  }
+})
+
+test('artifact identities are bounded and distinguish ambiguous identifier tuples', () => {
+  const f = fixture()
+  const makeSpec = (id: string, revision = 'v1'): SoftwareSpec => ({ id, revision, title: 'Artifact', operations: [{ id: 'x', description: 'X', effect: 'read', input: {}, args: [], output: 'text' }] })
+  const makeBinding = (id: string, software: string, revision = 'v1'): BackendBinding => ({ id, project: 'p', software, revision, command: git, cwd: f.repo, operations: ['x'], timeoutMs: 1000, outputBytes: 1000, env: {} })
+  const long = 'a'.repeat(128), longBinding = 'b'.repeat(128), longRevision = 'r'.repeat(128)
+  const service = new SoftwareService([makeSpec('a-b'), makeSpec('a'), makeSpec(long, longRevision)], [makeBinding('c', 'a-b'), makeBinding('b-c', 'a'), makeBinding(longBinding, long, longRevision)], { owner: ['p'] }, f.output)
+  const first = service.generate('owner', 'p', 'c')
+  const second = service.generate('owner', 'p', 'b-c')
+  const third = service.generate('owner', 'p', longBinding)
+  assert.notEqual(first.path, second.path)
+  assert.ok(Buffer.byteLength(third.path.split('/').at(-1)!) <= 255)
+  assert.deepEqual(service.generate('owner', 'p', longBinding), third)
+})
+
+test('accepted output limits fit worst-case duplicated response envelope before execution', () => {
+  const f = fixture()
+  const text: SoftwareSpec = { id: 'wide', revision: 'v1', title: 'Wide', operations: [{ id: 'text', description: 'Text', effect: 'read', input: {}, args: [], output: 'text' }] }
+  const binary: SoftwareSpec = { id: 'binary', revision: 'v1', title: 'Binary', operations: [{ id: 'data', description: 'Data', effect: 'read', input: {}, args: [], output: 'base64' }] }
+  const binding = (software: string, bytes: number): BackendBinding => ({ id: `${software}-local`, project: 'p', software, revision: 'v1', command: git, cwd: f.repo, operations: [software === 'wide' ? 'text' : 'data'], timeoutMs: 1000, outputBytes: bytes, env: {} })
+  assert.throws(() => new SoftwareService([text], [binding('wide', 32768)], { owner: ['p'] }), /response budget/)
+  assert.throws(() => new SoftwareService([binary], [binding('binary', 100000)], { owner: ['p'] }), /response budget/)
+})
+
+test('successful backend leader cannot leave same-group descendant effects running', async () => {
+  if (process.platform === 'win32') return
+  const f = fixture(), marker = join(f.root, 'success-descendant')
+  const childCode = `setTimeout(() => require('fs').writeFileSync(${JSON.stringify(marker)}, 'late'), 700)`
+  const parentCode = `require('child_process').spawn(process.execPath,['-e',${JSON.stringify(childCode)}],{stdio:'ignore'}).unref()`
+  const spec: SoftwareSpec = { id: 'success-tree', revision: 'v1', title: 'Tree', operations: [{ id: 'run', description: 'Spawn descendant', effect: 'write', input: {}, args: [{ literal: '-e' }, { literal: parentCode }], output: 'text' }] }
+  const binding: BackendBinding = { id: 'success-tree-local', project: 'p', software: 'success-tree', revision: 'v1', command: process.execPath, cwd: f.repo, operations: ['run'], timeoutMs: 2000, outputBytes: 1024, env: { PATH: '/usr/bin:/bin' } }
+  await new SoftwareService([spec], [binding], { owner: ['p'] }).run('owner', 'p', binding.id, 'run', 'v1', {})
+  await new Promise(resolve => setTimeout(resolve, 850))
+  assert.equal(existsSync(marker), false)
+})
+
+test('SIGINT on Bridge call and generated CLI cancels active software backend', async () => {
+  if (process.platform === 'win32') return
+  const f = fixture(), started = join(f.root, 'started'), effect = join(f.root, 'effect')
+  const code = `require('fs').writeFileSync(${JSON.stringify(started)}, 'started');setTimeout(() => require('fs').writeFileSync(${JSON.stringify(effect)}, 'late'), 700)`
+  const spec: SoftwareSpec = { id: 'interrupt', revision: 'v1', title: 'Interrupt', operations: [{ id: 'run', description: 'Cancel a backend', effect: 'write', input: {}, args: [{ literal: '-e' }, { literal: code }], output: 'text' }] }
+  const binding: BackendBinding = { id: 'interrupt-local', project: 'p', software: 'interrupt', revision: 'v1', command: process.execPath, cwd: f.repo, operations: ['run'], timeoutMs: 5000, outputBytes: 1000, env: {} }
+  const config = join(f.root, 'interrupt.json'), bridgeCli = resolve('src/cli.ts')
+  writeFileSync(config, JSON.stringify({ database: 'interrupt.sqlite', grants: { owner: ['p'] }, software: { outputRoot: f.output, specs: [spec], bindings: [{ ...binding, inheritEnv: [] }] } }))
+  const invocation = { project: 'p', binding: binding.id, operation: 'run', revision: 'v1', input: {} }
+  const generated = new SoftwareService([spec], [binding], { owner: ['p'] }, f.output).generate('owner', 'p', binding.id)
+  const runs = [
+    [bridgeCli, 'call', config, 'owner', 'software_run', JSON.stringify(invocation)],
+    [join(generated.path, 'cli.mjs'), 'run'],
+  ]
+  for (const args of runs) {
+    rmSync(started, { force: true }); rmSync(effect, { force: true })
+    const child = spawn(process.execPath, args, { cwd: f.root, env: { ...process.env, BRIDGE_ANYTHING_CLI: bridgeCli, BRIDGE_ANYTHING_CONFIG: config, BRIDGE_ANYTHING_PRINCIPAL: 'owner' }, stdio: 'ignore' })
+    try {
+      for (let i = 0; i < 200 && !existsSync(started); i++) await new Promise(resolve => setTimeout(resolve, 10))
+      assert.equal(existsSync(started), true, 'backend started')
+      child.kill('SIGINT')
+      const status = await Promise.race([
+        new Promise<number | null>(resolve => child.once('close', resolve)),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error('CLI did not exit after SIGINT')), 1500)),
+      ])
+      assert.notEqual(status, 0)
+      await new Promise(resolve => setTimeout(resolve, 850))
+      assert.equal(existsSync(effect), false, 'cancelled backend must not finish its delayed write')
+    } finally { child.kill('SIGKILL') }
   }
 })
 

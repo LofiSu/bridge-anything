@@ -72,8 +72,13 @@ export function validateCatalog(specs: SoftwareSpec[], bindings: BackendBinding[
     if (!spec || !binding.project || !isAbsolute(binding.command) || !isAbsolute(binding.cwd) || binding.operations.length > 256 || !Number.isSafeInteger(binding.timeoutMs) || binding.timeoutMs < 1 || binding.timeoutMs > 600000 || !Number.isSafeInteger(binding.outputBytes) || binding.outputBytes < 1 || binding.outputBytes > 262144) throw new Error('invalid software binding')
     unique(binding.operations)
     if (binding.operations.some(id => !spec.operations.some(operation => operation.id === id))) throw new Error('invalid software binding operation')
-    const textOutput = binding.operations.some(id => spec.operations.find(operation => operation.id === id)?.output === 'text')
-    if (binding.outputBytes > (textOutput ? 32768 : 190000)) throw new Error('software response budget exceeded')
+    for (const kind of new Set(binding.operations.map(id => spec.operations.find(operation => operation.id === id)!.output))) {
+      const count = binding.outputBytes
+      if (count > (kind === 'text' ? 26000 : 97500)) throw new Error('software response budget exceeded')
+      const output = kind === 'text' ? '\0'.repeat(count) : 'A'.repeat(4 * Math.ceil(count / 3))
+      const operation = binding.operations.filter(id => spec.operations.find(item => item.id === id)!.output === kind).sort((a, b) => b.length - a.length)[0]
+      if (wireBytes({ binding: binding.id, operation, revision: spec.revision, output, encoding: kind === 'text' ? 'utf8' : 'base64', sha256: '0'.repeat(64), bytes: count }) > wireLimit) throw new Error('software response budget exceeded')
+    }
   }
 }
 
@@ -137,7 +142,7 @@ export class SoftwareService {
     const args = operation.args.map((arg, index) => {
       if ('literal' in arg) return arg.literal
       const value = values[arg.field]
-      if (value.startsWith('-') && !operation.args.slice(0, index).some(previous => 'literal' in previous && previous.literal === '--')) throw new Error('software option-like input refused')
+      if (operation.input[arg.field].type === 'string' && value.startsWith('-') && !operation.args.slice(0, index).some(previous => 'literal' in previous && previous.literal === '--')) throw new Error('software option-like input refused')
       return value
     })
     if (args.length > 256 || args.reduce((count, arg) => count + Buffer.byteLength(arg), 0) > 65536) throw new Error('software argv too large')
@@ -145,7 +150,7 @@ export class SoftwareService {
     const bytes = await execute(binding, args, stdin, signal)
     let output: string
     if (operation.output === 'text') {
-      try { output = new TextDecoder('utf-8', { fatal: true }).decode(bytes) }
+      try { output = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes) }
       catch { throw new Error('software backend emitted invalid UTF-8 text') }
     } else output = bytes.toString('base64')
     const response = { binding: binding.id, operation: operation.id, revision: spec.revision, output, encoding: operation.output === 'text' ? 'utf8' : 'base64', sha256: createHash('sha256').update(bytes).digest('hex'), bytes: bytes.length }
@@ -158,7 +163,8 @@ export class SoftwareService {
     const root = resolve(this.outputRoot)
     const identity = outputRootIdentity(root)
     const recheck = () => { if (outputRootIdentity(root) !== identity) throw new Error('software output root changed') }
-    const directory = join(root, `${spec.id}-${binding.id}-${spec.revision}`)
+    const key = createHash('sha256').update(JSON.stringify([spec.id, binding.id, spec.revision])).digest('hex')
+    const directory = join(root, `software-${key}`)
     const manifest = { project, binding: binding.id, revision: spec.revision, title: spec.title, operations: spec.operations.filter(operation => binding.operations.includes(operation.id)).map(({ id, description, input }) => ({ id, description, input })) }
     const manifestText = JSON.stringify(manifest), cliText = generatedCli()
     const validExisting = () => {
@@ -220,6 +226,10 @@ function execute(binding: BackendBinding, args: string[], stdin?: Buffer, signal
     child.stderr.on('data', collect(errors))
     child.stdin.on('error', () => {})
     child.on('error', error => settle(error))
+    child.on('exit', () => {
+      // The leader can exit while same-group descendants keep working with closed stdio.
+      if (child.pid) try { process.kill(-child.pid, 'SIGKILL') } catch { /* group already ended */ }
+    })
     child.on('close', code => {
       if (code !== 0) settle(new Error(`software backend exited ${code}: ${Buffer.concat(errors).toString('utf8').slice(0, 4096)}`))
       else settle(undefined, Buffer.concat(chunks))
@@ -231,7 +241,7 @@ function execute(binding: BackendBinding, args: string[], stdin?: Buffer, signal
 function generatedCli(): string {
   return `#!/usr/bin/env node
 import { readFileSync } from 'node:fs'
-import { spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 const manifest = JSON.parse(readFileSync(new URL('./manifest.json', import.meta.url), 'utf8'))
 const [operation, input = '{}'] = process.argv.slice(2)
 if (!operation || operation === '--help') {
@@ -243,9 +253,21 @@ const bridge = process.env.BRIDGE_ANYTHING_CLI
 const config = process.env.BRIDGE_ANYTHING_CONFIG
 const principal = process.env.BRIDGE_ANYTHING_PRINCIPAL
 if (!bridge || !config || !principal) throw new Error('Bridge CLI, config and principal environment are required')
-const result = spawnSync(process.execPath, [bridge, 'call', config, principal, 'software_run', JSON.stringify({ project: manifest.project, binding: manifest.binding, operation, revision: manifest.revision, input: JSON.parse(input) })], { encoding: 'utf8', maxBuffer: 300000, timeout: 620000 })
-if (result.error) throw result.error
-if (result.status !== 0) throw new Error(result.stderr.trim() || 'Bridge execution failed')
-process.stdout.write(result.stdout)
+const child = spawn(process.execPath, [bridge, 'call', config, principal, 'software_run', JSON.stringify({ project: manifest.project, binding: manifest.binding, operation, revision: manifest.revision, input: JSON.parse(input) })], { stdio: ['ignore', 'pipe', 'pipe'] })
+const stop = signal => child.kill(signal)
+const onInt = () => stop('SIGINT')
+const onTerm = () => stop('SIGTERM')
+process.once('SIGINT', onInt)
+process.once('SIGTERM', onTerm)
+let stdout = '', stderr = '', overflow = false
+for (const stream of [child.stdout, child.stderr]) stream.setEncoding('utf8')
+child.stdout.on('data', value => { stdout += value; if (Buffer.byteLength(stdout) + Buffer.byteLength(stderr) > 300000) { overflow = true; child.kill('SIGTERM') } })
+child.stderr.on('data', value => { stderr += value; if (Buffer.byteLength(stdout) + Buffer.byteLength(stderr) > 300000) { overflow = true; child.kill('SIGTERM') } })
+const status = await new Promise((resolve, reject) => { child.once('error', reject); child.once('close', resolve) })
+process.off('SIGINT', onInt)
+process.off('SIGTERM', onTerm)
+if (overflow) throw new Error('Bridge response limit exceeded')
+if (status !== 0) throw new Error(stderr.trim() || 'Bridge execution failed')
+process.stdout.write(stdout)
 `
 }
