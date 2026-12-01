@@ -186,7 +186,7 @@ export class ArchiveCatalog {
       else if(e instanceof CatalogError&&e.code==='cancelled')j.state='paused'
       else if(!(e instanceof CatalogError&&['forbidden','unsafe_store','storage_failed'].includes(e.code)))j.state='failed'
      }
-     if(j.state==='failed'&&e instanceof CatalogError&&['invalid_input','duplicate_record','invalid_reference','budget_exceeded'].includes(e.code)){
+     if(j.state==='failed'&&!j.recovery?.phase.startsWith('copy-')&&e instanceof CatalogError&&['invalid_input','duplicate_record','invalid_reference','budget_exceeded'].includes(e.code)){
       const seq=increment(j.counts.failures)
       statement(p!.db,'INSERT INTO facts VALUES (?,?,?,?,?)').run(j.rev,'failure',seq,json({code:'catalog_'+e.code,record:'input'}),increment(j.checkpoint))
       j.counts.failures=seq
@@ -399,7 +399,7 @@ export class ArchiveCatalog {
    if(c.count!==source.count)fail('unsafe_store')
    c.state='complete';c.known=source.known;c.source_count=source.source_count;c.seen_count=0;c.epoch=0
   }
-  this.recordBudget(j);this.saveConv(p.db,c);return rows.length<writeBatch
+  this.recordBudget(preparing?{...j,counts:{...j.counts,failures:0,missing:0}}:j);this.saveConv(p.db,c);return rows.length<writeBatch
  }
  private async prepare(p:Producer){
   while(true){
@@ -417,13 +417,25 @@ export class ArchiveCatalog {
       j.counts.conversations=increment(j.counts.conversations);r.phase='copy-messages';r.seq=0
      }else{
       r.ordinal=high
-      if(window.length<64){j.checkpoint_counts={...j.counts};j.recovery=null;this.save(p.db,j);return true}
+      if(window.length<64){r.phase='copy-facts';r.kind='failure';r.seq=0}
      }
     }else if(r.phase==='copy-messages'){
      const old=this.conversationAt(p.db,j.base,r.ordinal),c=this.conv(p.db,j.rev,old.id);if(!c)fail('unsafe_store')
      if(this.copyMessages(p,j,c,old,r,true)){r.phase='copy-scan';r.seq=0}
+    }else if(r.phase==='copy-facts'){
+     // No source producer can run before preparation completes. Old failed-copy
+     // versions recorded only unacknowledged infrastructure facts at epoch1.
+     if(j.checkpoint!==0||j.checkpoint_counts.conversations!==0||j.checkpoint_counts.messages!==0||j.checkpoint_counts.failures!==0||j.checkpoint_counts.missing!==0)fail('unsafe_store')
+     const rows=statement(p.db,`SELECT ${recoveryFactColumns} FROM facts WHERE rev=? AND kind=? ORDER BY seq LIMIT ${writeBatch}`).all(j.rev,r.kind)
+     const key=r.kind==='failure'?'failures':'missing'
+     for(const row of rows){safeRow(row);if(integer(row.epoch)<=j.checkpoint||j.counts[key]===0)fail('unsafe_store');statement(p.db,'DELETE FROM facts WHERE rev=? AND kind=? AND seq=?').run(j.rev,r.kind,integer(row.seq,1));j.counts[key]--;r.seq=increment(r.seq)}
+     if(rows.length<writeBatch){
+      if(j.counts[key]!==0)fail('unsafe_store')
+      if(r.kind==='failure')r.kind='missing'
+      else{j.checkpoint_counts={...j.counts};j.recovery=null;this.save(p.db,j);return true}
+     }
     }else fail('unsafe_store')
-    this.recordBudget(j);this.save(p.db,j);return false
+    if(r.phase!=='copy-facts')this.recordBudget({...j,counts:{...j.counts,failures:0,missing:0}});this.save(p.db,j);return false
    })
    if(done)return;await yieldTurn()
   }

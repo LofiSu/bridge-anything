@@ -208,3 +208,53 @@ test('actual copy finalization and rollback commits touch at most64 metadata row
  assert.equal(maximum,64);assert.ok(batches>20)
  console.log('CATALOG_COMMIT_ROW_EVIDENCE',JSON.stringify({maximumAffectedRows:maximum,observedCommits:batches}))
 })
+
+test('budget-failed preparation retries with larger budget without acknowledging failure facts or corrupting repeated resume',async()=>{
+ for(const completeness of ['complete','partial'] as const){
+  const {root,chunks,catalog,ref}=await fixture();await base(catalog,ref.id)
+  const low=new ArchiveCatalog(root,{authorize:()=>true,chunks,maxJobRecords:1}),job=await begin(low)
+  for(let i=0;i<3;i++)await assert.rejects(resume(low,job.job),{code:'budget_exceeded'})
+  const ready=await resume(catalog,job.job);assert.deepEqual(ready.status.counts,{conversations:2,messages:3,failures:0,missing:0});assert.equal(ready.checkpoint?.position,'start')
+  assert.deepEqual((await catalog.query(scope,{type:'facts',job:job.job,kind:'failure'})).items,[])
+  assert.deepEqual((await resume(catalog,job.job)).status.counts,ready.status.counts)
+  await catalog.stage(scope,job.job,frames(checkpoint()))
+  await catalog.command(scope,{type:'publish',job:job.job,completeness,sourceFingerprint:'fp',inventoryComplete:true})
+  assert.equal((await catalog.query(scope,{type:'list'})).items.length,2)
+ }
+})
+
+function priorPreparationFacts(root:string,job:string,n=130,acknowledged=false){
+ const db=new DatabaseSync(join(directory(root),'catalog.sqlite')),rev=JSON.parse(Buffer.from(job,'base64url').toString()).rev
+ try{const row=db.prepare('SELECT counts FROM jobs WHERE rev=?').get(rev)!,counts=JSON.parse(row.counts as string);counts[3]=n
+ db.exec('BEGIN IMMEDIATE');for(let seq=1;seq<=n;seq++)db.prepare('INSERT INTO facts VALUES (?,?,?,?,?)').run(rev,'failure',seq,JSON.stringify({code:'catalog_budget_exceeded',record:'input'}),acknowledged?0:1)
+ db.prepare('UPDATE jobs SET counts=? WHERE rev=?').run(JSON.stringify(counts),rev);db.exec('COMMIT; PRAGMA wal_checkpoint(TRUNCATE)')}finally{db.close()}
+}
+test('prior unacknowledged preparation facts reconcile in bounded batches across kill and cancel before baseline commit',async()=>{
+ for(const interruption of ['kill','cancel'] as const){
+  const {root,chunks,catalog,ref}=await fixture();await base(catalog,ref.id)
+  const low=new ArchiveCatalog(root,{authorize:()=>true,chunks,maxJobRecords:1}),job=await begin(low);await assert.rejects(resume(low,job.job),{code:'budget_exceeded'})
+  priorPreparationFacts(root,job.job)
+  const retryCatalog=new ArchiveCatalog(root,{authorize:()=>true,chunks,maxJobRecords:5})
+  if(interruption==='kill')await kill(root,job.job,'resume','copy-facts-batch')
+  else{let cancelled:Promise<unknown>|undefined;const restore=onPhase(job.job,'copy-facts',()=>{cancelled=catalog.command(scope,{type:'cancel',job:job.job})});try{await assert.rejects(resume(catalog,job.job),{code:'cancelled'});await cancelled}finally{restore()}}
+  const ready=await resume(retryCatalog,job.job);assert.equal(ready.checkpoint?.position,'start');assert.deepEqual(ready.status.counts,{conversations:2,messages:3,failures:0,missing:0})
+  assert.equal((await catalog.query(scope,{type:'facts',job:job.job,kind:'failure'})).items.length,0)
+  assert.deepEqual((await resume(catalog,job.job)).status.counts,ready.status.counts)
+  await catalog.stage(scope,job.job,frames(checkpoint()));await publish(catalog,job.job)
+ }
+})
+test('preparation refuses impossible acknowledged facts rather than silently deleting them',async()=>{
+ const {root,chunks,catalog,ref}=await fixture();await base(catalog,ref.id)
+ const low=new ArchiveCatalog(root,{authorize:()=>true,chunks,maxJobRecords:1}),job=await begin(low);await assert.rejects(resume(low,job.job),{code:'budget_exceeded'})
+ priorPreparationFacts(root,job.job,1,true)
+ await assert.rejects(resume(catalog,job.job),{code:'unsafe_store'})
+ assert.equal((await catalog.query(scope,{type:'facts',job:job.job,kind:'failure'})).items.length,1)
+})
+
+test('old preparation diagnostics do not consume the raised source metadata budget before reconciliation',async()=>{
+ const {root,chunks,catalog,ref}=await fixture();await base(catalog,ref.id)
+ const low=new ArchiveCatalog(root,{authorize:()=>true,chunks,maxJobRecords:1}),job=await begin(low);await assert.rejects(resume(low,job.job),{code:'budget_exceeded'})
+ priorPreparationFacts(root,job.job)
+ const exact=new ArchiveCatalog(root,{authorize:()=>true,chunks,maxJobRecords:5})
+ assert.deepEqual((await resume(exact,job.job)).status.counts,{conversations:2,messages:3,failures:0,missing:0})
+})

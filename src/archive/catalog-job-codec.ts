@@ -1,7 +1,7 @@
 import type { Counts, Manifest, State } from './catalog-types.ts'
 import { integer, rowBudget } from './catalog-types.ts'
 import type { Row } from './catalog-sql.ts'
-export const recoveryPhases=['scan','messages','facts','copy-scan','copy-messages','restore','finalizing'] as const
+export const recoveryPhases=['scan','messages','facts','copy-scan','copy-messages','restore','finalizing','copy-facts'] as const
 export interface Recovery {phase:typeof recoveryPhases[number];ordinal:number;kind:'failure'|'missing';seq:number}
 export interface Job {
  rev:number;nonce:string;owner:string;base:number|null;state:State;fingerprint:string;adapter:string;checkpoint:number;position:string;manifest:Manifest;counts:Counts;complete:'unknown'|'complete'|'partial';resume_hash:string;checkpoint_counts:Counts;recovery:Recovery|null;control:number;lease:string
