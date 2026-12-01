@@ -531,3 +531,35 @@ Default-only OS temporary alias compatibility regression is included because the
 actual default stdio SDK strips TMPDIR; explicit roots remain strict. Shared pure
 configuration extraction is byte-equivalent except export keyword, with existing
 Hermes17 regressions green. Coverage11 is proposed until actual integration.
+
+## Gemini scale evidence changes next implementation order
+
+Prior goal turn integrated PR263–265 with196/196 merged-main tests. Current clean
+base6c35406d25c30f4c40614c6f5f463bcabeb986bb has11/96 local registrations.
+Pinned Gemini first-party fixture60f8082 is56434129B (SHA256
+78908b3159fd6662d25a0430da9b89d1b041ce5a123839680420b0df5b99af41),1472messages,
+largest serializedrecord1283204B and largest content233104B. It proves32MiB native
+file rejection, not by itself1MiB normalized-content or64MiB archive rejection.
+Do not replace real acceptance with smallfixtures or simply raise aggregatecaps.
+
+Three independent read-only archive-interface designs compared; SQLite chunk
+staging/transactional publication chosen, avoiding custom canonical log/tree
+complexity. Decision and bounded roadmap in2026-12-01-archive-scale-decision.md.
+Start pure bounded JSON token parser/serializer/shared structuralfilter, then
+version2 chunk storage/queries/manifests/explicitconversion and actual Gemini
+streaming+media integration. Existing v1 remains readable with honest limits.
+Current branch codex/archive-json-stream has one implementation writer, controller
+docs only; no nativeGemini support or scalability delivery is claimed yet.
+
+## Bounded JSON prerequisite task review checkpoint
+
+Implementation2adee6b142b5345184bce6d12ec8dd670ee5934c adds pure incremental
+parse/serialize/clean token streams and exact old credential-policy extraction.
+Actual RED missing module then focused8/8/archive19/19/full204/204, compiler/build
+and compiled transform smoke passed. Synthetic66000071B input/61000051B output
+count/digest matched under48MiB V8 heap; sampledexternal/RSS limitations documented.
+Independent spec/quality/security review APPROVE with no remediation findings;
+/private/tmp/archive-json-stream-task-review.md. Whole-branch review/PR/CI pending.
+This is unused parser prerequisite only: v1/source limits remain and Gemini real
+fixture has not been exported. Count remains11/96; scalable storage/query/source
+integration and all remaining goal acceptance still required.

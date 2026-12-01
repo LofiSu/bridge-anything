@@ -1,3 +1,5 @@
+import { clean } from './credential-fields.ts'
+export { clean } from './credential-fields.ts'
 import { createHash, randomUUID } from 'node:crypto'
 import { constants, closeSync, existsSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -47,18 +49,6 @@ function privatePath(path: string, directory: boolean): void {
   if (typeof process.getuid === 'function' && stat.uid !== process.getuid()) throw new Error('unsafe archive owner')
 }
 
-export function clean(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(clean)
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).map(([key, entry]) => {
-      const normalized = key.trim().replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/[.\-]/g, '_')
-      return [key,
-      /(?:authorization|cookie|password|secret|api[_-]?key|credential)|^(?:(?:access|refresh|auth|bearer|session|id)[_-]?)?token$|^sso(?:[_-]?rw)?$/i.test(normalized) || /^(?:api_token|oauth_token|private_key|agent_key)$/i.test(normalized) ? '[REDACTED]' : clean(entry),
-      ]
-    }))
-  }
-  return value
-}
 
 export class ArchiveStore {
   private readonly root: string
