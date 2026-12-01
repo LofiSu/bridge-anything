@@ -52,7 +52,10 @@ export function clineInventory(root:string,kind:ClineKind):ClineInventory{
 }
 function read(file:ClineFile):unknown{
  const fd=openSync(file.path,constants.O_RDONLY|constants.O_NOFOLLOW)
- try{const before=fstatSync(fd);if(!before.isFile()||before.size!==file.size||before.size>maxFile)throw new Error('Cline source changed');const bytes=readFileSync(fd);const after=fstatSync(fd);if(bytes.length!==file.size||after.size!==before.size||after.mtimeMs!==before.mtimeMs||hash(bytes)!==file.digest)throw new Error('Cline source changed');return JSON.parse(new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes))}finally{closeSync(fd)}
+ try{const before=fstatSync(fd);if(!before.isFile()||before.size!==file.size||before.size>maxFile)throw new Error('Cline source changed');const bytes=readFileSync(fd);const after=fstatSync(fd);if(bytes.length!==file.size||after.size!==before.size||after.mtimeMs!==before.mtimeMs||hash(bytes)!==file.digest)throw new Error('Cline source changed');return JSON.parse(new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes),(_key,value:unknown)=>{
+  if(typeof value==='number'&&(!Number.isFinite(value)||Math.abs(value)>Number.MAX_SAFE_INTEGER))throw new Error('invalid Cline numeric value')
+  return value
+ })}finally{closeSync(fd)}
 }
 async function* bytes(v:unknown){const b=Buffer.from(JSON.stringify(v));for(let i=0;i<b.length;i+=65536)yield b.subarray(i,i+65536)}
 async function raw(chunks:ArchiveChunkStore,scope:ChunkScope,v:unknown,signal?:AbortSignal){return (await chunks.putRaw(scope,parseJsonStream(bytes(v),{signal}),{signal})).id}

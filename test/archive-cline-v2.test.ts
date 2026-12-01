@@ -84,3 +84,20 @@ test('resume refuses a changed source inventory',async()=>{
  writeFileSync(join(f.history,'b','b.messages.json'),JSON.stringify({version:1,sessionId:'b',messages:[{id:'m',role:'user',content:'after'}]}))
  await assert.rejects(f.v2.run('owner','demo','cline',1,first.status.job,first.status.resume!),/fingerprint|source/i)
 })
+test('numeric overflow in native raw metadata produces partial failure instead of rewritten complete raw',async()=>{
+ for(const kind of ['cline-sdk','cline-classic'] as const){
+  const f=setup(kind),sid='numeric-raw'
+  if(kind==='cline-sdk'){
+   const dir=join(f.history,sid);mkdirSync(dir)
+   writeFileSync(join(dir,`${sid}.json`),JSON.stringify({version:1,session_id:sid}))
+   writeFileSync(join(dir,`${sid}.messages.json`),`{"version":1,"sessionId":"${sid}","agent":{"counter":1e400},"messages":[{"id":"m","role":"user","content":"hello","metadata":{"counter":1e400}}]}`)
+  }else{
+   const dir=join(f.history,'tasks',sid);mkdirSync(dir,{recursive:true})
+   writeFileSync(join(dir,'ui_messages.json'),'[{"ts":1000,"type":"say","say":"text","text":"hello","metadata":{"counter":1e400}}]')
+  }
+  const result=await f.v2.run('owner','demo','cline')
+  assert.equal(result.status.completeness,'partial')
+  assert.deepEqual((await f.v2.query('owner','demo','cline',{type:'list'})).items,[])
+  assert.equal((await f.v2.query('owner','demo','cline',{type:'facts',job:result.status.job,kind:'failure'})).items.length,1)
+ }
+})
