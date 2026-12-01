@@ -3,11 +3,12 @@ import { basename, dirname, join, resolve, sep } from 'node:path'
 import { realpathSync } from 'node:fs'
 import { nativeFiles, readNative, type NativeKind } from './native.ts'
 import { opencodePage } from './opencode.ts'
+import { goosePage, type GooseFormat } from './goose.ts'
 import { hermesPage } from './hermes.ts'
 import { ArchiveStore } from './store.ts'
 import { exportRemote, type GrokDependencies, type RemoteExportSource } from './remote-export.ts'
 
-export interface LocalExportSource { project: string; kind: NativeKind; root: string; databaseName?: string }
+export interface LocalExportSource { project: string; kind: NativeKind; root: string; databaseName?: string; gooseFormat?: GooseFormat }
 export type ExportSource = LocalExportSource | RemoteExportSource
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 
@@ -84,7 +85,7 @@ export class ExportService {
     const { source, key } = this.source(principal, project, id)
     validLimit(limit, 10)
     if (!('root' in source)) throw new Error('remote source requires asynchronous export')
-    if (source.kind === 'hermes' || source.kind === 'opencode') throw new Error('database source requires asynchronous export')
+    if (source.kind === 'goose' || source.kind === 'hermes' || source.kind === 'opencode') throw new Error('database source requires asynchronous export')
     let files
     try { files = nativeFiles(source.root, source.kind) } catch { throw new Error('source inventory unavailable or unsafe') }
     const binding = hash([project, key, files.map(({ relative, size, modified }) => [relative, size, modified])])
@@ -114,8 +115,8 @@ export class ExportService {
   async exportPage(principal: string, project: string, id: string, limit = 5, cursor?: string, textOnly = false, signal?: AbortSignal) {
     const { source, key } = this.source(principal, project, id)
     validLimit(limit, 10)
-    if ('root' in source && (source.kind === 'hermes' || source.kind === 'opencode')) {
-      const page = source.kind === 'opencode' ? await opencodePage(source.root, key, limit, cursor, { signal, databaseName: source.databaseName }) : await hermesPage(source.root, key, limit, cursor, { signal })
+    if ('root' in source && (source.kind === 'goose' || source.kind === 'hermes' || source.kind === 'opencode')) {
+      const page = source.kind === 'goose' ? await goosePage(source.root, key, limit, cursor, { signal, format: source.gooseFormat }) : source.kind === 'opencode' ? await opencodePage(source.root, key, limit, cursor, { signal, databaseName: source.databaseName }) : await hermesPage(source.root, key, limit, cursor, { signal })
       const exported: { id: string; messageCount: number }[] = []
       const errors: { file: string; code: string }[] = [...page.errors]
       for (const conversation of page.conversations) {

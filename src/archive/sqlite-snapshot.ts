@@ -88,7 +88,7 @@ export async function snapshotDatabase(root: string, databaseName: string, optio
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || !Number.isInteger(attempts) || attempts < 1 || attempts > 10) throw new SnapshotError('invalid SQLite snapshot limits')
   cancelled(options.signal)
   let temporary: { path: string; identity: string }
-  try { temporary = await directory(options.temporaryRoot ?? tmpdir()) } catch (error) {
+  try { temporary = await directory(options.temporaryRoot === undefined ? await realpath(tmpdir()) : options.temporaryRoot) } catch (error) {
     if (error instanceof SnapshotError) throw error
     throw new SnapshotError('SQLite temporary root unavailable')
   }

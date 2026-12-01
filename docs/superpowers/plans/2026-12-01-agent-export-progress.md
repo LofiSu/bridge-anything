@@ -496,3 +496,38 @@ despite5/6s timeouts; exact cause not established. Focused6/6 and unchanged-code
 full185/185 subsequent checks passed; no speculative test/runtime patch applied.
 Whole-branch review, PR/CI and integration remain pending. Reader count10/96,
 old-artifact repair, native/live/media and remaining full-goal map still apply.
+
+## Hermes boundary integration and next source
+
+PR264 merged normally at1fcb964cf2ecdcf0010091d3fb210ca2258cd183 after independent
+task/final security approvals, all15 current-head workflows passed and no open
+review threads. Merged-main typecheck/full185/185 passed; log
+/private/tmp/hermes-merged-main.log. Coverage remains10/96.
+
+Next cohort is Goose: pinned first-party Session JSON, legacy JSONL and schema18
+SQLite source contracts and first-party native fixtures were already researched.
+Source report copied to docs/inventory/goose-native-history-sources.md, not counted
+as implemented support. Use explicit operator root/format; do not invoke native
+CLI/SessionManager (may migrate/import/chmod/write). Existing serial checkout
+branch codex/goose-native-history avoids the previously unresolved worktree tool
+request; original Git inventory remains sole checkout. No source credentials or
+live history will be read for fixture implementation. Universal goal remains active.
+
+## Goose implementation ready for task review
+
+Commit735cf3fc5058a5e88636ad57c6f0c5ade6e21d4e implements three explicit source
+formats, exact schema18, shared configuration policy and native identity/order/raw
+provenance. Actual focused38/38, final full196/196, typecheck/build/diff and compiled
+all3 CLI/default-stdio/offline query smoke passed; /private/tmp/goose-validation.
+No native CLI/live account/model or media copying performed. Exact first-party
+fixtures copied with source hashes; synthetic SQLite/tool/media cases are separate.
+Independent task review in progress; current main coverage remains10/96 until
+integration, proposed branch coverage11/96 only. Missing/duplicate occurrence-ID
+limits and parsed/raw (not original bytes) boundary are explicit.
+
+Goose independent task spec/quality/security review APPROVE, no actionable findings;
+/private/tmp/goose-native-task-review.md. Whole-branch review and PR/CI next.
+Default-only OS temporary alias compatibility regression is included because the
+actual default stdio SDK strips TMPDIR; explicit roots remain strict. Shared pure
+configuration extraction is byte-equivalent except export keyword, with existing
+Hermes17 regressions green. Coverage11 is proposed until actual integration.
