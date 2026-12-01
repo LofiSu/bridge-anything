@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { constants, closeSync, fstatSync, lstatSync, mkdirSync, openSync, unlinkSync, writeSync, type Stats } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { constants, closeSync, fstatSync, lstatSync, openSync, unlinkSync, writeSync, type Stats } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { chunkHeaderSnapshot, ChunkHeaderError } from './chunk-store-header.ts'
-import { syncChunkDirectory } from './chunk-store-fs.ts'
+import { syncChunkDirectory, privateArchiveFile, sameArchiveInode, privateArchiveDirectory, privateArchiveAncestors } from './chunk-store-fs.ts'
 import { cleanJsonTokens, serializeJsonTokens, type JsonToken } from './json-stream.ts'
 
 export interface ChunkScope { principal: string; project: string; source: string }
@@ -31,24 +31,10 @@ const schemas = [
  'CREATE TABLE chunks (blob TEXT NOT NULL REFERENCES blobs(id), ordinal INTEGER NOT NULL, data BLOB NOT NULL CHECK(length(data)>0 AND length(data)<=65536), sha256 TEXT NOT NULL, PRIMARY KEY(blob, ordinal))',
 ]
 function missing(e: unknown) { return (e as NodeJS.ErrnoException).code === 'ENOENT' }
-function file(path: string, optional = false): Stats | undefined {
-  let s: Stats
-  try { s = lstatSync(path) } catch (e) { if (optional && missing(e)) return; throw e }
-  if (!s.isFile() || s.isSymbolicLink() || s.nlink !== 1 || s.uid !== process.getuid?.() || (s.mode & 0o777) !== 0o600) fail('unsafe_store')
-  return s
-}
-function same(a: Stats, b: Stats) { return a.dev === b.dev && a.ino === b.ino }
-function directory(path: string, create = false) {
-  let created = false
-  const parent = create ? lstatSync(dirname(path)) : undefined
-  if (create) { try { mkdirSync(path, { mode: 0o700 }); created = true } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e } }
-  const s = lstatSync(path)
-  if (!s.isDirectory() || s.isSymbolicLink() || s.uid !== process.getuid?.() || (s.mode & 0o777) !== 0o700) fail('unsafe_store')
-  if (created) { syncChunkDirectory(path,s); syncChunkDirectory(dirname(path),parent!) }
-}
-function ancestors(path: string) {
-  for (let p = path;; p = dirname(p)) { const s = lstatSync(p); if (!s.isDirectory() || s.isSymbolicLink()) fail('unsafe_store'); if (dirname(p) === p) break }
-}
+const file=(path:string,optional=false)=>privateArchiveFile(path,()=>fail('unsafe_store'),optional)
+const same=sameArchiveInode
+const directory=(path:string,create=false)=>privateArchiveDirectory(path,()=>fail('unsafe_store'),create)
+const ancestors=(path:string)=>privateArchiveAncestors(path,()=>fail('unsafe_store'))
 interface Location { path: string; dir: string; validate: () => void; sync: () => void }
 
 /** Private, bounded, source-scoped blob storage. Stages and stale locks require explicit future recovery. */
