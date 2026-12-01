@@ -79,8 +79,8 @@ export function rawSource(file:GeminiFile):AsyncIterable<JsonToken>{
   yield Buffer.from('[');let first=true
   for await(const line of lines(file.path)){
    if(!line.trim())continue
-   let value:unknown;try{value=JSON.parse(line)}catch{continue}
-   const data=Buffer.from((first?'':',')+JSON.stringify(value));first=false
+   try{JSON.parse(line)}catch{continue}
+   const data=Buffer.from((first?'':',')+line);first=false
    for(let offset=0;offset<data.length;offset+=65536)yield data.subarray(offset,offset+65536)
   }
   yield Buffer.from(']')
@@ -104,10 +104,21 @@ async function fromTokens(tokens:JsonToken[]):Promise<string>{
  for await(const chunk of serializeJsonTokens((async function*(){yield* tokens})())){size+=chunk.length;if(size>maxRecordBytes)invalid('record too large');chunks.push(Buffer.from(chunk))}
  return Buffer.concat(chunks,size).toString('utf8')
 }
+function safeNumber(token:JsonToken){
+ if(token.kind!=='number')return
+ const value=Number(token.lexeme)
+ if(!Number.isFinite(value)||(Number.isInteger(value)&&!Number.isSafeInteger(value))||(value===0&&/[1-9]/.test(token.lexeme.replace(/[eE].*/,''))))invalid('unsupported numeric token')
+}
+async function parseEvent(line:string):Promise<unknown>{
+ const input=(async function*(){const data=Buffer.from(line);for(let i=0;i<data.length;i+=65536)yield data.subarray(i,i+65536)})()
+ for await(const token of parseJsonStream(input))safeNumber(token)
+ return JSON.parse(line)
+}
 async function* legacyMessages(file:GeminiFile,metadata:Record<string,string>,signal?:AbortSignal):AsyncGenerator<Record<string,unknown>>{
  let depth=0,inMessages=false,capture:JsonToken[]|null=null,captureDepth=0,topKey='',metadataText:string|null=null,metadataKey=''
  try { for await(const token of parseJsonStream(bytes(file.path),{signal})){
   signal?.throwIfAborted()
+  safeNumber(token)
   if(token.kind==='key'&&depth===1)topKey=token.value
   if(depth===1&&token.kind==='array-start'&&topKey==='messages')inMessages=true
   if(depth===1&&token.kind==='string-start'&&['sessionId','projectHash','startTime','lastUpdated','summary'].includes(topKey)){metadataText='';metadataKey=topKey}
@@ -199,7 +210,9 @@ export class GeminiReplay {
     for(const message of set.messages)this.upsert(message)
    }
   }else if(typeof event.id==='string')this.upsert(event)
-  else for(const [key,val] of Object.entries(event))if(typeof val==='string'&&val.length<=4096)this.metadata[key]=val
+  else if(Object.entries(event).every(([key,val])=>!key.startsWith('$')&&typeof val==='string')){
+   for(const [key,val] of Object.entries(event))if(typeof val==='string'&&val.length<=4096)this.metadata[key]=val
+  }else invalid('unsupported Gemini event')
  }
  async load(file:GeminiFile,base:string,signal?:AbortSignal){
   checked(file,base)
@@ -208,7 +221,7 @@ export class GeminiReplay {
   }else{
    for await(const line of lines(file.path)){
     signal?.throwIfAborted();if(!line.trim())continue
-    try{this.apply(JSON.parse(line))}catch(error){if(error instanceof SyntaxError)this.issues.push('invalid_gemini_event');else throw error}
+    try{this.apply(await parseEvent(line))}catch(error){if(error instanceof SyntaxError)this.issues.push('invalid_gemini_event');else throw error}
    }
   }
   fileHash(file.path,file)

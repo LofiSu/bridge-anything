@@ -64,3 +64,54 @@ test('Gemini v2 publishes replayed text and keeps a masked tool result in active
   assert.doesNotMatch(Buffer.from(raw.data,'base64').toString(),/secret/)
  }finally{f.close()}
 })
+
+test('Gemini v2 cannot publish unknown structured events as complete',async()=>{
+ const f=fixture()
+ try{
+  const { ExportService }=await import('../src/archive/export.ts')
+  const { ExportV2Service }=await import('../src/archive/export-v2.ts')
+  const archive=join(f.root,'archive'),history=join(f.root,'history');mkdirSync(archive,{mode:0o700});mkdirSync(history)
+  writeFileSync(join(history,'session.jsonl'),[JSON.stringify(metadata),'{"$futureEvent":{"op":"erase","id":"a"}}',JSON.stringify({id:'a',type:'user',content:'hello'})].join('\n')+'\n')
+  const service=new ExportV2Service(archive,new ExportService(archive,{owner:['demo']},{gemini:{project:'demo',kind:'gemini-cli',root:history}}),{owner:['demo']})
+  const result=await service.run('owner','demo','gemini',1)
+  assert.equal(result.status.state,'published')
+  assert.equal(result.status.completeness,'partial')
+  assert.ok(result.status.counts.failures>0)
+ }finally{f.close()}
+})
+
+test('Gemini v2 diagnoses JSONL numeric overflow without publishing changed raw',async()=>{
+ const f=fixture()
+ try{
+  const { ExportService }=await import('../src/archive/export.ts')
+  const { ExportV2Service }=await import('../src/archive/export-v2.ts')
+  const archive=join(f.root,'archive'),history=join(f.root,'history');mkdirSync(archive,{mode:0o700});mkdirSync(history)
+  writeFileSync(join(history,'session.jsonl'),[JSON.stringify(metadata),'{"id":"m","type":"user","content":"hi","tokens":1e400}'].join('\n')+'\n')
+  const service=new ExportV2Service(archive,new ExportService(archive,{owner:['demo']},{gemini:{project:'demo',kind:'gemini-cli',root:history}}),{owner:['demo']})
+  const result=await service.run('owner','demo','gemini',1)
+  assert.equal(result.status.state,'published')
+  assert.equal(result.status.completeness,'partial')
+  assert.ok(result.status.counts.failures>0)
+  assert.equal(result.status.counts.messages,0)
+ }finally{f.close()}
+})
+
+test('Gemini physical JSONL raw retains numeric lexemes',async()=>{
+ const f=fixture()
+ try{
+  writeFileSync(join(f.root,'chat.jsonl'),'{"id":"m","tokens":1e400}\n')
+  const file=geminiInventory(f.root).files[0]!,buffers:Buffer[]=[]
+  for await(const chunk of serializeJsonTokens(rawSource(file)))buffers.push(Buffer.from(chunk))
+  assert.equal(Buffer.concat(buffers).toString(),'[{"id":"m","tokens":1e400}]')
+ }finally{f.close()}
+})
+
+test('Gemini accepts a bounded JSONL record larger than one stream chunk',async()=>{
+ const f=fixture()
+ try{
+  const path=join(f.root,'chat.jsonl')
+  writeFileSync(path,[metadata,{id:'m',type:'user',content:'x'.repeat(100000)}].map(value=>JSON.stringify(value)).join('\n')+'\n')
+  const {reader}=await replay(path,f.root)
+  try{assert.equal([...reader.messages()][0]?.content,'x'.repeat(100000))}finally{reader.close()}
+ }finally{f.close()}
+})
