@@ -5,7 +5,8 @@ import { DatabaseSync } from 'node:sqlite'
 import type { ChunkScope } from './chunk-store.ts'
 import { catalogHeaderSnapshot, ChunkHeaderError } from './chunk-store-header.ts'
 import { syncChunkDirectory, privateArchiveFile, sameArchiveInode, privateArchiveDirectory, privateArchiveAncestors } from './chunk-store-fs.ts'
-import { CatalogError, fail } from './catalog-types.ts'
+import { columns, statement, validRow } from './catalog-sql.ts'
+import { CatalogError, fail, integer } from './catalog-types.ts'
 
 export const catalogSchema = [
  'CREATE TABLE identity(version INTEGER NOT NULL,scope TEXT NOT NULL)',
@@ -72,10 +73,12 @@ export class CatalogStorage {
    if(!same(original,privateFile(loc.path)!))fail('unsafe_store')
    if(!created){
     db.exec('PRAGMA trusted_schema=OFF; PRAGMA cache_size=-1024; PRAGMA mmap_size=0')
-    const rows=db.prepare('SELECT substr(name,1,128) AS name,type,rootpage,substr(sql,1,2049) AS sql FROM sqlite_schema LIMIT 11').all()
-    if(rows.length!==10||rows.some(r=>typeof r.name!=='string'||r.rootpage!==roots[r.name]||(r.sql!==null&&!catalogSchema.includes(r.sql as typeof catalogSchema[number]))||((r.sql===null)!==r.name.startsWith('sqlite_autoindex_'))))fail('unsafe_store')
-    const ids=db.prepare('SELECT version,substr(scope,1,65537) AS scope FROM identity LIMIT 2').all()
-    if(ids.length!==1||ids[0]!.version!==2||ids[0]!.scope!==JSON.stringify({project:this.scope.project,source:this.scope.source})||db.prepare('PRAGMA user_version').get()!.user_version!==2||db.prepare('PRAGMA auto_vacuum').get()!.auto_vacuum!==0)fail('unsafe_store')
+    const rows=statement(db,`SELECT ${columns(['name','type','sql'],['rootpage'],['sql'])} FROM sqlite_schema LIMIT 11`).all()
+    for(const row of rows)validRow(row)
+    if(rows.length!==10||rows.some(r=>typeof r.name!=='string'||integer(r.rootpage,1)!==roots[r.name]||(r.sql!==null&&!catalogSchema.includes(r.sql as typeof catalogSchema[number]))||((r.sql===null)!==r.name.startsWith('sqlite_autoindex_'))))fail('unsafe_store')
+    const ids=statement(db,`SELECT ${columns(['scope'],['version'])} FROM identity LIMIT 2`).all()
+    for(const row of ids)validRow(row)
+    if(ids.length!==1||integer(ids[0]!.version)!==2||ids[0]!.scope!==JSON.stringify({project:this.scope.project,source:this.scope.source})||db.prepare('PRAGMA user_version').get()!.user_version!==2||db.prepare('PRAGMA auto_vacuum').get()!.auto_vacuum!==0)fail('unsafe_store')
     loc.validate();db.close();header!.dispose();header=undefined
     db=new DatabaseSync(loc.path,{readOnly:!write})
     if(!same(original,privateFile(loc.path)!))fail('unsafe_store')

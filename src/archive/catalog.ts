@@ -1,6 +1,8 @@
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import type { ChunkScope } from './chunk-store.ts'
+import { admitJob, jobCells, jobReadCells, type Job, type Recovery } from './catalog-job-codec.ts'
+import { columns, statement, safeRow, validRow, type Row } from './catalog-sql.ts'
 import { ChunkHeaderError } from './chunk-store-header.ts'
 import { CatalogStorage, digest, type Location } from './catalog-storage.ts'
 import { CatalogError, fail, integer, rowBudget, string, type CatalogOptions, type Command, type Counts, type ExistingAttachment, type Manifest, type RecordInput, type Receipt, type ResumeResult, type Query, type Replies, type Status, type State, type Page, type Fact, type Message, type Conversation } from './catalog-types.ts'
@@ -21,45 +23,48 @@ function inputInteger(value:unknown,min:number,max:number):number {if(typeof val
 function object(value:unknown):Record<string,unknown>{if(!value||typeof value!=='object'||Array.isArray(value))fail('invalid_input');return value as Record<string,unknown>}
 function parsed(value:unknown):unknown {if(typeof value!=='string'||Buffer.byteLength(value)>=65536)fail('unsafe_store');try{return JSON.parse(value)}catch{fail('unsafe_store')}}
 function exactKeys(value:Record<string,unknown>,keys:string[]){if(Object.keys(value).sort().join(',')!==keys.sort().join(','))fail('invalid_input')}
-function counts(value:unknown):Counts {const c=object(parsed(value));exactKeys(c,['conversations','messages','failures','missing']);return {conversations:integer(c.conversations),messages:integer(c.messages),failures:integer(c.failures),missing:integer(c.missing)}}
+function counts(value:unknown):Counts {const decoded=parsed(value);if(Array.isArray(decoded)){if(decoded.length!==5||decoded[0]!==1)fail('unsafe_store');return {conversations:integer(decoded[1]),messages:integer(decoded[2]),failures:integer(decoded[3]),missing:integer(decoded[4])}}const c=object(decoded);exactKeys(c,['conversations','messages','failures','missing']);return {conversations:integer(c.conversations),messages:integer(c.messages),failures:integer(c.failures),missing:integer(c.missing)}}
 function manifest(value:unknown):Manifest {const m=object(value);exactKeys(m,['history','raw','attachments']);return {history:validBool(m.history),raw:validBool(m.raw),attachments:validBool(m.attachments)}}
 function increment(value:number){if(!Number.isSafeInteger(value+1))fail('budget_exceeded');return value+1}
 function blob(value:unknown):string {if(typeof value!=='string'||!uuid.test(value))fail('invalid_reference');return value}
-interface Job {
- rev:number;nonce:string;owner:string;base:number|null;state:State;fingerprint:string;adapter:string;checkpoint:number;position:string;manifest:Manifest;counts:Counts;complete:'unknown'|'complete'|'partial';resume_hash:string;checkpoint_counts:Counts;recovery:Recovery|null;control:number;lease:string
-}
-interface Recovery {phase:'scan'|'messages'|'facts';after:string|null;conversation:string|null;message:string|null;kind:'failure'|'missing';seq:number}
 interface Conv {rev:number;id:string;title:string;raw:string|null;state:'open'|'complete'|'finalizing';semantics:'delta'|'snapshot-retain'|null;known:number;count:number;source_count:number|null;seen_count:number;next_pos:number;epoch:number}
 interface Msg {rev:number;conv:string;id:string;role:string;stamp:string|null;content:string;raw:string|null;attachments:ExistingAttachment[];logical:string;grp:number;pos:number;seen:number|null;latest:number|null;epoch:number}
-type Row=Record<string,unknown>
-function statement(db:DatabaseSync,sql:string){const s=db.prepare(sql);s.setReadBigInts(true);return s}
 const jobText=['nonce','owner','state','fingerprint','adapter','position','manifest','counts','complete','resume_hash','checkpoint_counts','recovery','lease']
 const convText=['id','title','raw','state','semantics']
 const msgText=['conv','id','role','stamp','content','raw','attachments','logical']
-// SQL measures bytes before handing any untrusted text to JS; all transfers are
-// bounded even if a same-user process has forged giant cells in a known schema.
-function columns(text:string[],numeric:string[]):string {
- const size=text.map(k=>`coalesce(length(CAST(${k} AS BLOB)),0)`).join('+')||'0'
- return [...numeric,...text.map(k=>`CASE WHEN (${size})<65536 THEN ${k} ELSE NULL END AS ${k}`),`(${size}) AS _bytes`].join(',')
-}
-const jobColumns=columns(jobText,['rev','base','checkpoint','control'])
-const convColumns=columns(convText,['rev','known','count','source_count','seen_count','next_pos','epoch'])
-const msgColumns=columns(msgText,['rev','grp','pos','seen','latest','epoch'])
-function safeRow(row:Row){if(integer(row._bytes)>=65536)fail('unsafe_store');rowBudget(row)}
+const jobColumns=columns(jobText,['rev','base','checkpoint','control'],['base'])
+const convColumns=columns(convText,['rev','known','count','source_count','seen_count','next_pos','epoch'],['raw','semantics','source_count'])
+const msgColumns=columns(msgText,['rev','grp','pos','seen','latest','epoch'],['stamp','raw','seen','latest'])
+const factColumns=columns(['data'],['seq','epoch'])
+const ordinalColumns=columns([],['rowid'])
+const recoveryConversationColumns=columns(['id'],['rowid','epoch'])
+const recoveryMessageColumns=columns(['id'],[])
+const recoveryFactColumns=columns([],['seq','epoch'])
+const headColumns=columns(['cursor_key'],['id','revision','next_revision'],['revision'])
 function readJob(row:Row):Job {
  try{
-  safeRow(row)
+  validRow(row);rowBudget(jobReadCells(row))
   const state=string(row.state,16) as State;if(!states.includes(state))fail('unsafe_store')
   const complete=string(row.complete,8) as Job['complete'];if(!['unknown','complete','partial'].includes(complete))fail('unsafe_store')
   const nonce=string(row.nonce,36),lease=string(row.lease,36,true),resume_hash=string(row.resume_hash,64,true)
   if(!uuid.test(nonce)||(lease!==''&&!uuid.test(lease))||(resume_hash!==''&&!hex.test(resume_hash)))fail('unsafe_store')
   const recoveryValue=parsed(row.recovery);let recovery:Recovery|null=null
-  if(recoveryValue!==null){
+  if(Array.isArray(recoveryValue)){
+   if(recoveryValue.length!==5||recoveryValue[0]!==1)fail('unsafe_store')
+   const phase=integer(recoveryValue[1]),ordinal=integer(recoveryValue[2]),kind=integer(recoveryValue[3]),seq=integer(recoveryValue[4])
+   if(phase>2||kind>1||(phase===1&&ordinal===0))fail('unsafe_store')
+   recovery={phase:(['scan','messages','facts'] as const)[phase]!,ordinal,kind:kind===0?'failure':'missing',seq}
+  }else if(recoveryValue!==null){
+   // Old pre-integration jobs can restart the idempotent initial-source rollback
+   // from the beginning; no old ID-order cursor is reinterpreted as a row ordinal.
    const r=object(recoveryValue);exactKeys(r,['phase','after','conversation','message','kind','seq'])
    if(!['scan','messages','facts'].includes(r.phase as string)||!['failure','missing'].includes(r.kind as string))fail('unsafe_store')
-   recovery={phase:r.phase as Recovery['phase'],after:r.after===null?null:string(r.after,4096),conversation:r.conversation===null?null:string(r.conversation,4096),message:r.message===null?null:string(r.message,4096),kind:r.kind as Recovery['kind'],seq:integer(r.seq)}
+   for(const k of ['after','conversation','message'])if(r[k]!==null)string(r[k],4096)
+   integer(r.seq);recovery={phase:'scan',ordinal:0,kind:'failure',seq:0}
   }
-  return {rev:integer(row.rev,1),nonce,owner:string(row.owner,4096),base:row.base===null?null:integer(row.base,1),state,fingerprint:string(row.fingerprint,4096),adapter:string(row.adapter,256),checkpoint:integer(row.checkpoint),position:string(row.position,16384,true),manifest:manifest(parsed(row.manifest)),counts:counts(row.counts),complete,resume_hash,checkpoint_counts:counts(row.checkpoint_counts),recovery,control:integer(row.control),lease}
+  const manifestValue=parsed(row.manifest);let requested:Manifest
+  if(Array.isArray(manifestValue)){if(manifestValue.length!==2||manifestValue[0]!==1)fail('unsafe_store');const bits=integer(manifestValue[1]);if(bits>7)fail('unsafe_store');requested={history:!!(bits&1),raw:!!(bits&2),attachments:!!(bits&4)}}else requested=manifest(manifestValue)
+  return {rev:integer(row.rev,1),nonce,owner:string(row.owner,4096),base:row.base===null?null:integer(row.base,1),state,fingerprint:string(row.fingerprint,4096),adapter:string(row.adapter,256),checkpoint:integer(row.checkpoint),position:string(row.position,16384,true),manifest:requested,counts:counts(row.counts),complete,resume_hash,checkpoint_counts:counts(row.checkpoint_counts),recovery,control:integer(row.control),lease}
  }catch{fail('unsafe_store')}
 }
 function readConv(row:Row):Conv {
@@ -121,8 +126,8 @@ export class ArchiveCatalog {
  }
  private storage(scope:Readonly<ChunkScope>){return new CatalogStorage(this.root,scope,()=>this.check(scope),this.walBudget)}
  private head(db:DatabaseSync):{revision:number|null;next:number;key:string}{
-  const rows=statement(db,'SELECT id,revision,next_revision,substr(cursor_key,1,65) AS cursor_key FROM head LIMIT 2').all()
-  const h=rows[0];if(rows.length!==1||!h||integer(h.id,1)!==1||typeof h.cursor_key!=='string'||!hex.test(h.cursor_key))fail('unsafe_store')
+  const rows=statement(db,`SELECT ${headColumns} FROM head LIMIT 2`).all()
+  const h=rows[0];if(h)validRow(h);if(rows.length!==1||!h||integer(h.id,1)!==1||typeof h.cursor_key!=='string'||!hex.test(h.cursor_key))fail('unsafe_store')
   return {revision:h.revision===null?null:integer(h.revision,1),next:integer(h.next_revision,1),key:h.cursor_key}
  }
  private job(s:Session,id:string):Job {
@@ -132,8 +137,8 @@ export class ArchiveCatalog {
   return j
  }
  private save(db:DatabaseSync,j:Job){
-  rowBudget(j)
-  statement(db,'UPDATE jobs SET state=?,checkpoint=?,position=?,counts=?,complete=?,resume_hash=?,checkpoint_counts=?,recovery=?,control=?,lease=? WHERE rev=? AND nonce=?').run(j.state,j.checkpoint,j.position,json(j.counts),j.complete,j.resume_hash,json(j.checkpoint_counts),json(j.recovery),j.control,j.lease,j.rev,j.nonce)
+  const cells=jobCells(j);rowBudget(cells)
+  statement(db,'UPDATE jobs SET state=?,checkpoint=?,position=?,manifest=?,counts=?,complete=?,resume_hash=?,checkpoint_counts=?,recovery=?,control=?,lease=? WHERE rev=? AND nonce=?').run(j.state,j.checkpoint,j.position,cells[9]!,cells[10]!,j.complete,j.resume_hash,cells[13]!,cells[14]!,j.control,j.lease,j.rev,j.nonce)
  }
  private transaction<T>(s:Session,body:()=>T,signal=s.signal):T {
   this.check(s.scope,signal);s.loc.validate()
@@ -211,8 +216,8 @@ export class ArchiveCatalog {
     return this.transaction(s,()=>{
      const h=this.head(db!);if(h.revision!==null)fail('unsupported_update')
      const j:Job={rev:h.next,nonce:randomUUID(),owner:scope.principal,base:null,state:'staging',fingerprint,adapter,checkpoint:0,position,manifest:m,counts:zero(),complete:'unknown',resume_hash:'',checkpoint_counts:zero(),recovery:null,control:0,lease:''}
-     const resume=token(j);rowBudget(j)
-     statement(db!,'INSERT INTO jobs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(j.rev,j.nonce,j.owner,j.base,j.state,j.fingerprint,j.adapter,j.checkpoint,j.position,json(j.manifest),json(j.counts),j.complete,j.resume_hash,json(j.checkpoint_counts),json(null),0,'')
+     const resume=token(j);admitJob(j);rowBudget(jobCells(j))
+     statement(db!,'INSERT INTO jobs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(...jobCells(j))
      statement(db!,'UPDATE head SET next_revision=? WHERE id=1').run(increment(h.next));loc.sync()
      return this.receipt(j,resume)
     })
@@ -244,7 +249,7 @@ export class ArchiveCatalog {
      const j=this.active(p)
      if(!constant(j.fingerprint,command.sourceFingerprint)||!constant(j.adapter,command.adapterVersion))fail('source_conflict')
      if(!/^[A-Za-z0-9_-]{43}$/.test(supplied)||!constant(j.resume_hash,digest(supplied)))fail('invalid_token')
-     if(!j.recovery)j.recovery={phase:'scan',after:null,conversation:null,message:null,kind:'failure',seq:0}
+     if(!j.recovery)j.recovery={phase:'scan',ordinal:0,kind:'failure',seq:0}
      j.state='recovering';j.resume_hash='';this.save(p.db,j)
     })
     await this.recover(p)
@@ -274,7 +279,7 @@ export class ArchiveCatalog {
   fail('invalid_input')
  }
  private conv(db:DatabaseSync,rev:number,id:string):Conv|undefined {const r=statement(db,`SELECT ${convColumns} FROM conversations WHERE rev=? AND id=?`).get(rev,id);return r?readConv(r):undefined}
- private saveConv(db:DatabaseSync,c:Conv){rowBudget(c);statement(db,'INSERT OR REPLACE INTO conversations VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').run(c.rev,c.id,c.title,c.raw,c.state,c.semantics,c.known,c.count,c.source_count,c.seen_count,c.next_pos,c.epoch)}
+ private saveConv(db:DatabaseSync,c:Conv){rowBudget(c);statement(db,'INSERT INTO conversations VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(rev,id) DO UPDATE SET title=excluded.title,raw=excluded.raw,state=excluded.state,semantics=excluded.semantics,known=excluded.known,count=excluded.count,source_count=excluded.source_count,seen_count=excluded.seen_count,next_pos=excluded.next_pos,epoch=excluded.epoch').run(c.rev,c.id,c.title,c.raw,c.state,c.semantics,c.known,c.count,c.source_count,c.seen_count,c.next_pos,c.epoch)}
  private saveMsg(db:DatabaseSync,m:Msg){rowBudget(m);statement(db,'INSERT OR REPLACE INTO messages VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(m.rev,m.conv,m.id,m.role,m.stamp,m.content,m.raw,json(m.attachments),m.logical,m.grp,m.pos,m.seen,m.latest,m.epoch)}
  private reference(scope:Readonly<ChunkScope>,id:unknown,kind:'text'|'raw-json') {
   const value=blob(id)
@@ -330,9 +335,9 @@ export class ArchiveCatalog {
   if(value.type==='checkpoint'){
    const position=string(value.position,16384,true);string(value.sourceFingerprint,4096);validBool(value.inventoryComplete)
    if(value.sourceFingerprint!==j.fingerprint)fail('source_conflict')
-   if(statement(p.db,"SELECT id FROM conversations WHERE rev=? AND state!='complete' LIMIT 1").get(j.rev))fail('invalid_state')
+   if(statement(p.db,"SELECT 1 AS present FROM conversations WHERE rev=? AND state!='complete' LIMIT 1").get(j.rev))fail('invalid_state')
    j.checkpoint=epoch;j.position=position;j.checkpoint_counts={...j.counts};j.complete=value.inventoryComplete?'complete':'unknown'
-   const resume=token(j);this.save(p.db,j);return resume
+   const resume=token(j);admitJob(j);this.save(p.db,j);return resume
   }
   if(value.type==='conversation'){
    const id=string(value.id,4096),title=string(value.title,4096,true)
@@ -343,7 +348,7 @@ export class ArchiveCatalog {
   }else if(value.type==='message'){
    const conversation=string(value.conversation,4096),id=string(value.id,4096),role=string(value.role,256),stamp=value.timestamp===null?null:string(value.timestamp,256,true)
    const c=this.conv(p.db,j.rev,conversation);if(!c||c.state!=='open'||c.epoch!==epoch)fail('invalid_state')
-   if(statement(p.db,'SELECT id FROM messages WHERE rev=? AND conv=? AND id=?').get(j.rev,conversation,id))fail('duplicate_record')
+   if(statement(p.db,'SELECT 1 AS present FROM messages WHERE rev=? AND conv=? AND id=?').get(j.rev,conversation,id))fail('duplicate_record')
    const content=this.reference(p.scope,value.content,'text'),raw=value.raw===undefined?undefined:this.reference(p.scope,value.raw,'raw-json')
    const attached=value.attachments===undefined?[]:attachments(value.attachments);this.verifyAttachments(p.scope,attached)
    const logical=digest(json({v:1,role,stamp,text:content.sha256,units:content.codeUnits,raw:raw?.tokenSha256??null}))
@@ -387,17 +392,29 @@ export class ArchiveCatalog {
    const done=this.transaction(p,()=>{
     const j=this.active(p),r=j.recovery;if(!r)fail('unsafe_store')
     if(r.phase==='scan'){
-     const rows=r.after===null?statement(p.db,'SELECT substr(id,1,4097) AS id,epoch FROM conversations WHERE rev=? ORDER BY id LIMIT 64').all(j.rev):statement(p.db,'SELECT substr(id,1,4097) AS id,epoch FROM conversations WHERE rev=? AND id>? ORDER BY id LIMIT 64').all(j.rev,r.after)
-     for(const row of rows){const id=string(row.id,4096);if(integer(row.epoch)>j.checkpoint){r.phase='messages';r.conversation=id;r.message=null;this.save(p.db,j);return false}r.after=id}
-     if(rows.length<64){r.phase='facts';r.kind='failure';r.seq=0}
+     // Bound physical index work, not just matching rows: a source can contain
+     // arbitrarily many other revisions between this job's conversations.
+     const window=statement(p.db,`SELECT ${ordinalColumns} FROM conversations NOT INDEXED WHERE rowid>? ORDER BY rowid LIMIT 64`).all(r.ordinal)
+     for(const key of window)validRow(key)
+     const high=window.length?integer(window.at(-1)!.rowid,1):r.ordinal
+     const rows=statement(p.db,`SELECT ${recoveryConversationColumns} FROM conversations NOT INDEXED WHERE rev=? AND rowid>? AND rowid<=? ORDER BY rowid LIMIT 64`).all(j.rev,r.ordinal,high)
+     for(const row of rows){safeRow(row);const ordinal=integer(row.rowid,1);string(row.id,4096);r.ordinal=ordinal;if(integer(row.epoch)>j.checkpoint){r.phase='messages';this.save(p.db,j);return false}}
+     r.ordinal=high
+     if(window.length<64){r.phase='facts';r.kind='failure';r.seq=0}
     }else if(r.phase==='messages'){
-     if(r.conversation===null)fail('unsafe_store')
-     const rows=r.message===null?statement(p.db,'SELECT substr(id,1,4097) AS id FROM messages WHERE rev=? AND conv=? ORDER BY id LIMIT 64').all(j.rev,r.conversation):statement(p.db,'SELECT substr(id,1,4097) AS id FROM messages WHERE rev=? AND conv=? AND id>? ORDER BY id LIMIT 64').all(j.rev,r.conversation,r.message)
-     for(const row of rows){const id=string(row.id,4096);statement(p.db,'DELETE FROM messages WHERE rev=? AND conv=? AND id=?').run(j.rev,r.conversation,id);r.message=id}
-     if(rows.length<64){statement(p.db,'DELETE FROM conversations WHERE rev=? AND id=?').run(j.rev,r.conversation);r.after=r.conversation;r.conversation=null;r.message=null;r.phase='scan'}
+     const conversation=statement(p.db,`SELECT ${recoveryConversationColumns} FROM conversations WHERE rev=? AND rowid=?`).get(j.rev,r.ordinal)
+     if(!conversation)fail('unsafe_store');safeRow(conversation);integer(conversation.rowid,1)
+     const id=string(conversation.id,4096)
+     // Delete remaining first keys. Progress is the deletion itself, committed
+     // atomically with phase; retaining a giant redundant message ID is unnecessary.
+     const rows=statement(p.db,`SELECT ${recoveryMessageColumns} FROM messages WHERE rev=? AND conv=? ORDER BY id LIMIT 64`).all(j.rev,id)
+     for(const row of rows){safeRow(row);statement(p.db,'DELETE FROM messages WHERE rev=? AND conv=? AND id=?').run(j.rev,id,string(row.id,4096))}
+     if(rows.length<64){statement(p.db,'DELETE FROM conversations WHERE rev=? AND rowid=?').run(j.rev,r.ordinal);r.phase='scan'}
+     // Task2 restoration must UPDATE this conversation in place until progress
+     // commits, preserving r.ordinal even when copying metadata/messages from base.
     }else{
-     const rows=statement(p.db,'SELECT seq,epoch FROM facts WHERE rev=? AND kind=? AND seq>? ORDER BY seq LIMIT 64').all(j.rev,r.kind,r.seq)
-     for(const row of rows){const seq=integer(row.seq,1);if(integer(row.epoch)>j.checkpoint)statement(p.db,'DELETE FROM facts WHERE rev=? AND kind=? AND seq=?').run(j.rev,r.kind,seq);r.seq=seq}
+     const rows=statement(p.db,`SELECT ${recoveryFactColumns} FROM facts WHERE rev=? AND kind=? AND seq>? ORDER BY seq LIMIT 64`).all(j.rev,r.kind,r.seq)
+     for(const row of rows){safeRow(row);const seq=integer(row.seq,1);if(integer(row.epoch)>j.checkpoint)statement(p.db,'DELETE FROM facts WHERE rev=? AND kind=? AND seq=?').run(j.rev,r.kind,seq);r.seq=seq}
      if(rows.length<64){if(r.kind==='failure'){r.kind='missing';r.seq=0}else{return true}}
     }
     this.save(p.db,j);return false
@@ -407,8 +424,8 @@ export class ArchiveCatalog {
  }
  private finalCheckpoint(db:DatabaseSync,j:Job):boolean {
   if(j.complete!=='complete')return false
-  if(statement(db,"SELECT id FROM conversations WHERE rev=? AND (state!='complete' OR epoch>?) LIMIT 1").get(j.rev,j.checkpoint))return false
-  if(statement(db,'SELECT seq FROM facts WHERE rev=? AND epoch>? LIMIT 1').get(j.rev,j.checkpoint))return false
+  if(statement(db,"SELECT 1 AS present FROM conversations WHERE rev=? AND (state!='complete' OR epoch>?) LIMIT 1").get(j.rev,j.checkpoint))return false
+  if(statement(db,'SELECT 1 AS present FROM facts WHERE rev=? AND epoch>? LIMIT 1').get(j.rev,j.checkpoint))return false
   return true
  }
  private async validatePublication(p:Producer,completeness:'complete'|'partial'){
@@ -417,7 +434,7 @@ export class ArchiveCatalog {
    let after=0,count=0
    while(true){
     const j=this.active(p)
-    const rows=statement(p.db,'SELECT seq,epoch,CASE WHEN length(CAST(data AS BLOB))<65536 THEN data ELSE NULL END AS data,length(CAST(data AS BLOB)) AS _bytes FROM facts WHERE rev=? AND kind=? AND seq>? ORDER BY seq LIMIT 64').all(j.rev,kind,after)
+    const rows=statement(p.db,`SELECT ${factColumns} FROM facts WHERE rev=? AND kind=? AND seq>? ORDER BY seq LIMIT 64`).all(j.rev,kind,after)
     for(const row of rows){safeRow(row);const seq=integer(row.seq,1);if(seq!==increment(count)||integer(row.epoch)>j.checkpoint)fail('unsafe_store');const f=object(parsed(row.data));if(typeof f.code!=='string'||!/^[A-Za-z0-9_.:-]{1,128}$/.test(f.code))fail('unsafe_store');if(kind==='missing'){exactKeys(f,['code','capability']);if(!['history','raw','attachments'].includes(f.capability as string))fail('unsafe_store');missingRaw ||= f.capability==='raw'}else{exactKeys(f,['code','record']);string(f.record,4096,true)}count=seq;after=seq}
     if(rows.length<64){if(count!==j.counts[kind==='failure'?'failures':'missing'])fail('unsafe_store');break}
     await yieldTurn()
@@ -502,7 +519,7 @@ export class ArchiveCatalog {
      if(!row)return null;const m=readMsg(row)
      return {item:{id:m.id,role:m.role,timestamp:m.stamp,content:m.content,...(m.raw?{raw:m.raw}:{}),attachments:m.attachments,...(m.latest===null?{}:{inLatestSource:m.latest===1})},position:{id:m.id,grp:m.grp,pos:m.pos}}
     }
-    const row=statement(db!,'SELECT seq,CASE WHEN length(CAST(data AS BLOB))<65536 THEN data ELSE NULL END AS data,length(CAST(data AS BLOB)) AS _bytes FROM facts WHERE rev=? AND kind=? AND seq>? ORDER BY seq LIMIT 1').get(revision,query.kind,p?.seq??0)
+    const row=statement(db!,`SELECT ${factColumns} FROM facts WHERE rev=? AND kind=? AND seq>? ORDER BY seq LIMIT 1`).get(revision,query.kind,p?.seq??0)
     if(!row)return null;safeRow(row);const seq=integer(row.seq,1),f=object(parsed(row.data));let item:Fact
     try{const code=string(f.code,128);if(!/^[A-Za-z0-9_.:-]+$/.test(code))fail('unsafe_store');if(query.kind==='failure'){exactKeys(f,['code','record']);item={code,record:string(f.record,4096,true)}}else{exactKeys(f,['code','capability']);if(!['history','raw','attachments'].includes(f.capability as string))fail('unsafe_store');item={code,capability:f.capability as string}}}catch{fail('unsafe_store')}
     return{item,position:{seq}}

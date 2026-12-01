@@ -5,8 +5,9 @@ const [path,job,mode,point,content]=process.argv.slice(2) as [string,string,stri
 const scope={principal:'owner',project:'project',source:'source'}
 const catalog=new ArchiveCatalog(path,{authorize:()=>true,chunks:new ArchiveChunkStore(path,{authorize:()=>true})})
 if(mode==='cancel'){console.log(JSON.stringify(await catalog.command(scope,{type:'cancel',job})));process.exit(0)}
+const targetRev=JSON.parse(Buffer.from(job,'base64url').toString()).rev as number
 const exec=DatabaseSync.prototype.exec
-let frozen=false
+let frozen=false,sawMessagePhase=false
 function freeze(){if(frozen)return;frozen=true;process.send?.({point});Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0)}
 DatabaseSync.prototype.exec=function(sql:string){
  if(mode==='publish'&&sql==='COMMIT'&&point==='before'){
@@ -15,11 +16,11 @@ DatabaseSync.prototype.exec=function(sql:string){
  const result=exec.call(this,sql)
  if(sql==='COMMIT'){
   try{
-   const row=this.prepare('SELECT state,checkpoint,recovery,counts FROM jobs ORDER BY rev DESC LIMIT 1').get()
+   const row=this.prepare('SELECT state,checkpoint,recovery,counts FROM jobs WHERE rev=?').get(targetRev)
    if(row){
     if(mode==='publish'&&point==='after'&&row.state==='published')freeze()
     if(mode==='stage'){
-     const counts=JSON.parse(row.counts as string)
+     const storedCounts=JSON.parse(row.counts as string);const counts=Array.isArray(storedCounts)?{conversations:storedCounts[1],messages:storedCounts[2],failures:storedCounts[3],missing:storedCounts[4]}:storedCounts
      if(point==='conversation'&&counts.conversations===1)freeze()
      if(point==='message'&&counts.messages===1)freeze()
      if(point==='end'&&this.prepare("SELECT id FROM conversations WHERE state='complete' LIMIT 1").get())freeze()
@@ -27,8 +28,9 @@ DatabaseSync.prototype.exec=function(sql:string){
      if(point==='checkpoint'&&row.checkpoint===1)freeze()
     }
     if(mode==='resume'&&row.state==='recovering'){
-     const recovery=JSON.parse(row.recovery as string)
-     if(recovery&&(recovery.phase===point||(point==='delete-batch'&&recovery.phase==='messages'&&recovery.message!==null)||(point==='facts-last'&&recovery.phase==='facts'&&recovery.kind==='missing')))freeze()
+     const packed=JSON.parse(row.recovery as string);const recovery=Array.isArray(packed)?{phase:['scan','messages','facts'][packed[1]],ordinal:packed[2],kind:packed[3]===0?'failure':'missing'}:packed
+     const deleteBatch=sawMessagePhase&&recovery?.phase==='messages';if(recovery?.phase==='messages')sawMessagePhase=true
+     if(recovery&&(recovery.phase===point||(point==='scan-window'&&recovery.phase==='scan'&&recovery.ordinal>0)||(point==='delete-batch'&&deleteBatch)||(point==='facts-last'&&recovery.phase==='facts'&&recovery.kind==='missing')))freeze()
      if(point==='complete'&&recovery===null)freeze()
     }
     if(mode==='resume'&&point==='complete'&&row.state==='staging')freeze()
