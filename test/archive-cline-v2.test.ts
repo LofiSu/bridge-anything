@@ -86,7 +86,7 @@ test('resume refuses a changed source inventory',async()=>{
 })
 test('lossy native numeric metadata produces partial failure instead of rewritten complete raw',async()=>{
  for(const kind of ['cline-sdk','cline-classic'] as const){
-  for(const numeric of ['1e400','1e-400','9007199254740993']){
+  for(const numeric of ['1e400','1e-400','9007199254740993','-0']){
   const f=setup(kind),sid='numeric-raw'
   if(kind==='cline-sdk'){
    const dir=join(f.history,sid);mkdirSync(dir)
@@ -106,7 +106,7 @@ test('lossy native numeric metadata produces partial failure instead of rewritte
 test('ordinary finite native numbers and numeric strings remain publishable',async()=>{
  const f=setup('cline-sdk'),sid='numeric-valid',dir=join(f.history,sid);mkdirSync(dir)
  writeFileSync(join(dir,`${sid}.json`),JSON.stringify({version:1,session_id:sid}))
- writeFileSync(join(dir,`${sid}.messages.json`),`{"version":1,"sessionId":"${sid}","agent":{"counter":1e20,"label":"1e-400"},"messages":[{"id":"m","role":"user","content":"hello","metadata":{"counter":0.125}}]}`)
+ writeFileSync(join(dir,`${sid}.messages.json`),`{"version":1,"sessionId":"${sid}","agent":{"counter":1e20,"zero":0,"label":"1e-400"},"messages":[{"id":"m","role":"user","content":"hello","metadata":{"counter":0.125}}]}`)
  const result=await f.v2.run('owner','demo','cline')
  assert.equal(result.status.completeness,'complete')
  const raw=await f.v2.query('owner','demo','cline',{type:'raw',conversation:sid})

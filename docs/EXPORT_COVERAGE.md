@@ -63,7 +63,10 @@ Explicit `cline-classic` and `cline-sdk` source kinds use the v2 catalog. Classi
 reads `tasks/<id>/ui_messages.json`, retains the API conversation history as a
 separate raw view, and uses `state/taskHistory.json` for optional titles. SDK
 reads the version 1 session manifest, ordered messages, and optional compaction
-sidecar. Both preserve parsed native records in the bounded raw catalog and copy
+sidecar. Both preserve parsed, normalized native records in the bounded raw catalog;
+JSON whitespace and equivalent number spellings such as `1e2` may change. Values
+that JavaScript JSON parsing would change semantically, including negative zero,
+are rejected with a failure fact and partial publication. Both sources copy
 embedded image or file bytes into the archive attachment store. Referenced file
 paths are metadata only and are never opened. Malformed sessions produce failure
 facts; unavailable referenced media produces a missing capability fact and a

@@ -29,7 +29,7 @@ function numericKey(token:string):string{
  const match=/^-?(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(token)
  if(!match)throw new Error('invalid Cline numeric value')
  let digits=(match[1]!+(match[2]??'')).replace(/^0+/,'')
- if(!digits)return '0'
+ if(!digits)return token.startsWith('-')?'-0':'0'
  let exponent=BigInt(match[3]??'0')-BigInt((match[2]??'').length)
  const trailing=/0+$/.exec(digits)?.[0].length??0
  digits=digits.slice(0,digits.length-trailing);exponent+=BigInt(trailing)
