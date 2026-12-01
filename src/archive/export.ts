@@ -8,7 +8,7 @@ import { hermesPage } from './hermes.ts'
 import { ArchiveStore } from './store.ts'
 import { exportRemote, type GrokDependencies, type RemoteExportSource } from './remote-export.ts'
 
-export interface LocalExportSource { project: string; kind: NativeKind; root: string; databaseName?: string; gooseFormat?: GooseFormat }
+export interface LocalExportSource { project: string; kind: NativeKind|'cline-classic'|'cline-sdk'; root: string; databaseName?: string; gooseFormat?: GooseFormat }
 export type ExportSource = LocalExportSource | RemoteExportSource
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 
@@ -89,7 +89,7 @@ export class ExportService {
   sources(principal: string, project: string) {
     this.authorize(principal, project)
     return [...this.configured].filter(([, source]) => source.project === project).map(([id, source]) => ({
-      id, kind: source.kind, history: true, attachments: source.kind === 'grok-bot', verification: 'root' in source ? 'native-format-fixture' : 'protocol-fixture',
+      id, kind: source.kind, history: source.kind !== 'cline-classic' && source.kind !== 'cline-sdk', attachments: source.kind === 'grok-bot', verification: 'root' in source ? 'native-format-fixture' : 'protocol-fixture',
     }))
   }
 
@@ -97,7 +97,7 @@ export class ExportService {
     const { source, key } = this.source(principal, project, id)
     validLimit(limit, 10)
     if (!('root' in source)) throw new Error('remote source requires asynchronous export')
-    if (source.kind === 'goose' || source.kind === 'hermes' || source.kind === 'opencode') throw new Error('database source requires asynchronous export')
+    if (source.kind === 'goose' || source.kind === 'hermes' || source.kind === 'opencode' || source.kind === 'cline-classic' || source.kind === 'cline-sdk') throw new Error('source requires versioned export')
     let files
     try { files = nativeFiles(source.root, source.kind) } catch { throw new Error('source inventory unavailable or unsafe') }
     const binding = hash([project, key, files.map(({ relative, size, modified }) => [relative, size, modified])])
@@ -127,6 +127,7 @@ export class ExportService {
   async exportPage(principal: string, project: string, id: string, limit = 5, cursor?: string, textOnly = false, signal?: AbortSignal) {
     const { source, key } = this.source(principal, project, id)
     validLimit(limit, 10)
+    if ('root' in source && (source.kind === 'cline-classic' || source.kind === 'cline-sdk')) throw new Error('source requires versioned export')
     if ('root' in source && (source.kind === 'goose' || source.kind === 'hermes' || source.kind === 'opencode')) {
       const page = source.kind === 'goose' ? await goosePage(source.root, key, limit, cursor, { signal, format: source.gooseFormat }) : source.kind === 'opencode' ? await opencodePage(source.root, key, limit, cursor, { signal, databaseName: source.databaseName }) : await hermesPage(source.root, key, limit, cursor, { signal })
       const exported: { id: string; messageCount: number }[] = []

@@ -1,6 +1,6 @@
 # Native export coverage
 
-## Version 2 catalog activation (Pi only)
+## Version 2 catalog activation
 
 The explicit `export_v2_run` and `archive_v2_*` CLI/MCP tools now expose a separate
 published catalog for configured Pi v3 JSONL sources. A call processes at most ten
@@ -56,6 +56,23 @@ This inventory tracks export separately from MCP messaging and task execution.
 The local native-reader batches implement eleven registered targets through
 verified format families, with offline fixtures based on upstream schemas. Live installations and attachment extraction
 are not verified. The remaining registrations are unfinished work.
+
+### Cline local sources
+
+Explicit `cline-classic` and `cline-sdk` source kinds use the v2 catalog. Classic
+reads `tasks/<id>/ui_messages.json`, retains the API conversation history as a
+separate raw view, and uses `state/taskHistory.json` for optional titles. SDK
+reads the version 1 session manifest, ordered messages, and optional compaction
+sidecar. Both preserve parsed native records in the bounded raw catalog and copy
+embedded image or file bytes into the archive attachment store. Referenced file
+paths are metadata only and are never opened. Malformed sessions produce failure
+facts; unavailable referenced media produces a missing capability fact and a
+partial publication. Inventory fingerprints bind checkpoints and resume tokens.
+
+Support is verified with synthetic fixtures and a pinned official SDK fixture;
+live Cline installations and cloud sessions are not verified. Each source file
+is limited to 8 MiB, an inventory to 64 MiB and 768 files, and an inventory to
+256 sessions. These limits and unsafe links reject the run before publication.
 
 Configured sources are authorized by project, have bounded paged export with
 safe per-file error reports, and share CLI/stdio/HTTP tools. Portable views
@@ -176,7 +193,7 @@ five rows are based on explicit schemas/fixtures; other rows remain pending.
 | `bub` | Pending source interface investigation | Not verified |
 | `miniMax` | Pending source interface investigation | Not verified |
 | `droid` | Pending source interface investigation | Not verified |
-| `cline` | Pending source interface investigation | Not verified |
+| `cline` | Explicit local classic and SDK v2 source kinds; ordered messages, raw history and embedded attachments | Synthetic fixtures and pinned official SDK fixture; live and cloud pending |
 | `qoder` | `qoder`: local Claude-family transcript JSONL reader | Pinned 1.1.89 schema fixture; live/attachments pending |
 | `qoderCN` | `qoder-cn`: local Claude-family transcript JSONL reader | Pinned 1.1.89 schema fixture; live/attachments pending |
 | `grok` | Pending source interface investigation | Not verified |

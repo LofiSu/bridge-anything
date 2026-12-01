@@ -23,7 +23,7 @@ export function registerCatalogTools(server: McpServer, service: ExportV2Service
     inputSchema:{project:id,limit:z.number().int().min(1).max(100).optional(),cursor:z.string().max(2048).optional()}},
     ({project,limit,cursor})=>result(service.sources(principal,project,limit,cursor)))
   server.registerTool('export_v2_run', {
-    description:'Export a bounded page of a configured Pi JSONL source into a version 2 archive. Return the owner resume token and partial/failure status. Existing archives remain unchanged.',
+    description:'Export a bounded page of a configured Pi or Cline local history source into a version 2 archive. Return the owner resume token and partial/failure status. Existing archives remain unchanged.',
     inputSchema:{...scope,limit:z.number().int().min(1).max(10).optional(),job:recordId.optional(),token:z.string().max(128).optional()},
   }, async ({project,source,limit,job,token},extra)=>result(await service.run(principal,project,source,limit,job,token,extra.signal)))
   server.registerTool('export_v2_convert', {
