@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -62,4 +62,23 @@ test('published projection streams exact JSONL, raw and copied media and is owne
   await assert.rejects(reopened.project('owner','demo','pi',publication.status.job),/forbidden/)
   assert.equal(statSync(output.path).isDirectory(),true)
  }finally{f.close()}
+})
+
+test('Gemini CLI publication projects through the shared portable archive',async()=>{
+ const root=realpathSync(mkdtempSync(join(tmpdir(),'bridge-gemini-projection-'))),archive=join(root,'archive'),history=join(root,'history')
+ try{
+  mkdirSync(archive,{mode:0o700});mkdirSync(history)
+  writeFileSync(join(history,'session-2026-01-01T00-00-12345678.jsonl'),[
+   {sessionId:'gemini-session',projectHash:'hash',summary:'fixture'},
+   {id:'u',type:'user',content:'Gemini portable text'},
+  ].map(value=>JSON.stringify(value)).join('\n')+'\n')
+  const grants={owner:['demo']},legacy=new ExportService(archive,grants,{gemini:{project:'demo',kind:'gemini-cli',root:history}})
+  const service=new ExportV2Service(archive,legacy,grants)
+  const publication=await service.run('owner','demo','gemini',1)
+  assert.equal(publication.status.state,'published')
+  const projected=await service.project('owner','demo','gemini',publication.status.job)
+  assert.equal(projected.manifest.counts.messages,1)
+  assert.equal(JSON.parse(readFileSync(join(projected.path,'messages.jsonl'),'utf8')).content,'Gemini portable text')
+  assert.equal((await service.project('owner','demo','gemini',publication.status.job)).reused,true)
+ }finally{rmSync(root,{recursive:true,force:true})}
 })
