@@ -134,3 +134,36 @@ test('legacy attachment links are never followed or published',async()=>{
   assert.equal(readFileSync(outside).toString(),'outside private bytes')
  }finally{f.close()}
 })
+
+test('unsupported parsed raw leaves text and records a partial fact',async()=>{
+ const f=fixture()
+ try{
+  let deep:unknown='leaf'
+  for(let i=0;i<140;i++)deep=[deep]
+  f.store.save('owner','demo',f.source,{id:'c',title:'raw',messages:[{id:'m',role:'user',timestamp:null,content:'keep this text',raw:deep}]})
+  const result=await f.v2.convert('owner','demo','pi')
+  assert.equal(result.status.completeness,'partial')
+  const content=await f.v2.query('owner','demo','pi',{type:'text',conversation:'c',message:'m'})
+  assert.equal(content.content,'keep this text')
+  const failures=await f.v2.query('owner','demo','pi',{type:'facts',job:result.status.job,kind:'failure'})
+  assert.equal(failures.items[0]?.code,'legacy_raw_unconvertible')
+ }finally{f.close()}
+})
+
+test('oversized legacy attachment metadata is omitted with a failure instead of blocking conversion',async()=>{
+ const f=fixture()
+ try{
+  const media=Buffer.from('x'),sha=hash(media)
+  const attachments=Array.from({length:9},(_,i)=>({id:`a${i}`,fileName:'n'.repeat(4096),path:`attachments/${sha}.bin`,size:1,sha256:sha}))
+  f.store.save('owner','demo',f.source,{id:'c',title:'many',messages:[{id:'m',role:'user',timestamp:null,content:'kept',attachments}]})
+  const mediaDir=join(f.archive,hash('demo'),hash(f.source),'attachments')
+  mkdirSync(mediaDir,{mode:0o700});writeFileSync(join(mediaDir,`${sha}.bin`),media,{mode:0o600})
+  const result=await f.v2.convert('owner','demo','pi')
+  assert.equal(result.status.state,'published')
+  const records=await f.v2.query('owner','demo','pi',{type:'records',conversation:'c'})
+  assert.equal(records.items[0]?.content!==undefined,true)
+  assert.equal(records.items[0]?.attachments.length,7)
+  const facts=await f.v2.query('owner','demo','pi',{type:'facts',job:result.status.job,kind:'failure'})
+  assert.ok(facts.items.some(x=>x.code==='legacy_attachment_metadata_limit'))
+ }finally{f.close()}
+})
