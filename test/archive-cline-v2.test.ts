@@ -84,20 +84,31 @@ test('resume refuses a changed source inventory',async()=>{
  writeFileSync(join(f.history,'b','b.messages.json'),JSON.stringify({version:1,sessionId:'b',messages:[{id:'m',role:'user',content:'after'}]}))
  await assert.rejects(f.v2.run('owner','demo','cline',1,first.status.job,first.status.resume!),/fingerprint|source/i)
 })
-test('numeric overflow in native raw metadata produces partial failure instead of rewritten complete raw',async()=>{
+test('lossy native numeric metadata produces partial failure instead of rewritten complete raw',async()=>{
  for(const kind of ['cline-sdk','cline-classic'] as const){
+  for(const numeric of ['1e400','1e-400','9007199254740993']){
   const f=setup(kind),sid='numeric-raw'
   if(kind==='cline-sdk'){
    const dir=join(f.history,sid);mkdirSync(dir)
    writeFileSync(join(dir,`${sid}.json`),JSON.stringify({version:1,session_id:sid}))
-   writeFileSync(join(dir,`${sid}.messages.json`),`{"version":1,"sessionId":"${sid}","agent":{"counter":1e400},"messages":[{"id":"m","role":"user","content":"hello","metadata":{"counter":1e400}}]}`)
+   writeFileSync(join(dir,`${sid}.messages.json`),`{"version":1,"sessionId":"${sid}","agent":{"counter":${numeric}},"messages":[{"id":"m","role":"user","content":"hello","metadata":{"counter":${numeric}}]}`)
   }else{
    const dir=join(f.history,'tasks',sid);mkdirSync(dir,{recursive:true})
-   writeFileSync(join(dir,'ui_messages.json'),'[{"ts":1000,"type":"say","say":"text","text":"hello","metadata":{"counter":1e400}}]')
+   writeFileSync(join(dir,'ui_messages.json'),`[{"ts":1000,"type":"say","say":"text","text":"hello","metadata":{"counter":${numeric}}}]`)
   }
   const result=await f.v2.run('owner','demo','cline')
   assert.equal(result.status.completeness,'partial')
   assert.deepEqual((await f.v2.query('owner','demo','cline',{type:'list'})).items,[])
   assert.equal((await f.v2.query('owner','demo','cline',{type:'facts',job:result.status.job,kind:'failure'})).items.length,1)
+  }
  }
+})
+test('ordinary finite native numbers and numeric strings remain publishable',async()=>{
+ const f=setup('cline-sdk'),sid='numeric-valid',dir=join(f.history,sid);mkdirSync(dir)
+ writeFileSync(join(dir,`${sid}.json`),JSON.stringify({version:1,session_id:sid}))
+ writeFileSync(join(dir,`${sid}.messages.json`),`{"version":1,"sessionId":"${sid}","agent":{"counter":1e20,"label":"1e-400"},"messages":[{"id":"m","role":"user","content":"hello","metadata":{"counter":0.125}}]}`)
+ const result=await f.v2.run('owner','demo','cline')
+ assert.equal(result.status.completeness,'complete')
+ const raw=await f.v2.query('owner','demo','cline',{type:'raw',conversation:sid})
+ assert.match(Buffer.from(raw.data,'base64').toString(),/100000000000000000000/)
 })

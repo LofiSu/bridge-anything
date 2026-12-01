@@ -25,6 +25,33 @@ function file(root:string,parts:string[]):ClineFile{
  try{const before=fstatSync(fd);if(!before.isFile()||before.dev!==named.dev||before.ino!==named.ino||before.size!==named.size)throw new Error('Cline source changed');const bytes=readFileSync(fd);const after=fstatSync(fd);if(bytes.length!==before.size||after.size!==before.size||after.mtimeMs!==before.mtimeMs)throw new Error('Cline source changed');return {path,relative:parts.join('/'),size:bytes.length,digest:hash(bytes)}}finally{closeSync(fd)}
 }
 function optional(root:string,parts:string[]):ClineFile|undefined{try{return file(root,parts)}catch(e){if((e as NodeJS.ErrnoException).code==='ENOENT')return undefined;throw e}}
+function numericKey(token:string):string{
+ const match=/^-?(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(token)
+ if(!match)throw new Error('invalid Cline numeric value')
+ let digits=(match[1]!+(match[2]??'')).replace(/^0+/,'')
+ if(!digits)return '0'
+ let exponent=BigInt(match[3]??'0')-BigInt((match[2]??'').length)
+ const trailing=/0+$/.exec(digits)?.[0].length??0
+ digits=digits.slice(0,digits.length-trailing);exponent+=BigInt(trailing)
+ return `${token.startsWith('-')?'-':''}${digits}e${exponent}`
+}
+function validateNumbers(source:string){
+ const numberPattern=/-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y
+ for(let i=0;i<source.length;){
+  if(source[i]==='"'){
+   i++;while(i<source.length){if(source[i]==='\\'){i+=2;continue}if(source[i++]==='"')break}
+   continue
+  }
+  if(source[i]==='-'||source[i]>='0'&&source[i]<='9'){
+   numberPattern.lastIndex=i;const token=numberPattern.exec(source)?.[0]
+   if(!token)throw new Error('invalid Cline numeric value')
+   const number=Number(token),roundTrip=JSON.stringify(number)
+   if(!Number.isFinite(number)||roundTrip===undefined||numericKey(token)!==numericKey(roundTrip))throw new Error('invalid Cline numeric value')
+   i+=token.length;continue
+  }
+  i++
+ }
+}
 export function clineInventory(root:string,kind:ClineKind):ClineInventory{
  directory(resolve(root));const base=realpathSync(root)
  const entries:ClineEntry[]=[];let files=0,total=0
@@ -52,10 +79,7 @@ export function clineInventory(root:string,kind:ClineKind):ClineInventory{
 }
 function read(file:ClineFile):unknown{
  const fd=openSync(file.path,constants.O_RDONLY|constants.O_NOFOLLOW)
- try{const before=fstatSync(fd);if(!before.isFile()||before.size!==file.size||before.size>maxFile)throw new Error('Cline source changed');const bytes=readFileSync(fd);const after=fstatSync(fd);if(bytes.length!==file.size||after.size!==before.size||after.mtimeMs!==before.mtimeMs||hash(bytes)!==file.digest)throw new Error('Cline source changed');return JSON.parse(new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes),(_key,value:unknown)=>{
-  if(typeof value==='number'&&(!Number.isFinite(value)||Math.abs(value)>Number.MAX_SAFE_INTEGER))throw new Error('invalid Cline numeric value')
-  return value
- })}finally{closeSync(fd)}
+ try{const before=fstatSync(fd);if(!before.isFile()||before.size!==file.size||before.size>maxFile)throw new Error('Cline source changed');const bytes=readFileSync(fd);const after=fstatSync(fd);if(bytes.length!==file.size||after.size!==before.size||after.mtimeMs!==before.mtimeMs||hash(bytes)!==file.digest)throw new Error('Cline source changed');const source=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);validateNumbers(source);return JSON.parse(source)}finally{closeSync(fd)}
 }
 async function* bytes(v:unknown){const b=Buffer.from(JSON.stringify(v));for(let i=0;i<b.length;i+=65536)yield b.subarray(i,i+65536)}
 async function raw(chunks:ArchiveChunkStore,scope:ChunkScope,v:unknown,signal?:AbortSignal){return (await chunks.putRaw(scope,parseJsonStream(bytes(v),{signal}),{signal})).id}
