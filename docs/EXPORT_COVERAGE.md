@@ -1,7 +1,7 @@
 # Native export coverage
 
 This inventory tracks export separately from MCP messaging and task execution.
-The local native-reader batches implement ten registered targets through
+The local native-reader batches implement eleven registered targets through
 verified format families, with offline fixtures based on upstream schemas. Live installations and attachment extraction
 are not verified. The remaining registrations are unfinished work.
 
@@ -86,7 +86,7 @@ five rows are based on explicit schemas/fixtures; other rows remain pending.
 | `omo` | Pending source interface investigation | Not verified |
 | `primeAgent` | Pending source interface investigation | Not verified |
 | `mu` | Pending source interface investigation | Not verified |
-| `goose` | Pending source interface investigation | Not verified |
+| `goose` | Explicit Session JSON, legacy JSONL and schema18 SQLite native history | Pinned first-party JSON/legacy fixtures and synthetic SQLite/WAL; native producer/live/media copy pending |
 | `cursor` | Pending source interface investigation | Not verified |
 | `cursorLocal` | Pending source interface investigation | Not verified |
 | `zed` | Pending source interface investigation | Not verified |
@@ -300,3 +300,57 @@ messages and parts; conservative32MiB conversation budget, shared64MiB archive
 and1MiB message caps still apply. Source changes invalidate cursors; snapshots
 are not pinned across pages/restarts. No installed native/live acceptance or media
 extraction is claimed, and OpenCode support does not imply support for its forks.
+
+## Goose native sources
+
+Configure kind:goose with an explicit directory root and operator-only gooseFormat:
+`sqlite` (default), `session-json` or `legacy-jsonl`. SQLite reads fixed sessions.db
+from private WAL-aware snapshots; no fallback to other formats when it is missing.
+File modes inventory only their selected extension under the granted directory,
+rejecting linked roots/ancestors/artifacts. MCP callers cannot supply roots/formats.
+Source/format/revision-bound cursors, project grants and private archive publication
+use the common export service. Source files, native CLI and SessionManager/import
+APIs are never invoked or modified; native convenience reads may migrate/write.
+
+SQLite supports only exact schema18 with the complete pinned historical-column
+projection. Other versions/missing columns fail, rather than guessed migration.
+All sessions are included regardless of archive/type/UI visibility. Message order
+is created_timestamp,id as in the pinned native exporter; file array/line order
+is authoritative. Unknown roles, tool pairing, visibility/compaction metadata,
+unknown parts and embedded media/reference payloads remain in parsed raw. Image,
+document and external resource bytes are not copied into attachment files or
+dereferenced. Text/tool projections do not claim active-context or UI equivalence.
+
+Native conversation IDs remain in provenance; file IDs also include relative-path
+hashes. Unique native message IDs are preferred. Missing IDs use sanitized-value
+digests plus per-digest occurrence; duplicate native IDs receive occurrence-based
+derived IDs. Native physical SQLite row IDs are separately preserved. Repeated
+snapshots and middle inserts do not discard messages. Edits without native IDs or
+changes among indistinguishable duplicate occurrences cannot be perfectly matched;
+old projections are retained with latest-source membership, not silently replaced
+or falsely called current source history.
+
+Native declared JSON cells are parsed and structurally filtered before derived
+text and raw retention. Raw contains parsed projections, marks original bytes not
+retained, and never claims byte-exact SQL/JSON backup. Malformed structured cells
+report invalid_source, with no opaque original/base64 bypass. Configuration-shaped
+extension_data/recipe/user_recipe_values/model_config/container use the same pure
+operational credential policy as Hermes; malformed non-object configuration is
+replaced. Ordinary transcript/API argument strings retain literal user text and
+can contain user-provided secrets. No universal plaintext secret detector is
+claimed. Original DB/WAL, auxiliary threads/runtime/credential tables are excluded.
+
+Pinned first-party source/fixture provenance and native-read side effects are in
+[inventory/goose-native-history-sources.md](inventory/goose-native-history-sources.md)
+and test/fixtures/goose/PROVENANCE.md. Exact copied first-party JSON/legacy test
+inputs are distinct from synthetic schema/WAL/tool/media/corruption fixtures and
+from actual native-exporter/live captures (not performed). All three formats have
+compiled CLI/default-environment stdio MCP export and offline list/read/search
+fixture acceptance. The shared SQLite snapshot default resolves the OS temporary
+directory alias before strict checks; explicit temporary/source links remain
+rejected. No TMPDIR fixture override is required for default stdio MCP on macOS.
+
+Limits include32MiB per file/conversation,100000 inventory entries/messages, depth16,
+common source64MiB/tool256KiB caps and snapshot limits. Inventory stress beyond
+these guards, durable jobs, scalable storage, complete manifests, media extraction,
+old-artifact repair and native/live acceptance remain unfinished goal work.
