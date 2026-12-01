@@ -74,6 +74,18 @@ export class ExportService {
     return { source, key: `${id}:${hash(source)}` }
   }
 
+  /** Resolve the same configured physical source identity used by the legacy exporter. */
+  configuredSource(principal: string, project: string, id: string) {
+    return this.source(principal, project, id)
+  }
+
+  permitsCatalogScope(principal: string, project: string, key: string): boolean {
+    try {
+      this.authorize(principal, project)
+      return [...this.configured].some(([id, source]) => source.project === project && `${id}:${hash(source)}` === key)
+    } catch { return false }
+  }
+
   sources(principal: string, project: string) {
     this.authorize(principal, project)
     return [...this.configured].filter(([, source]) => source.project === project).map(([id, source]) => ({

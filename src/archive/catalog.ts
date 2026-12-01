@@ -162,14 +162,21 @@ export class ArchiveCatalog {
   if(this.head(p.db).revision!==j.base)fail('source_conflict')
   return j
  }
- private async withProducer<T>(scope:Readonly<ChunkScope>,id:string,signal:AbortSignal|undefined,mode:'stage'|'resume'|'publish',body:(p:Producer)=>Promise<T>):Promise<T>{
+ private async withProducer<T>(scope:Readonly<ChunkScope>,id:string,signal:AbortSignal|undefined,mode:'stage'|'resume'|'publish',body:(p:Producer)=>Promise<T>,resumeAuth?:{token:string;fingerprint:string;adapter:string}):Promise<T>{
   const storage=this.storage(scope),loc=storage.location(false);if(!loc)fail('job_not_found')
   const release=storage.acquire(loc);let db:DatabaseSync|undefined,p:Producer|undefined
   try{
    this.check(scope,signal);db=storage.open(loc,true);if(!db)fail('job_not_found')
    const s:Session={scope,storage,loc,db,signal};let j=this.job(s,id)
-   if(j.lease)fail('write_conflict')
    if(mode==='resume'?!['preparing','staging','paused','cancelled','failed','recovering'].includes(j.state):mode==='publish'?!['staging','paused'].includes(j.state):j.state!=='staging')fail('invalid_state')
+   if(j.lease){
+    // The filesystem writer lock is held exclusively here. A revoked producer
+    // can leave its durable lease behind because revocation forbids cleanup.
+    // Recovery requires the owner's current resume token before changing it.
+    if(mode!=='resume'||!resumeAuth||!constant(j.fingerprint,resumeAuth.fingerprint)||!constant(j.adapter,resumeAuth.adapter)||!/^[A-Za-z0-9_-]{43}$/.test(resumeAuth.token)||!constant(j.resume_hash,digest(resumeAuth.token)))fail('write_conflict')
+    this.transaction(s,()=>{const current=this.job(s,id);if(current.lease!==j.lease||current.control!==j.control)fail('write_conflict');current.lease='';this.save(db!,current)})
+    j=this.job(s,id)
+   }
    const nonce=randomUUID(),control=j.control
    this.transaction(s,()=>{
     j=this.job(s,id);if(j.lease||j.control!==control)fail('write_conflict')
@@ -242,7 +249,22 @@ export class ArchiveCatalog {
      }else{resume=token(j);this.save(db!,j)}
      return {...status(j),resume}
     })
-    if(command.type==='cancel')notifications.get(loc.path)?.()
+    if(command.type==='cancel'){
+     notifications.get(loc.path)?.()
+     if(result.state==='cancelling'){
+      // An active producer owns the physical lock and will settle cancellation.
+      // If revocation left only the SQL lease, the owner can settle it here.
+      let release:(()=>void)|undefined
+      try{release=storage.acquire(loc)}catch(e){if(!(e instanceof CatalogError&&e.code==='write_conflict'))throw e}
+      if(release)try{
+       return this.transaction(s,()=>{
+        const j=this.job(s,command.job)
+        if(j.state==='cancelling'){j.lease='';j.state='cancelled';this.save(db!,j)}
+        return {...status(j),resume:null}
+       })
+      }finally{release()}
+     }
+    }
     return result
    }finally{try{db?.close()}catch{}}
   }
@@ -261,7 +283,7 @@ export class ArchiveCatalog {
     else await this.recover(p)
     const j=this.transaction(p,()=>{const j=this.active(p);j.state='staging';j.recovery=null;j.counts={...j.checkpoint_counts};resume=token(j);j.lease='';this.save(p.db,j);return j})
     return {status:this.receipt(j,resume),checkpoint:{epoch:j.checkpoint,position:j.position,sourceFingerprint:j.fingerprint,adapterVersion:j.adapter}}
-   })
+   },{token:supplied,fingerprint:command.sourceFingerprint,adapter:command.adapterVersion})
   }
   if(command.type==='publish'){
    if(!['complete','partial'].includes(command.completeness))fail('invalid_input');string(command.sourceFingerprint,4096);validBool(command.inventoryComplete)
