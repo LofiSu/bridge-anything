@@ -35,7 +35,7 @@ function leaf(page:Buffer,base:number,cells:number,maxPayload:number){
  }
 }
 /** Owned, bounded private header copy; no SQLite call can touch source sidecars. */
-export function chunkHeaderSnapshot(path:string, validate:()=>void, maxWalBytes:number):{path:string;dispose:()=>void} {
+function headerSnapshot(path:string, validate:()=>void, maxWalBytes:number, cells:5|10):{path:string;dispose:()=>void} {
  const root=mkdtempSync(join(realpathSync(tmpdir()),'archive-chunk-header-'))
  const rootIdentity=lstatSync(root)
  let destinationIdentity: Stats | undefined
@@ -94,7 +94,7 @@ export function chunkHeaderSnapshot(path:string, validate:()=>void, maxWalBytes:
   }
   ftruncateSync(output,snapshotSize);closeSync(output);output=undefined
   const probe=openSync(destination,constants.O_RDONLY|constants.O_NOFOLLOW)
-  try{const roots=Buffer.alloc(8192);exact(probe,roots,0);if(roots.readUInt16BE(16)!==4096||roots[18]!==2||roots[19]!==2||roots[20]!==0)unsafe();leaf(roots.subarray(0,4096),100,5,2048);leaf(roots.subarray(4096),0,1,65536)}finally{closeSync(probe)}
+  try{const roots=Buffer.alloc(8192);exact(probe,roots,0);if(roots.readUInt16BE(16)!==4096||roots[18]!==2||roots[19]!==2||roots[20]!==0)unsafe();leaf(roots.subarray(0,4096),100,cells,2048);leaf(roots.subarray(4096),0,1,65536)}finally{closeSync(probe)}
   validate()
   if(!same(before,fstatSync(database))||!same(before,lstatSync(path)))throw new ChunkHeaderError('write_conflict')
   if(walBefore&&(!same(walBefore,fstatSync(wal!))||!same(walBefore,lstatSync(path+'-wal'))))throw new ChunkHeaderError('write_conflict')
@@ -102,4 +102,13 @@ export function chunkHeaderSnapshot(path:string, validate:()=>void, maxWalBytes:
   return{path:destination,dispose}
  }catch(e){try{dispose()}catch{/* never remove unexpected entries or mask the original bounded failure */}throw e}
  finally{if(output!==undefined)closeSync(output);if(database!==undefined)closeSync(database);if(wal!==undefined)closeSync(wal)}
+}
+
+/** Frozen chunk format: five schema cells, identity at root 2. */
+export function chunkHeaderSnapshot(path:string, validate:()=>void, maxWalBytes:number) {
+ return headerSnapshot(path,validate,maxWalBytes,5)
+}
+/** Frozen catalog format: ten schema cells, identity at root 2. */
+export function catalogHeaderSnapshot(path:string, validate:()=>void, maxWalBytes:number) {
+ return headerSnapshot(path,validate,maxWalBytes,10)
 }
