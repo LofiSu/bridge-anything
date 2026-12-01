@@ -122,3 +122,17 @@ test('v2 rejects an unsupported deep raw record as a file fact before staging me
   assert.equal(facts.items[0]?.code,'invalid_pi_raw')
  }finally{f.close()}
 })
+
+test('v2 records invalid UTF-8 Pi bytes as a failure instead of publishing replacement text',async()=>{
+ const f=fixture()
+ try{
+  const prefix=Buffer.from('{"type":"session","version":3,"id":"bad"}\n{"type":"message","id":"m","message":{"role":"user","content":"')
+  const suffix=Buffer.from('"}}\n')
+  writeFileSync(join(f.history,'bad.jsonl'),Buffer.concat([prefix,Buffer.from([0xff]),suffix]))
+  const result=await f.v2.run('owner','demo','pi')
+  assert.equal(result.status.state,'published');assert.equal(result.status.completeness,'partial')
+  assert.equal(result.status.counts.conversations,0);assert.equal(result.status.counts.failures,1)
+  const facts=await f.v2.query('owner','demo','pi',{type:'facts',job:result.status.job,kind:'failure'})
+  assert.equal(facts.items[0]?.code,'invalid_pi_source')
+ }finally{f.close()}
+})

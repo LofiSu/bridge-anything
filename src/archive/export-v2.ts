@@ -1,5 +1,6 @@
 import { ArchiveCatalog, type Query, type Replies, type Receipt } from './catalog.ts'
 import { realpathSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { ArchiveChunkStore, type ChunkScope } from './chunk-store.ts'
 import { piInventory, piRecords, type PiInventory } from './catalog-native-producer.ts'
 import type { ExportService } from './export.ts'
@@ -25,11 +26,26 @@ export class ExportV2Service {
     if (!('root' in resolved.source) || resolved.source.kind !== 'pi') throw new Error('v2 source format unavailable: pi only')
     return { root: resolved.source.root, scope: { principal, project, source: resolved.key } }
   }
-  sources(principal: string, project: string) {
+  sources(principal: string, project: string, limit = 20, cursor?: string) {
     if (this.grants[principal]?.includes(project) !== true) throw new Error('forbidden')
-    return this.legacy.sources(principal, project).filter(source => source.kind === 'pi')
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new Error('invalid v2 source limit')
+    const sources = this.legacy.sources(principal, project).filter(source => source.kind === 'pi')
       .map(source => ({id:source.id,kind:'pi',format:'pi-v3-jsonl',verification:'native-format-fixture',
         history:true,raw:'normalized-credential-filtered',attachments:false,maxFileBytes:1024*1024}))
+      .sort((a,b)=>a.id.localeCompare(b.id))
+    const binding=createHash('sha256').update(JSON.stringify([principal,project,sources.map(source=>source.id)])).digest('hex')
+    let offset=0
+    if (cursor !== undefined) {
+      try {
+        if (cursor.length > 2048 || !/^[A-Za-z0-9_-]+$/.test(cursor)) throw new Error()
+        const decoded=JSON.parse(Buffer.from(cursor,'base64url').toString()) as {binding?:unknown;offset?:unknown}
+        if (decoded.binding !== binding || !Number.isSafeInteger(decoded.offset) || (decoded.offset as number) < 1 || (decoded.offset as number) >= sources.length ||
+            Buffer.from(JSON.stringify(decoded)).toString('base64url') !== cursor) throw new Error()
+        offset=decoded.offset as number
+      } catch { throw new Error('invalid v2 source cursor') }
+    }
+    const next=offset+limit
+    return {sources:sources.slice(offset,next),nextCursor:next<sources.length?Buffer.from(JSON.stringify({binding,offset:next})).toString('base64url'):null}
   }
   async query<Q extends Query>(principal: string, project: string, source: string, query: Q): Promise<Replies[Q['type']]> {
     const resolved = this.source(principal, project, source)

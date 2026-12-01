@@ -7,7 +7,8 @@ published catalog for configured Pi v3 JSONL sources. A call processes at most t
 files, checkpoints its position and owner resume token, and publishes only after
 the inventory is complete. Published list, record metadata, text/raw fragments,
 search, status and failure/missing facts remain queryable offline. The same tools
-are available through CLI `call`, stdio MCP and authenticated HTTP MCP. Existing
+are available through CLI `call`, stdio MCP and authenticated HTTP MCP. V2 source
+discovery is paged and the full serialized MCP result is bounded to 256 KiB. Existing
 v1 `export_run` and `archive_*` tools and archive files remain separate.
 
 The current v2 producer uses the existing Pi reader, with a stricter 1 MiB limit
@@ -16,7 +17,8 @@ at a time and fingerprints the inventory before checkpoint/resume. Raw JSON is
 parsed, normalized and credential-filtered; it is not a byte-for-byte copy of
 the source file. Attachment bytes are not extracted, so the producer emits an
 explicit missing-capability fact and publishes `partial`. Invalid Pi files emit
-failure facts. This is fixture-verified Pi support, not a live installation test
+failure facts, including malformed UTF-8 bytes that the legacy reader would
+otherwise replace. This is fixture-verified Pi support, not a live installation test
 or support for the other registered agents. A 900,004-unit synthetic Pi message
 was exported and read in 55 text pages with a matching full UTF-16 hash under a
 96 MiB V8 heap cap; this does not establish the 64 MiB inventory memory ceiling.

@@ -14,7 +14,7 @@ const maxInventoryBytes = 64 * 1024 * 1024
 const maxFiles = 256
 const hash = (value: Uint8Array | string) => createHash('sha256').update(value).digest('hex')
 
-function fileDigest(root: string, file: NativeFile): string {
+function fileDigest(root: string, file: NativeFile, requireUtf8 = false): string {
   const base = realpathSync(root), name = relative(base, resolve(file.path))
   if (!name || name === '..' || name.startsWith(`..${sep}`) || isAbsolute(name)) throw new Error('unsafe v2 source path')
   let path = base
@@ -32,6 +32,9 @@ function fileDigest(root: string, file: NativeFile): string {
     const after = fstatSync(fd)
     const final = lstatSync(path)
     if (bytes.length !== before.size || after.size !== before.size || after.mtimeMs !== before.mtimeMs || final.dev !== before.dev || final.ino !== before.ino) throw new Error('source changed during inventory')
+    // The legacy reader uses Node's replacement decoder. Reject malformed
+    // bytes before it can project a durable, apparently valid v2 record.
+    if (requireUtf8) new TextDecoder('utf-8', { fatal:true }).decode(bytes)
     return hash(bytes)
   } finally { closeSync(fd) }
 }
@@ -73,9 +76,9 @@ export async function* piRecords(
     const file = inventory.files[i]!
     let conversation: ArchiveConversation
     try {
-      if (fileDigest(root, file) !== inventory.digests[i]) throw new Error('source changed')
+      if (fileDigest(root, file, true) !== inventory.digests[i]) throw new Error('source changed')
       conversation = readNative(root, file.path, 'pi')
-      if (!validConversation(conversation) || fileDigest(root, file) !== inventory.digests[i]) throw new Error('invalid source')
+      if (!validConversation(conversation) || fileDigest(root, file, true) !== inventory.digests[i]) throw new Error('invalid source')
     } catch {
       yield { type: 'failure', code: 'invalid_pi_source', record: file.relative }
       if (i + 1 === inventory.files.length) yield { type: 'missing', capability: 'attachments', code: 'pi_attachments_unavailable' }
