@@ -22,7 +22,7 @@ test('published projection streams exact JSONL, raw and copied media and is owne
  try{
   const media=Buffer.from([0,1,2,3,255]),digest=sha(media),content='line\n"quote" <script> 😀 \ud800 end'+'x'.repeat(300_000)
   const attachment={id:'photo',fileName:'x]> &.bin',path:`attachments/${digest}.bin`,size:media.length,sha256:digest}
-  f.store.save('owner','demo',f.source,{id:'conv',title:'T <script>',messages:[{id:'msg',role:'user',timestamp:null,content,raw:{type:'message',api_key:'secret'},attachments:[attachment]}],raw:{type:'conversation',password:'secret'}},{messageSemantics:'snapshot-retain'})
+  f.store.save('owner','demo',f.source,{id:'conv',title:'T <script>\n\n~~~',messages:[{id:'msg',role:'user',timestamp:null,content,raw:{type:'message',api_key:'secret'},attachments:[attachment]}],raw:{type:'conversation',password:'secret'}},{messageSemantics:'snapshot-retain'})
   const mediaDir=join(f.archive,sha('demo'),sha(f.source),'attachments');mkdirSync(mediaDir,{mode:0o700});writeFileSync(join(mediaDir,`${digest}.bin`),media,{mode:0o600})
   const old=readFileSync(join(f.archive,sha('demo'),sha(f.source),'archive.json'))
   const publication=await f.v2.convert('owner','demo','pi')
@@ -36,12 +36,18 @@ test('published projection streams exact JSONL, raw and copied media and is owne
   assert.equal(item.attachments[0].sha256,digest)
   assert.equal(JSON.parse(readFileSync(join(output.path,item.rawPath),'utf8')).api_key,'[REDACTED]')
   const markdown=readFileSync(join(output.path,'index.md'),'utf8')
-  assert.match(markdown,/T &lt;script&gt;/);assert.doesNotMatch(markdown,/<script>/);assert.match(markdown,/\\ud800/)
+  assert.ok(markdown.includes('## T &lt;script&gt; \\~\\~\\~\n'));assert.doesNotMatch(markdown,/\n~~~\n/);assert.doesNotMatch(markdown,/<script>/);assert.match(markdown,/\\ud800/)
   for(const [name,entry] of Object.entries(output.manifest.files))assert.equal(sha(readFileSync(join(output.path,name))),entry.sha256)
   assert.deepEqual(readFileSync(join(f.archive,sha('demo'),sha(f.source),'archive.json')),old)
   const reopened=new ExportV2Service(f.archive,f.legacy,f.grants)
   const repeat=await reopened.project('owner','demo','pi',publication.status.job)
   assert.equal(repeat.reused,true);assert.equal(repeat.path,output.path)
+  const controller=new AbortController()
+  let eventLoopAdvanced=false
+  const cancelled=reopened.project('owner','demo','pi',publication.status.job,controller.signal)
+  setImmediate(()=>{eventLoopAdvanced=true;controller.abort()})
+  await assert.rejects(cancelled,/abort|cancel/i)
+  assert.equal(eventLoopAdvanced,true)
   const manifestPath=join(output.path,'manifest.json')
   const originalManifest=readFileSync(manifestPath,'utf8')
   const forged=JSON.parse(originalManifest)
