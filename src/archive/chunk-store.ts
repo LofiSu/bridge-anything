@@ -2,10 +2,17 @@ import { createHash, randomUUID } from 'node:crypto'
 import { constants, closeSync, fstatSync, lstatSync, mkdirSync, openSync, unlinkSync, writeSync, type Stats } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { chunkHeaderSnapshot, ChunkHeaderError } from './chunk-store-header.ts'
+import { syncChunkDirectory } from './chunk-store-fs.ts'
 import { cleanJsonTokens, serializeJsonTokens, type JsonToken } from './json-stream.ts'
 
 export interface ChunkScope { principal: string; project: string; source: string }
-export interface ChunkStoreOptions { authorize: (scope: Readonly<ChunkScope>) => boolean; maxBlobBytes?: number }
+export interface ChunkStoreOptions {
+  authorize: (scope: Readonly<ChunkScope>) => boolean
+  maxBlobBytes?: number
+  /** Per-validation WAL scan I/O budget in bytes; default 64 MiB, positive safe integer. */
+  maxWalValidationBytes?: number
+}
 export interface ChunkRef { id: string; kind: 'text' | 'raw-json'; bytes: number; codeUnits?: number; sha256: string; tokenSha256?: string }
 export type ChunkStoreErrorCode = 'forbidden' | 'invalid_input' | 'unsafe_store' | 'write_conflict' | 'blob_not_found' | 'budget_exceeded' | 'invalid_json' | 'cancelled' | 'storage_failed'
 export class ChunkStoreError extends Error {
@@ -13,7 +20,7 @@ export class ChunkStoreError extends Error {
   constructor(code: ChunkStoreErrorCode) { super(`Archive chunk store: ${code}`); this.name = 'ChunkStoreError'; this.code = code }
 }
 function fail(code: ChunkStoreErrorCode): never { throw new ChunkStoreError(code) }
-function bounded(error: unknown): never { if (error instanceof ChunkStoreError) throw error; fail('storage_failed') }
+function bounded(error: unknown): never { if (error instanceof ChunkStoreError) throw error; if(error instanceof ChunkHeaderError) fail(error.code); fail('storage_failed') }
 const SIZE = 65536
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const hex = /^[0-9a-f]{64}$/
@@ -32,24 +39,30 @@ function file(path: string, optional = false): Stats | undefined {
 }
 function same(a: Stats, b: Stats) { return a.dev === b.dev && a.ino === b.ino }
 function directory(path: string, create = false) {
-  if (create) { try { mkdirSync(path, { mode: 0o700 }) } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e } }
+  let created = false
+  const parent = create ? lstatSync(dirname(path)) : undefined
+  if (create) { try { mkdirSync(path, { mode: 0o700 }); created = true } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e } }
   const s = lstatSync(path)
   if (!s.isDirectory() || s.isSymbolicLink() || s.uid !== process.getuid?.() || (s.mode & 0o777) !== 0o700) fail('unsafe_store')
+  if (created) { syncChunkDirectory(path,s); syncChunkDirectory(dirname(path),parent!) }
 }
 function ancestors(path: string) {
   for (let p = path;; p = dirname(p)) { const s = lstatSync(p); if (!s.isDirectory() || s.isSymbolicLink()) fail('unsafe_store'); if (dirname(p) === p) break }
 }
-interface Location { path: string; dir: string; validate: () => void }
+interface Location { path: string; dir: string; validate: () => void; sync: () => void }
 
 /** Private, bounded, source-scoped blob storage. Stages and stale locks require explicit future recovery. */
 export class ArchiveChunkStore {
   private readonly root: string
   private readonly options: ChunkStoreOptions
   private readonly budget: number
+  private readonly walBudget: number
   constructor(root: string, options: ChunkStoreOptions) {
     if (typeof root !== 'string' || root.includes('\0') || !options || typeof options.authorize !== 'function') fail('invalid_input')
     this.root = resolve(root); this.options = options; this.budget = options.maxBlobBytes === undefined ? 8 * 1024 ** 3 : options.maxBlobBytes
     if (!Number.isSafeInteger(this.budget) || this.budget < 1) fail('invalid_input')
+    this.walBudget=options.maxWalValidationBytes===undefined?64*1024**2:options.maxWalValidationBytes
+    if(!Number.isSafeInteger(this.walBudget)||this.walBudget<1)fail('invalid_input')
   }
   private scope(input: ChunkScope): Readonly<ChunkScope> {
     if (!input || typeof input !== 'object') fail('invalid_input')
@@ -84,7 +97,14 @@ export class ArchiveChunkStore {
       for (const suffix of ['-wal', '-shm', '-journal']) file(path + suffix, true)
       file(join(dir,'.chunk-writer'),true)
     }
-    validate(); return {path,dir,validate}
+    const sync = () => {
+      validate()
+      // Existing directories may be leftovers from a failed first publication.
+      // Sync every captured parent, including the trusted root's project entry.
+      for (const d of [...dirs].reverse()) syncChunkDirectory(d.path,d.stat)
+      validate()
+    }
+    validate(); return {path,dir,validate,sync}
   }
   private open(scope: Readonly<ChunkScope>, loc: Location, write: boolean): DatabaseSync {
     loc.validate()
@@ -92,34 +112,45 @@ export class ArchiveChunkStore {
     if (!original) {
       if (!write) fail('blob_not_found')
       const fd = openSync(loc.path,constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | constants.O_NOFOLLOW,0o600)
-      original = fstatSync(fd); closeSync(fd); created = true
+      original = fstatSync(fd); closeSync(fd); syncChunkDirectory(loc.dir,lstatSync(loc.dir)); created = true
     }
     let db: DatabaseSync | undefined
+    let header: ReturnType<typeof chunkHeaderSnapshot> | undefined
     try {
+      if (!created) header = chunkHeaderSnapshot(loc.path,loc.validate,this.walBudget)
       // Read-only validation precedes all persistent pragmas for an existing file.
-      db = new DatabaseSync(loc.path,{readOnly: !created})
+      db = new DatabaseSync(header?.path ?? loc.path,{readOnly: !created})
       if (!same(original,file(loc.path)!)) fail('unsafe_store')
       if (!created) {
-        const tables = db.prepare("SELECT substr(name,1,128) AS name,substr(sql,1,1024) AS sql FROM sqlite_master WHERE type='table' ORDER BY name LIMIT 8").all()
-        if (tables.length !== 3 || tables.some(r => typeof r.sql !== 'string' || !schemas.includes(r.sql))) fail('unsafe_store')
-        const extras = db.prepare("SELECT substr(name,1,128) AS name,type FROM sqlite_master WHERE type!='table' LIMIT 4").all()
-        if (extras.length !== 2 || extras.some(r => r.type !== 'index' || !['sqlite_autoindex_blobs_1','sqlite_autoindex_chunks_1'].includes(r.name as string))) fail('unsafe_store')
+        db.exec('PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON; PRAGMA cache_size=-1024; PRAGMA mmap_size=0')
+        const tables = db.prepare("SELECT substr(name,1,128) AS name,substr(sql,1,1024) AS sql,rootpage FROM sqlite_master WHERE type='table' ORDER BY name LIMIT 8").all()
+        const roots: Record<string,number> = {identity:2,blobs:3,chunks:5}
+        if (tables.length !== 3 || tables.some(r => typeof r.sql !== 'string' || !schemas.includes(r.sql) || r.rootpage!==roots[r.name as string])) fail('unsafe_store')
+        const extras = db.prepare("SELECT substr(name,1,128) AS name,type,rootpage FROM sqlite_master WHERE type!='table' LIMIT 4").all()
+        const indexes: Record<string,number> = {sqlite_autoindex_blobs_1:4,sqlite_autoindex_chunks_1:6}
+        if (extras.length !== 2 || extras.some(r => r.type !== 'index' || r.rootpage!==indexes[r.name as string])) fail('unsafe_store')
         const ids = db.prepare('SELECT version,substr(scope,1,131073) AS scope FROM identity LIMIT 2').all()
         if (ids.length !== 1 || ids[0]!.version !== 1 || ids[0]!.scope !== JSON.stringify({project:scope.project,source:scope.source})) fail('unsafe_store')
         if (Number(db.prepare('PRAGMA user_version').get()!.user_version) !== 1) fail('unsafe_store')
         loc.validate()
-        if (!write) { db.exec('PRAGMA trusted_schema=OFF; PRAGMA cache_size=-1024; PRAGMA mmap_size=0'); return db }
-        db.close(); db = new DatabaseSync(loc.path)
+        db.close(); header!.dispose(); header = undefined
+        db = new DatabaseSync(loc.path,{readOnly:!write})
+        if (!write) { db.exec('PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON; PRAGMA cache_size=-1024; PRAGMA mmap_size=0'); loc.validate(); return db }
         if (!same(original,file(loc.path)!)) fail('unsafe_store')
       }
+      if (created) db.exec('PRAGMA page_size=4096; PRAGMA auto_vacuum=NONE')
       db.exec('PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA cache_size=-1024; PRAGMA mmap_size=0; PRAGMA wal_autocheckpoint=256')
       if (created) {
         db.exec('BEGIN IMMEDIATE')
         try { for (const sql of schemas) db.exec(sql); db.prepare('INSERT INTO identity VALUES (?,?)').run(1,JSON.stringify({project:scope.project,source:scope.source})); db.exec('PRAGMA user_version=1; COMMIT') }
         catch (e) { db.exec('ROLLBACK'); throw e }
+        // Node has no reserve-bytes setter: refuse unsupported nonzero-reserve
+        // SQLite builds and verify the fixed header layout before the first blob.
+        const initialized = chunkHeaderSnapshot(loc.path,loc.validate,this.walBudget)
+        initialized.dispose()
       }
-      loc.validate(); return db
-    } catch (e) { db?.close(); throw e }
+      loc.validate(); syncChunkDirectory(loc.dir,lstatSync(loc.dir)); return db
+    } catch (e) { db?.close(); throw e } finally { header?.dispose() }
   }
   private async *guard<T>(scope: Readonly<ChunkScope>, source: AsyncIterable<T>, signal?: AbortSignal): AsyncGenerator<T> {
     this.check(scope,signal)
@@ -192,7 +223,8 @@ export class ArchiveChunkStore {
         const ref: ChunkRef = {id,kind,bytes:total,sha256:hash.digest('hex'),...(kind==='text'?{codeUnits:total/2}:{tokenSha256:tokenHash!()})}
         db.exec('BEGIN IMMEDIATE'); transaction = true
         db.prepare("UPDATE blobs SET status='sealed',bytes=?,count=?,sha256=?,tokenSha256=? WHERE id=? AND status='staging'").run(total,ordinal,ref.sha256,ref.tokenSha256??null,id)
-        validate(); db.exec('COMMIT'); transaction = false
+        validate(); loc.sync(); validate()
+        db.exec('COMMIT'); transaction = false
         return ref
       } catch(e) { if(transaction) { try { db.exec('ROLLBACK') } catch { /* stage remains unreadable */ } } throw e }
     } catch(e) { return bounded(e) }

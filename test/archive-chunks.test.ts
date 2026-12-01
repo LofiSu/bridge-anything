@@ -87,6 +87,7 @@ test('crash leaves sealed content readable, stage unreadable and lock not stolen
  const child=fork(new URL('./helpers/archive-chunks-crash.ts',import.meta.url),[p],{stdio:['ignore','ignore','pipe','ipc']})
  try{
   await new Promise<void>((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('crash child timeout')),20000);child.once('message',()=>{clearTimeout(timer);resolve()});child.once('error',reject);child.once('exit',()=>reject(Error('early child exit')))})
+  assert.equal(store.readText(scope,ref.id).content,'previous')
   child.kill('SIGKILL');await new Promise<void>(resolve=>child.once('exit',()=>resolve()))
   assert.equal(store.readText(scope,ref.id).content,'previous');await assert.rejects(store.putText(scope,text('new')),{code:'write_conflict'})
   const db=new DatabaseSync(join(location(p),'chunks.sqlite'),{readOnly:true});const rows=db.prepare("SELECT id FROM blobs WHERE status='staging'").all();assert.equal(rows.length,1);assert.throws(()=>store.stat(scope,rows[0]!.id as string),{code:'blob_not_found'});db.close()
@@ -138,4 +139,116 @@ test('raw byte ranges are bounded, may split UTF8, and reject invalid limits',as
  assert.deepEqual(store.readRaw(scope,ref.id,{offsetBytes:2,maxBytes:1}).bytes,Buffer.from([0x9f]))
  assert.equal(store.readRaw(scope,ref.id,{offsetBytes:ref.bytes}).nextOffsetBytes,null)
  for(const request of [{maxBytes:0},{maxBytes:65537},{offsetBytes:-1},{offsetBytes:ref.bytes+1}])assert.throws(()=>store.readRaw(scope,ref.id,request),{code:'invalid_input'})
+})
+test('unknown WAL validation changes no existing bytes or directory entries, with and without SHM',async()=>{
+ for(const fixture of ['unknown-wal','identity-wal'])for(const keepShm of [false,true]){
+  const p=root(),store=new ArchiveChunkStore(p,{authorize:()=>true});await store.putText(scope,text('establish paths'));const dir=location(p),path=join(dir,'chunks.sqlite');if(fixture==='unknown-wal')unlinkSync(path)
+  const child=fork(new URL('./helpers/archive-chunks-crash.ts',import.meta.url),[path,fixture],{stdio:['ignore','ignore','pipe','ipc']})
+  try{await new Promise<void>((resolve,reject)=>{child.once('message',()=>resolve());child.once('error',reject);child.once('exit',()=>reject(Error('fixture exited')))});child.kill('SIGKILL');await new Promise<void>(resolve=>child.once('exit',()=>resolve()));if(!keepShm)unlinkSync(path+'-shm')
+   const snapshot=()=>new Map(readdirSync(dir).map(name=>[name,createHash('sha256').update(readFileSync(join(dir,name))).digest('hex')]));const before=snapshot()
+   assert.throws(()=>store.stat(scope,'00000000-0000-4000-8000-000000000000'))
+   assert.deepEqual(snapshot(),before)
+   await assert.rejects(store.putText(scope,text('reject unknown')));assert.deepEqual(snapshot(),before)
+  }finally{if(child.exitCode===null&&child.signalCode===null)child.kill('SIGKILL')}
+ }
+})
+test('cold WAL reads recover genuine WAL-only sealed content without requiring SHM',async()=>{
+ const p=root(),store=new ArchiveChunkStore(p,{authorize:()=>true});await store.putText(scope,text('previous'))
+ const child=fork(new URL('./helpers/archive-chunks-crash.ts',import.meta.url),[p,'sealed-wal'],{stdio:['ignore','ignore','pipe','ipc']});let sealed:string|undefined
+ try{await new Promise<void>((resolve,reject)=>{child.on('message',m=>{if(typeof m==='object'&&m&&'sealed'in m)sealed=(m.sealed as {id:string}).id;if(m==='staged')resolve()});child.once('error',reject);child.once('exit',()=>reject(Error('fixture exited')))});child.kill('SIGKILL');await new Promise<void>(resolve=>child.once('exit',()=>resolve()));assert.ok(sealed)
+ const path=join(location(p),'chunks.sqlite'),main=new DatabaseSync('file:'+path+'?immutable=1',{readOnly:true});assert.equal(main.prepare('SELECT count(*) AS n FROM blobs WHERE id=?').get(sealed)!.n,0);main.close()
+ unlinkSync(path+'-shm');assert.equal(store.readText(scope,sealed).content,'sealed only in WAL')
+ }finally{if(child.exitCode===null&&child.signalCode===null)child.kill('SIGKILL')}
+})
+
+import fs from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
+test('first creation synchronizes every private directory parent and database namespace before success',async(t)=>{
+ const p=root(),events:{kind:string;path:string}[]=[],descriptors=new Map<number,string>(),originalOpen=fs.openSync,originalSync=fs.fsyncSync,originalMkdir=fs.mkdirSync
+ t.mock.method(fs,'openSync',((...args:Parameters<typeof fs.openSync>)=>{const fd=originalOpen(...args);descriptors.set(fd,String(args[0]));if(String(args[0]).endsWith('chunks.sqlite')&&(Number(args[1])&fs.constants.O_CREAT))events.push({kind:'database',path:String(args[0])});return fd})as typeof fs.openSync)
+ t.mock.method(fs,'mkdirSync',((...args:Parameters<typeof fs.mkdirSync>)=>{const result=originalMkdir(...args);events.push({kind:'mkdir',path:String(args[0])});return result})as typeof fs.mkdirSync)
+ t.mock.method(fs,'fsyncSync',(fd:number)=>{if(fs.fstatSync(fd).isDirectory())events.push({kind:'sync',path:descriptors.get(fd)!});originalSync(fd)})
+ syncBuiltinESMExports()
+ try{
+  const store=new ArchiveChunkStore(p,{authorize:()=>true});await store.putText(scope,text('durable namespace'))
+  const creations=events.filter(e=>e.kind==='mkdir'&&e.path.startsWith(p+'/'));assert.equal(creations.length,3)
+  for(const event of creations){const index=events.indexOf(event);assert.ok(events.slice(index+1).some(e=>e.kind==='sync'&&e.path===join(event.path,'..')),`parent sync for ${event.path}`)}
+  const databaseIndex=events.findIndex(e=>e.kind==='database');assert.ok(databaseIndex>=0);assert.ok(events.slice(databaseIndex+1).some(e=>e.kind==='sync'&&e.path===location(p)))
+  assert.equal(events.at(-1)!.kind,'sync');assert.equal(events.at(-1)!.path,p)
+ }finally{t.mock.restoreAll();syncBuiltinESMExports()}
+})
+function walChecksum(data:Buffer,seed:[number,number],little:boolean):[number,number]{let[a,b]=seed;for(let n=0;n<data.length;n+=8){a=(a+(little?data.readUInt32LE(n):data.readUInt32BE(n))+b)>>>0;b=(b+(little?data.readUInt32LE(n+4):data.readUInt32BE(n+4))+a)>>>0}return[a,b]}
+test('WAL validation checks every frame, commit boundary and configurable scan budget without source mutation',async()=>{
+ for(const variant of ['salt','checksum','half-frame','uncommitted','committed-unknown','budget','big-endian']){
+  const p=root(),store=new ArchiveChunkStore(p,{authorize:()=>true});await store.putText(scope,text('checkpointed'))
+  const child=fork(new URL('./helpers/archive-chunks-crash.ts',import.meta.url),[p,'sealed-wal'],{stdio:['ignore','ignore','pipe','ipc']});let sealed:string|undefined
+  try{
+   await new Promise<void>((resolve,reject)=>{child.on('message',m=>{if(typeof m==='object'&&m&&'sealed'in m)sealed=(m.sealed as {id:string}).id;if(m==='staged')resolve()});child.once('error',reject);child.once('exit',()=>reject(Error('fixture exited')))});child.kill('SIGKILL');await new Promise<void>(resolve=>child.once('exit',()=>resolve()));assert.ok(sealed)
+   const dir=location(p),path=join(dir,'chunks.sqlite'),walPath=path+'-wal',wal=readFileSync(walPath),last=wal.length-4120
+   if(variant==='salt'){wal[last+8]^=1;writeFileSync(walPath,wal)}
+   if(variant==='checksum'){wal[last+16]^=1;writeFileSync(walPath,wal)}
+   if(variant==='half-frame')fs.appendFileSync(walPath,Buffer.alloc(103))
+   if(variant==='uncommitted'||variant==='committed-unknown'){
+    const data=Buffer.from(readFileSync(path).subarray(0,4096));data.writeUInt32BE(99,60)
+    const frame=Buffer.alloc(24);frame.writeUInt32BE(1,0);if(variant==='committed-unknown')frame.writeUInt32BE(wal.readUInt32BE(last+4),4);wal.copy(frame,8,16,24)
+    const checksum=walChecksum(data,walChecksum(frame.subarray(0,8),[wal.readUInt32BE(last+16),wal.readUInt32BE(last+20)],wal.readUInt32BE(0)===0x377f0682),wal.readUInt32BE(0)===0x377f0682);frame.writeUInt32BE(checksum[0],16);frame.writeUInt32BE(checksum[1],20)
+    fs.appendFileSync(walPath,frame);fs.appendFileSync(walPath,data)
+   }
+   if(variant==='big-endian'){
+    wal.writeUInt32BE(0x377f0683,0);let checksum=walChecksum(wal.subarray(0,24),[0,0],false);wal.writeUInt32BE(checksum[0],24);wal.writeUInt32BE(checksum[1],28)
+    for(let at=32;at<wal.length;at+=4120){checksum=walChecksum(wal.subarray(at+24,at+4120),walChecksum(wal.subarray(at,at+8),checksum,false),false);wal.writeUInt32BE(checksum[0],at+16);wal.writeUInt32BE(checksum[1],at+20)}writeFileSync(walPath,wal)
+   }
+   if(variant==='uncommitted'||variant==='big-endian'){unlinkSync(path+'-shm');assert.equal(store.readText(scope,sealed).content,'sealed only in WAL')}
+   else{
+    const snapshot=()=>new Map(readdirSync(dir).map(name=>[name,createHash('sha256').update(readFileSync(join(dir,name))).digest('hex')])),before=snapshot()
+    const reader=variant==='budget'?new ArchiveChunkStore(p,{authorize:()=>true,maxWalValidationBytes:32}):store
+    assert.throws(()=>reader.stat(scope,sealed!),{code:variant==='budget'?'budget_exceeded':'unsafe_store'});assert.deepEqual(snapshot(),before)
+   }
+  }finally{if(child.exitCode===null&&child.signalCode===null)child.kill('SIGKILL')}
+ }
+ for(const budget of [0,-1,1.5,NaN,Number.MAX_SAFE_INTEGER+1])assert.throws(()=>new ArchiveChunkStore(root(),{authorize:()=>true,maxWalValidationBytes:budget}),{code:'invalid_input'})
+})
+test('fixed header format supports maximum identity overflow and rejects relocated schema identity without adoption',async()=>{
+ const p=root(),maximum={...scope,project:'\x01'.repeat(4096),source:'\x02'.repeat(4096)},store=new ArchiveChunkStore(p,{authorize:()=>true}),ref=await store.putText(maximum,text('maximum scope'))
+ assert.equal(new ArchiveChunkStore(p,{authorize:()=>true}).readText(maximum,ref.id).content,'maximum scope')
+ const q=root(),other=new ArchiveChunkStore(q,{authorize:()=>true});await other.putText(scope,text('old'));const path=join(location(q),'chunks.sqlite'),original=new DatabaseSync(path)
+ const schema=original.prepare("SELECT name,sql FROM sqlite_master WHERE type='table'").all();original.close();unlinkSync(path)
+ const db=new DatabaseSync(path);chmodSync(path,0o600);db.exec('PRAGMA page_size=4096; PRAGMA journal_mode=WAL')
+ for(const r of schema)if(r.name!=='identity')db.exec(r.sql as string)
+ db.exec('CREATE TABLE padding(data BLOB)');db.prepare('INSERT INTO padding VALUES (?)').run(Buffer.alloc(300000));db.exec(schema.find(r=>r.name==='identity')!.sql as string);db.prepare('INSERT INTO identity VALUES (?,?)').run(1,JSON.stringify({project:scope.project,source:scope.source}));db.exec('DROP TABLE padding; PRAGMA user_version=1')
+ assert.ok((db.prepare("SELECT rootpage FROM sqlite_master WHERE name='identity'").get()!.rootpage as number)>32);assert.equal(db.prepare('SELECT version FROM identity').get()!.version,1);db.close()
+ const before=readFileSync(path);assert.throws(()=>other.stat(scope,'00000000-0000-4000-8000-000000000000'));assert.deepEqual(readFileSync(path),before)
+})
+test('prevalidation rejects rollback journals and leaves every source artifact unchanged',async()=>{
+ const p=root(),store=new ArchiveChunkStore(p,{authorize:()=>true}),ref=await store.putText(scope,text('old')),dir=location(p);writeFileSync(join(dir,'chunks.sqlite-journal'),'unsupported journal',{mode:0o600})
+ const snapshot=()=>new Map(readdirSync(dir).map(name=>[name,createHash('sha256').update(readFileSync(join(dir,name))).digest('hex')])),before=snapshot()
+ assert.throws(()=>store.stat(scope,ref.id),{code:'unsafe_store'});await assert.rejects(store.putText(scope,text('new')),{code:'unsafe_store'});assert.deepEqual(snapshot(),before)
+})
+test('failed parent synchronization is retried for the complete existing namespace chain',async(t)=>{
+ const p=root(),seen:string[]=[],fds=new Map<number,string>(),originalOpen=fs.openSync,originalSync=fs.fsyncSync;let failParent=true
+ t.mock.method(fs,'openSync',((...args:Parameters<typeof fs.openSync>)=>{const fd=originalOpen(...args);fds.set(fd,String(args[0]));return fd})as typeof fs.openSync)
+ t.mock.method(fs,'fsyncSync',(fd:number)=>{const path=fds.get(fd)!;seen.push(path);if(path===p&&failParent)throw Error('injected parent fsync failure');originalSync(fd)})
+ syncBuiltinESMExports()
+ try{
+  const store=new ArchiveChunkStore(p,{authorize:()=>true});await assert.rejects(store.putText(scope,text('first')),{code:'storage_failed'});assert.equal(readdirSync(p).length,1)
+  failParent=false;seen.length=0;const ref=await store.putText(scope,text('retry'));assert.equal(store.readText(scope,ref.id).content,'retry')
+  const dir=location(p);for(const path of [p,join(dir,'..','..'),join(dir,'..'),dir])assert.ok(seen.includes(path),`retry synchronizes ${path}`)
+ }finally{t.mock.restoreAll();syncBuiltinESMExports()}
+})
+test('namespace sync failure before sealing leaves no sealed blob and a subsequent retry succeeds',async(t)=>{
+ const p=root(),fds=new Map<number,string>(),originalOpen=fs.openSync,originalSync=fs.fsyncSync;let inject=true
+ t.mock.method(fs,'openSync',((...args:Parameters<typeof fs.openSync>)=>{const fd=originalOpen(...args);fds.set(fd,String(args[0]));return fd})as typeof fs.openSync)
+ t.mock.method(fs,'fsyncSync',(fd:number)=>{
+  if(inject&&fds.get(fd)===location(p)){
+   let db:DatabaseSync|undefined,hasBlob=false
+   try{db=new DatabaseSync(join(location(p),'chunks.sqlite'),{readOnly:true});hasBlob=(db.prepare('SELECT count(*) AS n FROM blobs').get()!.n as number)>0}catch{}finally{db?.close()}
+   if(hasBlob)throw Error('injected final namespace fsync failure')
+  }
+  originalSync(fd)
+ });syncBuiltinESMExports()
+ try{
+  const store=new ArchiveChunkStore(p,{authorize:()=>true});await assert.rejects(store.putText(scope,text('not published')),{code:'storage_failed'})
+  const db=new DatabaseSync(join(location(p),'chunks.sqlite'),{readOnly:true});assert.equal(db.prepare("SELECT count(*) AS n FROM blobs WHERE status='sealed'").get()!.n,0);db.close()
+  inject=false;const ref=await store.putText(scope,text('retry'));assert.equal(store.readText(scope,ref.id).content,'retry')
+ }finally{t.mock.restoreAll();syncBuiltinESMExports()}
 })
