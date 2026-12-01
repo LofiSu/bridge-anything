@@ -43,8 +43,8 @@ test('Hermes reads WAL physical history, decodes content, sanitizes configuratio
     assert.match(JSON.stringify(a.raw), /physical-all/); assert.match(JSON.stringify(a.raw), /REDACTED/)
     assert.doesNotMatch(JSON.stringify(a.raw), /secret|private/); assert.match(JSON.stringify(a.raw), /max_tokens.*400/)
     assert.match(JSON.stringify(a.messages[0].raw), /thinking/); assert.match(JSON.stringify(a.messages[0].raw), /rewound/)
-    assert.match(JSON.stringify(a.messages[0].raw), /AP8B/); assert.match(JSON.stringify(a.messages[0].raw), /replay-items/); assert.match(JSON.stringify(a.messages[0].raw), /compacted/); assert.match(JSON.stringify(a.messages[0].raw), /old/)
-    assert.equal(a.messages[1].content, '\x00json:broken'); assert.match(JSON.stringify(a.messages[1].raw), /malformed/)
+    assert.match(JSON.stringify(a.messages[0].raw), /AP8B/); assert.match(JSON.stringify(a.messages[0].raw), /malformed codex_message_items/); assert.match(JSON.stringify(a.messages[0].raw), /compacted/); assert.match(JSON.stringify(a.messages[0].raw), /old/)
+    assert.equal(a.messages[1].content, '[REDACTED: malformed content]'); assert.match(JSON.stringify(a.messages[1].raw), /malformed/)
     await assert.rejects(hermesPage(f.source, 'different-source', 1, page.nextCursor!, { temporaryRoot: f.work }), /stale/)
     const b = await hermesPage(f.source, 'source-key', 1, page.nextCursor!, { temporaryRoot: f.work })
     assert.doesNotMatch(JSON.stringify(b), /broken-secret/); assert.equal(b.conversations[0].messages[0].content, 'secret text retained')
@@ -250,7 +250,7 @@ test('Hermes corrupt empty and non-text session identities remain local and pagi
     assert.deepEqual(service.list('owner','p','h').conversations.map(x=>x.id),['a','b'])
   } finally { f.close() }
 })
-test('Hermes preserves every selected TEXT byte and original BLOB content in both raw collections and artifacts', async () => {
+test('Hermes preserves plain TEXT bytes and original BLOB content in both raw collections and artifacts', async () => {
   const f = fixture()
   try {
     f.db.prepare('UPDATE sessions SET title=?, parent_session_id=? WHERE id=?').run('title\0suffix','parent\0tail','a')
@@ -269,7 +269,7 @@ test('Hermes preserves every selected TEXT byte and original BLOB content in bot
     for (const record of [raw.records[1],a.messages[1].raw as Record<string,unknown>]) {
       assert.deepEqual(record.reasoning,{encoding:'base64',data:'YYA=',storageType:'text',warning:'invalid UTF-8 TEXT'})
       assert.deepEqual(record.api_content,{encoding:'base64',data:'YoE=',storageType:'text',warning:'invalid UTF-8 TEXT'})
-      assert.equal(record.content,'\0json:broken')
+      assert.equal(record.content,'[REDACTED: malformed content]')
     }
     const service=new ExportService(join(f.base,'archive'),{owner:['p']},{h:{project:'p',kind:'hermes',root:f.source}})
     await service.exportPage('owner','p','h')
@@ -312,4 +312,82 @@ test('Hermes successful complete pages opt into source membership while retained
     assert.equal(page.retainedMessageCount, 1)
     assert.equal(service.list('owner', 'p', 'h').conversations[0].retainedMessageCount, 1)
   } finally { f.close() }
+})
+
+test('Hermes filters native structures before every persisted projection', async () => {
+  const f=fixture()
+  try {
+    f.db.prepare('UPDATE messages SET content=?,tool_calls=? WHERE id=1').run('\0json:'+JSON.stringify({api_key:'STRUCTURED_CONTENT_CANARY',text:'safe'}), JSON.stringify([{secret:'STRUCTURED_CALL_CANARY',id:'call',function:{arguments:'{"secret":"literal arguments"}'}}]))
+    const page=await hermesPage(f.source,'h',1,undefined,{temporaryRoot:f.work})
+    assert.doesNotMatch(JSON.stringify(page),/STRUCTURED_(CONTENT|CALL)_CANARY/)
+    const service=new ExportService(join(f.base,'archive'),{owner:['p']},{h:{project:'p',kind:'hermes',root:f.source}})
+    await service.exportPage('owner','p','h')
+    assert.doesNotMatch(JSON.stringify(service.read('owner','p','h','a')),/STRUCTURED_(CONTENT|CALL)_CANARY/)
+    assert.equal(service.search('owner','p','h','STRUCTURED_CONTENT_CANARY').matches.length,0)
+    const scan=(path:string):void=>{for(const entry of readdirSync(path,{withFileTypes:true})){const child=join(path,entry.name);if(entry.isDirectory())scan(child);else assert.doesNotMatch(readFileSync(child,'utf8'),/STRUCTURED_(CONTENT|CALL)_CANARY/)}}
+    scan(join(f.base,'archive'))
+  } finally {f.close()}
+})
+
+test('Hermes pinned sidecar codecs preserve literals and fail closed per cell', async () => {
+  const f=fixture()
+  try {
+    for(const name of ['display_metadata','reasoning_details','codex_reasoning_items','tool_call_uids','reasoning_content']) f.db.exec(`ALTER TABLE messages ADD COLUMN ${name} TEXT`)
+    const fields=['tool_calls','reasoning_details','codex_reasoning_items','codex_message_items','display_metadata','absorbed_message_uids','tool_call_uids']
+    const read=async()=>{
+      const page=await hermesPage(f.source,'h',1,undefined,{temporaryRoot:f.work})
+      assert.deepEqual(page.errors,[])
+      const message=page.conversations[0].messages[0]
+      const raw=message.raw as Record<string,unknown>
+      assert.deepEqual(raw,(page.conversations[0].raw as {records:unknown[]}).records[0])
+      return raw
+    }
+    for(const field of fields) {
+      const safe=field==='display_metadata'?{counter:12,nested:{ok:true}}:field==='absorbed_message_uids'?['{"secret":"literal ID"}','old']:field==='tool_call_uids'?{call:['uid','{"secret":"literal ID"}']}:[{counter:12,tool_call_id:'call',function:{arguments:'{"secret":"literal argument"}'}}]
+      // Native display_metadata compatibility permits exactly two layers.
+      const encoded=field==='display_metadata'?JSON.stringify(JSON.stringify(safe)):JSON.stringify(safe)
+      f.db.prepare(`UPDATE messages SET ${field}=? WHERE id=1`).run(encoded)
+      assert.equal((await read())[field],encoded)
+      if(!['absorbed_message_uids','tool_call_uids'].includes(field)) {
+        const value=JSON.stringify({nested:[{api_key:'SIDECAR_CANARY'}],token_count:42})
+        f.db.prepare(`UPDATE messages SET ${field}=? WHERE id=1`).run(value)
+        const raw=await read()
+        assert.doesNotMatch(JSON.stringify(raw),/SIDECAR_CANARY/)
+        assert.match(String(raw[field]),/token_count.*42/)
+        assert.deepEqual((raw._fieldProjections as Record<string,unknown>)[field],{originalBytesRetained:false,reason:'credential-named structured fields filtered'})
+      }
+      for(const value of [Buffer.from('{"secret":"BLOB_CANARY"}'),Buffer.from([123,34,255,34,125]),'invalid MALFORMED_CANARY']) {
+        f.db.prepare(`UPDATE messages SET ${field}=? WHERE id=1`).run(value)
+        const raw=await read()
+        assert.equal(raw[field],`[REDACTED: malformed ${field}]`)
+        assert.doesNotMatch(JSON.stringify(raw),/BLOB_CANARY|MALFORMED_CANARY/)
+        assert.ok(!JSON.stringify(raw).includes(Buffer.from(value).toString('base64')))
+      }
+      f.db.prepare(`UPDATE messages SET ${field}=CAST(? AS TEXT) WHERE id=1`).run(Buffer.from([123,34,255,34,125]))
+      assert.equal((await read())[field],`[REDACTED: malformed ${field}]`)
+      f.db.prepare(`UPDATE messages SET ${field}=NULL WHERE id=1`).run()
+      assert.equal((await read())[field],null)
+    }
+    for(const field of ['tool_calls','reasoning_details','codex_reasoning_items','codex_message_items']) for(const value of ['42','false','null','"{\\"secret\\":\\"literal\\"}"']) {
+      f.db.prepare(`UPDATE messages SET ${field}=? WHERE id=1`).run(value)
+      assert.equal((await read())[field],value)
+    }
+    for(const [field,value] of [['display_metadata','"\\"{\\\\\\"safe\\\\\\":true}\\""'],['display_metadata','[]'],['absorbed_message_uids','[1]'],['tool_call_uids','{"call":[]}']]) {
+      f.db.prepare(`UPDATE messages SET ${field}=? WHERE id=1`).run(value)
+      assert.equal((await read())[field],`[REDACTED: malformed ${field}]`)
+    }
+    f.db.prepare('UPDATE messages SET tool_call_uids=? WHERE id=1').run('{"api_key":"DYNAMIC_ID_CANARY","call":"safe"}')
+    const collision=await read()
+    assert.doesNotMatch(JSON.stringify(collision),/DYNAMIC_ID_CANARY/)
+    assert.match(String(collision.tool_call_uids),/"call":"safe"/)
+    const literal='{"secret":"PLAIN_LITERAL"}\0tail'
+    f.db.prepare('UPDATE messages SET content=?,api_content=?,reasoning=?,reasoning_content=? WHERE id=1').run(literal,literal,literal,literal)
+    const raw=await read()
+    for(const field of ['content','api_content','reasoning','reasoning_content']) assert.equal(raw[field],literal)
+    const escaped='\0json:'+JSON.stringify('\0json:{"secret":"ESCAPED_LITERAL"}')
+    f.db.prepare('UPDATE messages SET content=? WHERE id=1').run(escaped)
+    assert.equal((await read()).content,escaped)
+    f.db.prepare('UPDATE messages SET content=CAST(? AS TEXT) WHERE id=1').run(Buffer.concat([Buffer.from('\0json:{"secret":"INVALID_SENTINEL'),Buffer.from([255])]))
+    assert.equal((await read()).content,'[REDACTED: malformed content]')
+  } finally {f.close()}
 })

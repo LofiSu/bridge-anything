@@ -235,11 +235,24 @@ exported; endpoints and operational configuration references are omitted/redacte
 This is physical ALL history ordered by integer messages.id, including inactive
 and compacted rows. It is not DISPLAY/ACTIVE replay or UI deduplication. Epoch
 seconds and fractions remain in raw; normalized ISO dates have millisecond precision.
-NUL-prefixed JSON TEXT content is decoded from SQLite bytes; malformed sentinel
-encoding stays text with a warning. Selected TEXT preserves embedded NULs;
-invalid UTF-8 and native BLOB content retain original base64 bytes/storage types
-in both raw record collections before text normalization. Opaque configuration
-bytes are excluded from this retention rule and cannot bypass redaction. model_config is parsed before structural credential cleanup;
+Explicit NUL-prefixed JSON TEXT content and pinned native JSON sidecars use bounded
+field codecs before structural filtering and text/raw serialization. Ordinary
+content, api_content and reasoning strings remain transcript text, including
+JSON-looking examples and escaped literal sentinels. display_metadata supports its
+native at-most-two-layer object encoding; other JSON sidecars decode once.
+
+Recognized malformed structured encodings are replaced with marked placeholders,
+without retaining original opaque/base64 bytes. raw._fieldProjections records
+originalBytesRetained:false and a bounded reason per affected field; _storageTypes
+still describes the original SQL storage class. When filtering changes valid
+structured data, exported raw retains a safe representation and marks original
+bytes not retained. This intentionally narrows the earlier malformed-byte fidelity
+promise; per-field provenance distinguishes redaction and invalid encoding. Safe
+unchanged structured encodings preserve their bytes. Selected ordinary TEXT keeps
+embedded NULs; ordinary invalid UTF-8/BLOB transcript content and binary
+display_identity retain original base64 bytes/storage types in both raw record
+collections. Configuration is separately filtered and cannot use opaque bytes to
+bypass redaction. See [field contracts](inventory/hermes-structured-field-contracts.md). model_config is parsed before structural credential cleanup;
 malformed values are replaced rather than exported as opaque strings. Existing
 archive credential-key filtering still applies, and transcript strings may contain
 user-provided secrets. No attachments or arbitrary referenced paths are read.
