@@ -253,21 +253,48 @@ const bridge = process.env.BRIDGE_ANYTHING_CLI
 const config = process.env.BRIDGE_ANYTHING_CONFIG
 const principal = process.env.BRIDGE_ANYTHING_PRINCIPAL
 if (!bridge || !config || !principal) throw new Error('Bridge CLI, config and principal environment are required')
-const child = spawn(process.execPath, [bridge, 'call', config, principal, 'software_run', JSON.stringify({ project: manifest.project, binding: manifest.binding, operation, revision: manifest.revision, input: JSON.parse(input) })], { stdio: ['ignore', 'pipe', 'pipe'] })
-const stop = signal => child.kill(signal)
+const child = spawn(process.execPath, [bridge, 'call', config, principal, 'software_run', JSON.stringify({ project: manifest.project, binding: manifest.binding, operation, revision: manifest.revision, input: JSON.parse(input) })], { detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] })
+const killGroup = signal => {
+  if (process.platform !== 'win32' && child.pid) {
+    try { process.kill(-child.pid, signal); return } catch {}
+  }
+  child.kill(signal)
+}
+let stopping = false, overflow = false, timedOut = false, escalation
+const stop = signal => {
+  if (stopping) return
+  stopping = true
+  killGroup(signal)
+  escalation = setTimeout(() => killGroup('SIGKILL'), 150)
+}
 const onInt = () => stop('SIGINT')
 const onTerm = () => stop('SIGTERM')
 process.once('SIGINT', onInt)
 process.once('SIGTERM', onTerm)
-let stdout = '', stderr = '', overflow = false
-for (const stream of [child.stdout, child.stderr]) stream.setEncoding('utf8')
-child.stdout.on('data', value => { stdout += value; if (Buffer.byteLength(stdout) + Buffer.byteLength(stderr) > 300000) { overflow = true; child.kill('SIGTERM') } })
-child.stderr.on('data', value => { stderr += value; if (Buffer.byteLength(stdout) + Buffer.byteLength(stderr) > 300000) { overflow = true; child.kill('SIGTERM') } })
-const status = await new Promise((resolve, reject) => { child.once('error', reject); child.once('close', resolve) })
-process.off('SIGINT', onInt)
-process.off('SIGTERM', onTerm)
+const timeout = setTimeout(() => { timedOut = true; stop('SIGTERM') }, 620000)
+const stdout = [], stderr = []
+let size = 0
+const collect = target => value => {
+  const remaining = 300000 - size
+  if (remaining > 0) target.push(value.subarray(0, remaining))
+  size = Math.min(300001, size + value.length)
+  if (size > 300000) { overflow = true; stop('SIGTERM') }
+}
+child.stdout.on('data', collect(stdout))
+child.stderr.on('data', collect(stderr))
+child.once('exit', () => { if (!stopping) killGroup('SIGKILL') })
+let status
+try { status = await new Promise((resolve, reject) => { child.once('error', reject); child.once('close', resolve) }) }
+finally {
+  if (stopping) killGroup('SIGKILL')
+  clearTimeout(timeout)
+  if (escalation) clearTimeout(escalation)
+  process.off('SIGINT', onInt)
+  process.off('SIGTERM', onTerm)
+}
 if (overflow) throw new Error('Bridge response limit exceeded')
-if (status !== 0) throw new Error(stderr.trim() || 'Bridge execution failed')
-process.stdout.write(stdout)
+if (timedOut) throw new Error('Bridge execution timed out')
+if (status !== 0) throw new Error(Buffer.concat(stderr).toString('utf8').trim() || 'Bridge execution failed')
+process.stdout.write(Buffer.concat(stdout))
 `
 }

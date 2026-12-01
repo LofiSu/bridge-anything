@@ -184,6 +184,27 @@ test('SIGINT on Bridge call and generated CLI cancels active software backend', 
   }
 })
 
+test('generated CLI bounds a signal-resistant child after output overflow', async () => {
+  const f = fixture()
+  const generated = new SoftwareService(f.specs, f.bindings, { owner: ['p'] }, f.output).generate('owner', 'p', 'git-local')
+  const mock = join(f.root, 'mock-bridge.mjs'), pidFile = join(f.root, 'mock-pid')
+  writeFileSync(mock, `import {writeFileSync} from 'node:fs';writeFileSync(process.env.MOCK_PID_FILE, String(process.pid));process.on('SIGTERM',()=>{});process.stdout.write('x'.repeat(1000000));setInterval(()=>{},1000)`)
+  const launcher = spawn(process.execPath, [join(generated.path, 'cli.mjs'), 'hash', '{}'], {
+    cwd: f.root, stdio: 'ignore',
+    env: { ...process.env, BRIDGE_ANYTHING_CLI: mock, BRIDGE_ANYTHING_CONFIG: join(f.root, 'unused.json'), BRIDGE_ANYTHING_PRINCIPAL: 'owner', MOCK_PID_FILE: pidFile },
+  })
+  try {
+    for (let i = 0; i < 100 && !existsSync(pidFile); i++) await new Promise(resolve => setTimeout(resolve, 10))
+    assert.ok(existsSync(pidFile))
+    await new Promise(resolve => setTimeout(resolve, 750))
+    assert.notEqual(launcher.exitCode, null, 'overflow must terminate the child and launcher promptly')
+    assert.notEqual(launcher.exitCode, 0)
+  } finally {
+    if (existsSync(pidFile)) try { process.kill(Number(readFileSync(pidFile, 'utf8')), 'SIGKILL') } catch { /* already terminated */ }
+    launcher.kill('SIGKILL')
+  }
+})
+
 test('large accepted catalogs page software info within the MCP response budget', async () => {
   const f = fixture()
   const operations = Array.from({ length: 256 }, (_, i) => ({
