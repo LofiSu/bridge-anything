@@ -20,7 +20,7 @@ function fixture(){
 test('published projection streams exact JSONL, raw and copied media and is owner-idempotent',async()=>{
  const f=fixture()
  try{
-  const media=Buffer.from([0,1,2,3,255]),digest=sha(media),content='line\n"quote" <script> 😀 \ud800 end'
+  const media=Buffer.from([0,1,2,3,255]),digest=sha(media),content='line\n"quote" <script> 😀 \ud800 end'+'x'.repeat(300_000)
   const attachment={id:'photo',fileName:'x]> &.bin',path:`attachments/${digest}.bin`,size:media.length,sha256:digest}
   f.store.save('owner','demo',f.source,{id:'conv',title:'T <script>',messages:[{id:'msg',role:'user',timestamp:null,content,raw:{type:'message',api_key:'secret'},attachments:[attachment]}],raw:{type:'conversation',password:'secret'}},{messageSemantics:'snapshot-retain'})
   const mediaDir=join(f.archive,sha('demo'),sha(f.source),'attachments');mkdirSync(mediaDir,{mode:0o700});writeFileSync(join(mediaDir,`${digest}.bin`),media,{mode:0o600})
@@ -42,6 +42,13 @@ test('published projection streams exact JSONL, raw and copied media and is owne
   const reopened=new ExportV2Service(f.archive,f.legacy,f.grants)
   const repeat=await reopened.project('owner','demo','pi',publication.status.job)
   assert.equal(repeat.reused,true);assert.equal(repeat.path,output.path)
+  const manifestPath=join(output.path,'manifest.json')
+  const originalManifest=readFileSync(manifestPath,'utf8')
+  const forged=JSON.parse(originalManifest)
+  forged.completeness='complete';forged.counts.messages=123456
+  writeFileSync(manifestPath,JSON.stringify(forged)+'\n')
+  await assert.rejects(reopened.project('owner','demo','pi',publication.status.job),/unsafe archive projection/)
+  writeFileSync(manifestPath,originalManifest)
   writeFileSync(join(output.path,'index.md'),'tampered')
   await assert.rejects(reopened.project('owner','demo','pi',publication.status.job),/unsafe archive projection/)
   await assert.rejects(reopened.project('reader','demo','pi',publication.status.job),/job_not_found/)

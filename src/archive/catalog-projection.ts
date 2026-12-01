@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { constants, closeSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, writeSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { StringDecoder } from 'node:string_decoder'
 import type { ArchiveCatalog } from './catalog.ts'
 import type { CatalogAttachmentStore } from './catalog-attachments.ts'
 import type { ChunkScope } from './chunk-store.ts'
-import type { Conversation, ExistingAttachment, Fact, Message } from './catalog-types.ts'
+import type { Conversation, ExistingAttachment, Fact, Message, Status } from './catalog-types.ts'
 import { privateArchiveAncestors, privateArchiveDirectory, privateArchiveFile, sameArchiveInode, syncChunkDirectory } from './chunk-store-fs.ts'
 
 const hash = (data:string|Uint8Array)=>createHash('sha256').update(data).digest('hex')
@@ -53,21 +54,39 @@ function verifyInventory(path:string,root:string){
   const stat=privateArchiveFile(path,invalid)!,fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW),buffer=Buffer.allocUnsafe(65536)
   try{
     if(!sameArchiveInode(stat,fstatSync(fd))||stat.size>maxOutputBytes)invalid()
-    let offset=0,carry='',entries=0
-    const line=(value:string)=>{if(!value)return;if(++entries>maxEntries||value.length>1024)invalid();const entry=JSON.parse(value) as {path:string;sha256:string;bytes:number};if(!basename.test(entry.path)||! /^[a-f0-9]{64}$/.test(entry.sha256)||!Number.isSafeInteger(entry.bytes)||entry.bytes<0)invalid();verifyFile(join(root,entry.path),entry)}
+    let offset=0,carry='',entries=0,rawRecords=0,attachments=0
+    const line=(value:string)=>{if(!value)return;if(++entries>maxEntries||value.length>1024)invalid();const entry=JSON.parse(value) as {path:string;sha256:string;bytes:number};if(!basename.test(entry.path)||! /^[a-f0-9]{64}$/.test(entry.sha256)||!Number.isSafeInteger(entry.bytes)||entry.bytes<0)invalid();verifyFile(join(root,entry.path),entry);if(entry.path.startsWith('raw/'))rawRecords++;else attachments++}
     while(offset<stat.size){const n=readSync(fd,buffer,0,Math.min(buffer.length,stat.size-offset),offset);if(!n)invalid();offset+=n;const text=carry+buffer.toString('utf8',0,n);const parts=text.split('\n');carry=parts.pop()!;if(carry.length>1024)invalid();for(const part of parts)line(part)}
     if(carry)line(carry)
     const after=fstatSync(fd);if(!sameArchiveInode(stat,after)||stat.mtimeMs!==after.mtimeMs)invalid()
+    return {rawRecords,attachments}
   }finally{closeSync(fd)}
 }
-function verifyExisting(path:string,expected:{scope:ChunkScope;job:string;revision:number}):ProjectionManifest{
+function countLines(path:string,kind?:'facts'){
+  const stat=privateArchiveFile(path,invalid)!,fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW),buffer=Buffer.allocUnsafe(65536)
+  let offset=0,carry='',count=0,failures=0,missing=0,lastByte=-1
+  const decoder=new StringDecoder('utf8')
+  try{
+    if(!sameArchiveInode(stat,fstatSync(fd)))invalid()
+    while(offset<stat.size){const n=readSync(fd,buffer,0,Math.min(buffer.length,stat.size-offset),offset);if(!n)invalid();offset+=n;lastByte=buffer[n-1]!;if(!kind){for(let i=0;i<n;i++)if(buffer[i]===10)count++;continue}const parts=(carry+decoder.write(buffer.subarray(0,n))).split('\n');carry=parts.pop()!;if(carry.length>262144)invalid();for(const line of parts){if(!line)invalid();count++;if(!Number.isSafeInteger(count))invalid();const value=JSON.parse(line) as {kind?:string};if(value.kind==='failure')failures++;else if(value.kind==='missing')missing++;else invalid()}}
+    if((!kind&&stat.size>0&&lastByte!==10)||(kind&&(decoder.end()||carry))||!Number.isSafeInteger(count)||!sameArchiveInode(stat,fstatSync(fd)))invalid()
+    return{count,failures,missing}
+  }finally{closeSync(fd)}
+}
+function verifyExisting(path:string,expected:{scope:ChunkScope;job:string;revision:number;status:Status}):ProjectionManifest{
   privateArchiveDirectory(path,invalid)
   privateArchiveDirectory(join(path,'raw'),invalid)
   privateArchiveDirectory(join(path,'attachments'),invalid)
   const manifest=JSON.parse(readSmall(join(path,'manifest.json'),32768)) as ProjectionManifest
   if(manifest.version!==1||manifest.project!==expected.scope.project||manifest.source!==expected.scope.source||manifest.owner!==expected.scope.principal||manifest.job!==expected.job||manifest.revision!==expected.revision)invalid()
+  if(manifest.completeness!==expected.status.completeness||!manifest.counts)invalid()
+  for(const key of ['conversations','messages','failures','missing'] as const)if(manifest.counts[key]!==expected.status.counts[key])invalid()
   for(const name of ['conversations.jsonl','messages.jsonl','index.md','facts.jsonl','files.jsonl'] as const){const entry=manifest.files?.[name];if(!entry||!Number.isSafeInteger(entry.bytes)||! /^[a-f0-9]{64}$/.test(entry.sha256))invalid();verifyFile(join(path,name),entry)}
-  verifyInventory(join(path,'files.jsonl'),path)
+  const inventory=verifyInventory(join(path,'files.jsonl'),path)
+  if(manifest.counts.rawRecords!==inventory.rawRecords||manifest.counts.attachments!==inventory.attachments)invalid()
+  if(countLines(join(path,'conversations.jsonl')).count!==manifest.counts.conversations||countLines(join(path,'messages.jsonl')).count!==manifest.counts.messages)invalid()
+  const facts=countLines(join(path,'facts.jsonl'),'facts')
+  if(facts.failures!==manifest.counts.failures||facts.missing!==manifest.counts.missing)invalid()
   return manifest
 }
 
@@ -94,7 +113,7 @@ export class CatalogProjection {
     const revision=status.revision,loc=this.location(scope,job,revision)
     let finalExists=false
     try{lstatSync(loc.final);finalExists=true}catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error}
-    if(finalExists){const reused=verifyExisting(loc.final,{scope,job,revision});this.check(scope,signal);const head=await this.catalog.query(scope,{type:'list',limit:1});if(head.revision!==revision)throw new Error('stale projection revision');return{path:loc.final,manifest:reused,reused:true}}
+    if(finalExists){const reused=verifyExisting(loc.final,{scope,job,revision,status});this.check(scope,signal);const head=await this.catalog.query(scope,{type:'list',limit:1});if(head.revision!==revision)throw new Error('stale projection revision');return{path:loc.final,manifest:reused,reused:true}}
     const stage=join(loc.dir,`.stage-${randomUUID()}`);mkdirSync(stage,{mode:0o700});const stageStat=lstatSync(stage)
     let total=0,entries=0
     const stageValidate=()=>{loc.validate();privateArchiveDirectory(stage,invalid);if(!sameArchiveInode(stageStat,lstatSync(stage)))invalid()}
@@ -163,7 +182,7 @@ export class CatalogProjection {
       const finalStatus=await this.catalog.query(scope,{type:'status',job}),finalHead=await this.catalog.query(scope,{type:'list',limit:1});if(finalStatus.state!=='published'||finalStatus.revision!==revision||finalHead.revision!==revision)throw new Error('stale projection revision')
       this.check(scope,signal);loc.validate();if(!sameArchiveInode(stageStat,lstatSync(stage)))invalid()
       syncChunkDirectory(stage,stageStat)
-      try{renameSync(stage,loc.final)}catch(error){if((error as NodeJS.ErrnoException).code!=='EEXIST'&& (error as NodeJS.ErrnoException).code!=='ENOTEMPTY')throw error;const existing=verifyExisting(loc.final,{scope,job,revision});return{path:loc.final,manifest:existing,reused:true}}
+      try{renameSync(stage,loc.final)}catch(error){if((error as NodeJS.ErrnoException).code!=='EEXIST'&& (error as NodeJS.ErrnoException).code!=='ENOTEMPTY')throw error;const existing=verifyExisting(loc.final,{scope,job,revision,status});return{path:loc.final,manifest:existing,reused:true}}
       syncChunkDirectory(loc.dir,loc.stat);loc.validate();completed=true
       return{path:loc.final,manifest,reused:false}
     }finally{for(const out of outputs.values())try{out.close()}catch{}if(!completed)try{if(sameArchiveInode(stageStat,lstatSync(stage)))rmSync(stage,{recursive:true,force:true})}catch{}}
