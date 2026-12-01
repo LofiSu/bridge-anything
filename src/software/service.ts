@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, lstatSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { isAbsolute, join, resolve } from 'node:path'
+import { lstatSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
 
 export type Field = { type: 'string'; maxBytes: number } | { type: 'integer'; min: number; max: number } | { type: 'boolean' }
 export type Arg = { literal: string } | { field: string }
@@ -15,6 +15,20 @@ function unique(values: string[]): void { if (new Set(values).size !== values.le
 function jsonBytes(value: unknown): number { return Buffer.byteLength(JSON.stringify(value)) }
 const wireBytes = (value: unknown) => jsonBytes({ content: [{ type: 'text', text: JSON.stringify(value) }], structuredContent: value })
 const wireLimit = 260000
+function outputRootIdentity(root: string): string {
+  let current = root
+  for (;;) {
+    const entry = lstatSync(current)
+    if (entry.isSymbolicLink()) throw new Error('software output root has a symlink ancestor')
+    if (!entry.isDirectory()) throw new Error('invalid software output root')
+    const parent = dirname(current)
+    if (parent === current) break
+    current = parent
+  }
+  if (realpathSync(root) !== root) throw new Error('invalid software output root')
+  const stat = lstatSync(root)
+  return `${stat.dev}:${stat.ino}`
+}
 function page<T, R extends Record<string, unknown>>(rows: T[], start: number, limit: number, cursorOf: (item: T) => string, envelope: (items: T[], nextCursor: string | null) => R): R {
   const items: T[] = []
   while (start + items.length < rows.length && items.length < limit) {
@@ -142,12 +156,14 @@ export class SoftwareService {
     const { binding, spec } = this.resolve(principal, project, bindingId)
     if (!this.outputRoot || !isAbsolute(this.outputRoot)) throw new Error('software output root is not configured')
     const root = resolve(this.outputRoot)
-    if (!lstatSync(root).isDirectory() || lstatSync(root).isSymbolicLink()) throw new Error('invalid software output root')
+    const identity = outputRootIdentity(root)
+    const recheck = () => { if (outputRootIdentity(root) !== identity) throw new Error('software output root changed') }
     const directory = join(root, `${spec.id}-${binding.id}-${spec.revision}`)
     const manifest = { project, binding: binding.id, revision: spec.revision, title: spec.title, operations: spec.operations.filter(operation => binding.operations.includes(operation.id)).map(({ id, description, input }) => ({ id, description, input })) }
     const manifestText = JSON.stringify(manifest), cliText = generatedCli()
     const validExisting = () => {
       try {
+        recheck()
         if (!lstatSync(directory).isDirectory() || lstatSync(directory).isSymbolicLink()) return false
         const m = join(directory, 'manifest.json'), c = join(directory, 'cli.mjs')
         return lstatSync(m).isFile() && !lstatSync(m).isSymbolicLink() && lstatSync(c).isFile() && !lstatSync(c).isSymbolicLink() && readFileSync(m, 'utf8') === manifestText && readFileSync(c, 'utf8') === cliText
@@ -156,14 +172,17 @@ export class SoftwareService {
     if (!validExisting()) {
       const stage = mkdtempSync(join(root, '.bridge-software-'))
       try {
+        recheck()
         writeFileSync(join(stage, 'manifest.json'), manifestText, { flag: 'wx', mode: 0o600 })
         writeFileSync(join(stage, 'cli.mjs'), cliText, { flag: 'wx', mode: 0o700 })
+        recheck()
         renameSync(stage, directory)
       } catch (error) {
         if (!validExisting()) throw error
       } finally { rmSync(stage, { recursive: true, force: true }) }
       if (!validExisting()) throw new Error('software artifact conflict')
     }
+    recheck()
     return { path: directory, operations: manifest.operations.map(operation => operation.id) }
   }
 }
@@ -171,26 +190,39 @@ export class SoftwareService {
 function execute(binding: BackendBinding, args: string[], stdin?: Buffer, signal?: AbortSignal): Promise<Buffer> {
   return new Promise((resolveResult, reject) => {
     if (signal?.aborted) { reject(new Error('software execution cancelled')); return }
-    const child = spawn(binding.command, args, { cwd: binding.cwd, env: binding.env, shell: false, stdio: ['pipe', 'pipe', 'pipe'] })
+    if (process.platform === 'win32') { reject(new Error('software process-tree containment unavailable on this platform')); return }
+    const child = spawn(binding.command, args, { cwd: binding.cwd, env: binding.env, shell: false, detached: true, stdio: ['pipe', 'pipe', 'pipe'] })
     const chunks: Buffer[] = [], errors: Buffer[] = []
-    let size = 0, failure: string | undefined
-    const abort = () => { failure = 'software execution cancelled'; child.kill('SIGKILL') }
+    let size = 0, settled = false, timer: NodeJS.Timeout | undefined
+    const settle = (error?: Error, bytes?: Buffer) => {
+      if (settled) return
+      settled = true; if (timer) clearTimeout(timer); signal?.removeEventListener('abort', abort)
+      if (error) reject(error)
+      else resolveResult(bytes!)
+    }
+    const terminate = (why: string) => {
+      if (settled) return
+      if (child.pid) {
+        try { process.kill(-child.pid, 'SIGKILL') } catch { child.kill('SIGKILL') }
+      } else child.kill('SIGKILL')
+      child.stdout.destroy(); child.stderr.destroy(); child.stdin.destroy()
+      settle(new Error(`${why}; descendant effects may continue`))
+    }
+    const abort = () => terminate('software execution cancelled')
     signal?.addEventListener('abort', abort, { once: true })
-    const timer = setTimeout(() => { failure = 'software execution timed out'; child.kill('SIGKILL') }, binding.timeoutMs)
+    timer = setTimeout(() => terminate('software execution timed out'), binding.timeoutMs)
     const collect = (target: Buffer[]) => (chunk: Buffer) => {
       size += chunk.length
-      if (size > binding.outputBytes) { failure = 'software output limit exceeded'; child.kill('SIGKILL') }
+      if (size > binding.outputBytes) terminate('software output limit exceeded')
       else target.push(chunk)
     }
     child.stdout.on('data', collect(chunks))
     child.stderr.on('data', collect(errors))
-    child.on('error', error => { clearTimeout(timer); signal?.removeEventListener('abort', abort); reject(error) })
+    child.stdin.on('error', () => {})
+    child.on('error', error => settle(error))
     child.on('close', code => {
-      clearTimeout(timer)
-      signal?.removeEventListener('abort', abort)
-      if (failure) reject(new Error(failure))
-      else if (code !== 0) reject(new Error(`software backend exited ${code}: ${Buffer.concat(errors).toString('utf8').slice(0, 4096)}`))
-      else resolveResult(Buffer.concat(chunks))
+      if (code !== 0) settle(new Error(`software backend exited ${code}: ${Buffer.concat(errors).toString('utf8').slice(0, 4096)}`))
+      else settle(undefined, Buffer.concat(chunks))
     })
     child.stdin.end(stdin)
   })

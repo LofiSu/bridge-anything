@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
@@ -18,7 +18,7 @@ function command(cwd: string, args: string[], env: Record<string, string> = {}) 
   return result.stdout.trim()
 }
 function fixture() {
-  const root = mkdtempSync(join(tmpdir(), 'bridge-software-'))
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'bridge-software-')))
   const repo = join(root, 'repo'), output = join(root, 'generated')
   mkdirSync(repo); mkdirSync(output)
   command(repo, ['init', '-q'])
@@ -131,4 +131,44 @@ test('large accepted catalogs page software info within the MCP response budget'
   } while (cursor)
   assert.equal(count, 256)
   assert.ok(pages >= 3)
+})
+
+test('timeout bounds inherited pipes and reports uncertain detached effects', async () => {
+  if (process.platform === 'win32') return
+  const f = fixture()
+  const marker = join(f.root, 'descendant-marker')
+  const childCode = `setTimeout(() => require('fs').writeFileSync(${JSON.stringify(marker)}, 'late'), 700)`
+  const parentCode = (detached: boolean) => `const child=require('child_process').spawn(process.execPath,['-e',${JSON.stringify(childCode)}],{stdio:'inherit',detached:${detached}});child.unref();setInterval(()=>{},1000)`
+  const specs: SoftwareSpec[] = [{ id: 'tree', revision: 'v1', title: 'Tree', operations: [
+    { id: 'joined', description: 'Joined descendant', effect: 'write', input: {}, args: [{ literal: '-e' }, { literal: parentCode(false) }], output: 'text' },
+    { id: 'detached', description: 'Detached descendant', effect: 'write', input: {}, args: [{ literal: '-e' }, { literal: parentCode(true) }], output: 'text' },
+  ] }]
+  const bindings: BackendBinding[] = [{ id: 'tree-local', project: 'p', software: 'tree', revision: 'v1', command: process.execPath, cwd: f.repo, operations: ['joined', 'detached'], timeoutMs: 200, outputBytes: 1024, env: { PATH: '/usr/bin:/bin' } }]
+  const service = new SoftwareService(specs, bindings, { owner: ['p'] })
+  let start = Date.now()
+  await assert.rejects(service.run('owner', 'p', 'tree-local', 'joined', 'v1', {}), /effects may continue/)
+  assert.ok(Date.now() - start < 500, 'inherited pipe must not hold request open')
+  await new Promise(resolve => setTimeout(resolve, 850))
+  assert.equal(existsSync(marker), false, 'process group child must be terminated')
+  start = Date.now()
+  await assert.rejects(service.run('owner', 'p', 'tree-local', 'detached', 'v1', {}), /effects may continue/)
+  assert.ok(Date.now() - start < 500)
+  await new Promise(resolve => setTimeout(resolve, 850))
+  assert.equal(existsSync(marker), true, 'escaped effects must be described as uncertain')
+})
+
+test('generated output rejects final and ancestor symlinks including a later swap', () => {
+  const f = fixture()
+  const outside = join(f.root, 'outside'), outer = join(f.root, 'outer')
+  mkdirSync(outside); mkdirSync(outer); mkdirSync(join(outside, 'exports'))
+  symlinkSync(outside, join(outer, 'alias'))
+  const service = new SoftwareService(f.specs, f.bindings, { owner: ['p'] }, join(outer, 'alias', 'exports'))
+  assert.throws(() => service.generate('owner', 'p', 'git-local'), /symlink|output root/)
+  assert.equal(existsSync(join(outside, 'exports', 'git-fixture-git-local-v1')), false)
+  const safe = join(outer, 'safe')
+  mkdirSync(safe); mkdirSync(join(safe, 'exports'))
+  const later = new SoftwareService(f.specs, f.bindings, { owner: ['p'] }, join(safe, 'exports'))
+  renameSync(safe, join(outer, 'old-safe'))
+  symlinkSync(outside, safe)
+  assert.throws(() => later.generate('owner', 'p', 'git-local'), /symlink|output root/)
 })
