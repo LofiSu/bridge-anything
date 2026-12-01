@@ -20,8 +20,10 @@ Order by physical ID, not timestamps; timestamp is epoch seconds with fractions.
 Nullable message_uid/tool-call UID fields are additional logical identity.
 
 Content may be plain text/null or NUL-prefixed `\x00json:` JSON, including an escaped
-literal string beginning with the same prefix. Preserve malformed sentinel text as
-raw text. Roles are not a fixed SQL enum. Keep tool_calls/tool_call_id, reasoning,
+literal string beginning with the same prefix. The native reader preserves malformed
+sentinel text; the archive adapter must distinguish that native behavior from its
+fail-closed policy for recognized malformed structured encodings. See
+[exact field contracts](hermes-structured-field-contracts.md). Roles are not a fixed SQL enum. Keep tool_calls/tool_call_id, reasoning,
 api_content and display flags. Session metadata includes title, parent_session_id,
 profile, routing, model configuration, transcript revision and cost/usage fields.
 

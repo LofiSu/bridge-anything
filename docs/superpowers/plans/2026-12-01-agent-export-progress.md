@@ -458,3 +458,41 @@ field contracts, filter structured values before projection and remove encoded
 shadows with explicit redaction markers, while preserving actual plain strings.
 Do not apply arbitrary JSON parsing to transcript text or silently rewrite old
 archives. Local-reader coverage remains10/96 and full goal remains active.
+
+## Structured projection integration and Hermes contract refinement
+
+PR263 merged normally at94b5c429c2eb9b18a0655b6b3842360ddd6d8499 after final
+whole-branch APPROVE, all15 current-head workflows success and no review threads.
+Merged-main typecheck and full183/183 passed; /private/tmp/structured-merged-main.log.
+Initial sandbox run had20 loopback listen EPERM failures; approved fixture-only
+rerun passed. First PR create was not executed due approval-service concurrency;
+identical retry succeeded without bypass. No coverage-count increase.
+
+Pinned Hermes native writer confirms api_content is a byte-fidelity ordinary
+string, not a structured JSON cell. Canary preservation there is intentional,
+not a separate structural leak. Dedicated fix must preserve it, reasoning strings
+and escaped literal sentinels. Explicit content sentinel objects, tool_calls,
+display_metadata and native JSON sidecars need bounded codecs; contracts saved
+in docs/inventory/hermes-structured-field-contracts.md. Current source research
+is evidence only, not implementation. Malformed recognized structured encodings
+will be replaced with marked placeholders rather than retained opaque unsafe
+bytes; cost is loss of original malformed bytes, explicitly reported per field.
+No existing archive rewrite, no native producer/live support claim.
+
+## Hermes structured-codec task checkpoint
+
+Implementation508658371761be2066337981823c4487909745b7 applies pinned field codecs
+before shared clean/projection, marks changed/malformed fields in _fieldProjections
+and preserves ordinary strings/unchanged safe native bytes. Explicit malformed
+structure loses original bytes; dynamic credential-looking identity-map keys may
+be filtered by shared policy. Original SQL storage type remains provenance.
+Focused17/17 and compiled CLI persistence smoke passed; independent task
+spec/quality/security review APPROVE with no findings.
+
+Controller final typecheck/full185/185 passed; /private/tmp/hermes-full-verified.log.
+Earlier full run had20 sandbox listen EPERM failures, all covered by approved
+fixture retry. Another full run had three CLI child failures with ~370s elapsed
+despite5/6s timeouts; exact cause not established. Focused6/6 and unchanged-code
+full185/185 subsequent checks passed; no speculative test/runtime patch applied.
+Whole-branch review, PR/CI and integration remain pending. Reader count10/96,
+old-artifact repair, native/live/media and remaining full-goal map still apply.
