@@ -163,3 +163,26 @@ test('v2 resumes after a grant revoked during a producer has ended and grant ret
   assert.equal((await f.v2.query('owner','demo','pi',{type:'list'})).items.length,2)
  }finally{f.close()}
 })
+
+test('v2 cancel settles a revoked producer lease after the grant returns',async()=>{
+ const f=fixture()
+ try{
+  f.session('a','first');f.session('b','second')
+  const first=await f.v2.run('owner','demo','pi',1)
+  const putText=f.v2.chunks.putText.bind(f.v2.chunks)
+  let revoked=false
+  f.v2.chunks.putText=async(...args)=>{
+   const ref=await putText(...args)
+   if(!revoked){revoked=true;f.grants.owner=[]}
+   return ref
+  }
+  await assert.rejects(f.v2.run('owner','demo','pi',1,first.status.job,first.status.resume!),/forbidden|storage_failed/)
+  f.grants.owner=['demo']
+  assert.equal((await f.v2.query('owner','demo','pi',{type:'status',job:first.status.job})).leaseActive,true)
+  const cancelled=await f.v2.control('owner','demo','pi','cancel',first.status.job)
+  assert.equal(cancelled.state,'cancelled')
+  assert.equal(cancelled.leaseActive,false)
+  assert.equal((await f.v2.query('owner','demo','pi',{type:'status',job:first.status.job})).state,'cancelled')
+  await assert.rejects(f.v2.run('owner','demo','pi',1,first.status.job,first.status.resume!),/invalid_token/)
+ }finally{f.close()}
+})

@@ -168,6 +168,7 @@ export class ArchiveCatalog {
   try{
    this.check(scope,signal);db=storage.open(loc,true);if(!db)fail('job_not_found')
    const s:Session={scope,storage,loc,db,signal};let j=this.job(s,id)
+   if(mode==='resume'?!['preparing','staging','paused','cancelled','failed','recovering'].includes(j.state):mode==='publish'?!['staging','paused'].includes(j.state):j.state!=='staging')fail('invalid_state')
    if(j.lease){
     // The filesystem writer lock is held exclusively here. A revoked producer
     // can leave its durable lease behind because revocation forbids cleanup.
@@ -176,7 +177,6 @@ export class ArchiveCatalog {
     this.transaction(s,()=>{const current=this.job(s,id);if(current.lease!==j.lease||current.control!==j.control)fail('write_conflict');current.lease='';this.save(db!,current)})
     j=this.job(s,id)
    }
-   if(mode==='resume'?!['preparing','staging','paused','cancelled','failed','recovering'].includes(j.state):mode==='publish'?!['staging','paused'].includes(j.state):j.state!=='staging')fail('invalid_state')
    const nonce=randomUUID(),control=j.control
    this.transaction(s,()=>{
     j=this.job(s,id);if(j.lease||j.control!==control)fail('write_conflict')
@@ -249,7 +249,22 @@ export class ArchiveCatalog {
      }else{resume=token(j);this.save(db!,j)}
      return {...status(j),resume}
     })
-    if(command.type==='cancel')notifications.get(loc.path)?.()
+    if(command.type==='cancel'){
+     notifications.get(loc.path)?.()
+     if(result.state==='cancelling'){
+      // An active producer owns the physical lock and will settle cancellation.
+      // If revocation left only the SQL lease, the owner can settle it here.
+      let release:(()=>void)|undefined
+      try{release=storage.acquire(loc)}catch(e){if(!(e instanceof CatalogError&&e.code==='write_conflict'))throw e}
+      if(release)try{
+       return this.transaction(s,()=>{
+        const j=this.job(s,command.job)
+        if(j.state==='cancelling'){j.lease='';j.state='cancelled';this.save(db!,j)}
+        return {...status(j),resume:null}
+       })
+      }finally{release()}
+     }
+    }
     return result
    }finally{try{db?.close()}catch{}}
   }
