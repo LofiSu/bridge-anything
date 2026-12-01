@@ -602,3 +602,35 @@ Parallelread-only primary research captured Crush9bf5585 and Vibe3.1.5fb7511a
 nativeinterfaces in /private/tmp/{crush,vibe}-native-history-source-report.md. Crush
 SQLite wrappers differfromlossyflattenedJSON; currentVibe generation/chunk/journal
 notlegacyJSONL. No newreaders/native/liveclaims; do notrepeattheseinvestigations.
+
+## Private catalog and existing-source merge checkpoint
+
+Chunk foundation PR267 integrated at c2b46a6; main typecheck/full228 passed. Current
+codex/archive-catalog contains initial lifecycle c9451bc and reviewed fixes ece9313
+(SQL pretransfer type/size gates and compact bounded recovery). Independent Task1
+rereview approved both originally blocking cases; full258/covering67 verified.
+
+Task2 existing-source preparation/copy/delta/snapshot retention/attachment token
+inheritance/base rollback is committed3b2eb6c. Final offline full270/covering79,
+typecheck/build and compiled update/reopen verified. Independent Task2 review is
+running; final amended-source resource acceptance is also running and remains a
+gate. First synthetic run verified71,196,045logical metadataB/17kconversations and
+full count/tail/hash before/after update under96Mi heap, but predates final decoder/
+batch refinement. No final resource success inferred from that earlier run.
+
+Internal module only; native11/96 unchanged, no CLI/MCP/search/conversion/native
+Gemini activation. Remaining85registrations and all overall acceptance still apply.
+Current durable recovery ledger .superpowers/sdd/2026-12-01-archive-catalog/progress.md;
+Task2 review and fresh wholebranch safety review, PR/CI/normalmerge still required.
+
+## Catalog task reviews complete; final safety gate next
+
+Task1 and Task2 initial reviews found real bounded-read/recovery and preparation
+failure-baseline defects; fixes ece9313 and1f7d58e passed scoped independent rereviews.
+Final full274/274/covering83, typecheck/build/compiled existingupdate smoke verified.
+Final scale on3b2eb6c completed71,196,045logicalB/17k and full metadata/blob hashes,
+peakheap61,769,520B/maxRSS222,052,352B under96Mi heap. Subsequent prep-failure-only
+fix impact assessed by reviewer; no claim scale ran on1f7d58e.
+
+Catalog remains internal/unwired. Fresh wholebranch security and normal PR/CI/
+integration are next, not complete. Native11/96 and remaining goal scope unchanged.
