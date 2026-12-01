@@ -17,8 +17,10 @@ at a time and fingerprints the inventory before checkpoint/resume. Raw JSON is
 parsed, normalized and credential-filtered; it is not a byte-for-byte copy of
 the source file. Attachment bytes are not extracted, so the producer emits an
 explicit missing-capability fact and publishes `partial`. Invalid Pi files emit
-failure facts, including malformed UTF-8 bytes that the legacy reader would
-otherwise replace. This is fixture-verified Pi support, not a live installation test
+failure facts for malformed conversation content and invalid UTF-8 bytes that
+the legacy reader would otherwise replace. Unsafe paths and inventory or
+per-file size limits reject the run before a job starts; they produce no
+per-file failure facts or partial publication. This is fixture-verified Pi support, not a live installation test
 or support for the other registered agents. A 900,004-unit synthetic Pi message
 was exported and read in 55 text pages with a matching full UTF-16 hash under a
 96 MiB V8 heap cap; this does not establish the 64 MiB inventory memory ceiling.

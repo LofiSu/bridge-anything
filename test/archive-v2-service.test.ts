@@ -136,3 +136,30 @@ test('v2 records invalid UTF-8 Pi bytes as a failure instead of publishing repla
   assert.equal(facts.items[0]?.code,'invalid_pi_source')
  }finally{f.close()}
 })
+
+test('v2 resumes after a grant revoked during a producer has ended and grant returns',async()=>{
+ const f=fixture()
+ try{
+  f.session('a','first');f.session('b','second')
+  const first=await f.v2.run('owner','demo','pi',1)
+  const putText=f.v2.chunks.putText.bind(f.v2.chunks)
+  let revoked=false
+  f.v2.chunks.putText=async(...args)=>{
+   const ref=await putText(...args)
+   if(!revoked){revoked=true;f.grants.owner=[]}
+   return ref
+  }
+  await assert.rejects(f.v2.run('owner','demo','pi',1,first.status.job,first.status.resume!),/forbidden|storage_failed/)
+  assert.equal(revoked,true)
+  f.grants.owner=['demo']
+  const status=await f.v2.query('owner','demo','pi',{type:'status',job:first.status.job})
+  assert.equal(status.leaseActive,true)
+  const token=await f.v2.control('owner','demo','pi','resume-token',first.status.job)
+  await assert.rejects(f.v2.run('owner','demo','pi',1,first.status.job,'A'.repeat(43)),/write_conflict|invalid_token/)
+  assert.equal((await f.v2.query('owner','demo','pi',{type:'status',job:first.status.job})).leaseActive,true)
+  const resumed=await f.v2.run('owner','demo','pi',1,first.status.job,token.resume!)
+  assert.equal(resumed.status.state,'published')
+  assert.equal(resumed.status.counts.messages,2)
+  assert.equal((await f.v2.query('owner','demo','pi',{type:'list'})).items.length,2)
+ }finally{f.close()}
+})
