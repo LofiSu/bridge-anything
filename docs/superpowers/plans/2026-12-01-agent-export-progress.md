@@ -563,3 +563,42 @@ Independent spec/quality/security review APPROVE with no remediation findings;
 This is unused parser prerequisite only: v1/source limits remain and Gemini real
 fixture has not been exported. Count remains11/96; scalable storage/query/source
 integration and all remaining goal acceptance still required.
+
+## JSON prerequisite integrated; chunk persistence implementation started
+
+PR266 merged normally ata01a1487fb9b191c3b152b4099713bc0f1f895b2 after independent
+task/final approvals, all15 latest-head workflows succeeded and no reviewthreads.
+Merged-main typecheck/full204/204 passed; archive-json-stream-merged-main.log.
+
+Next codex/archive-chunk-store implements actual boundedprivateSQLite blob stages
+and sealed reads in a newv2namespace, leaving existingv1files/readers/tools unchanged.
+TextUTF16LE preserves codeunits; rawtokenfingerprints must ignore serialization
+chunk/surrogateescape differences. Currentgrantcallback enforcedbeforepull/read/seal;
+incomplete stages unreadable, no silent stale-lock takeover. This remains internal
+foundation: sourcecatalog/order/membership/manifests/jobs/query/conversion/actual
+CLI/MCP/Gemini integration and real54MiB fixture acceptance follow. Coverage11/96
+and remaining85registrations/full-goal map unchanged.
+
+## Chunk store task review and fixes
+
+Initialimplementation15b0895 passed220tests but independent taskreview correctly
+blocked on readonlySQLite creatingSHM for unknownWAL beforeapproval and missing
+namespaceparentfsync. Fix3f1dd4a adds boundedprivate32-page metadata approval, full
+streamingcommittedWALchecksum/salt validation (operator64MiBdefaultscanbudget), fixed
+formatlayout/payloadbounds, coldWALactualsealedread and unknownsidecarimmutability
+regressions. It does not ignoreWAL or copythegrowingDB perrange. Actualsparseprobe
+70,889,472logicalbytes allocated131,072bytes.
+
+Directorysync covers wholecapturedv2/source/project/root chain beforesealCOMMIT,
+includingfailed-firstcreation retry. ActualRED/GREEN caught missedrootsync and
+postcommitfsyncerror leavingsealedrow. Fsyncedentryfailure canleaveunknownzeroDB
+requiring explicitrecovery; no silentadoption or generaljobresume claim.
+Finalfocused51/51/full228/228, typecheck/build/compiledcrossprincipaltext+rawreopen
+passed; logs /private/tmp/archive-chunks-review-*.log. Independent scopedrereview
+APPROVE /private/tmp/archive-chunk-store-task-rereview.md. Wholebranchsecurity/PR/CI
+remain pending; internalmoduleonly, no sourcecount/scalability/Gemini completion.
+
+Parallelread-only primary research captured Crush9bf5585 and Vibe3.1.5fb7511a
+nativeinterfaces in /private/tmp/{crush,vibe}-native-history-source-report.md. Crush
+SQLite wrappers differfromlossyflattenedJSON; currentVibe generation/chunk/journal
+notlegacyJSONL. No newreaders/native/liveclaims; do notrepeattheseinvestigations.
