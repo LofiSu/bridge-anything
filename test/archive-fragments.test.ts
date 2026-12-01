@@ -148,3 +148,18 @@ test('stored chunk kind/hash/data types and sizes are bounded before transfer',a
  }finally{proto.get=get;db.close()}
  assert.ok(max<=65536);console.log('CHUNK_RANGE_TRANSFER_EVIDENCE',JSON.stringify({maxTransferredCellBytes:max}))
 })
+
+test('a leading surrogate pair can fit when its lone high surrogate cannot',async t=>{
+ for(const quotes of [10,1000]){
+  const text='😀'+'"'.repeat(quotes),f=await fixture(text);t.after(()=>rmSync(f.root,{recursive:true,force:true}));await publish(f)
+  const pair=await f.catalog.query(scope,{type:'text',conversation:'c',message:'m',maxCodeUnits:2}),maxBytes=Buffer.byteLength(JSON.stringify(pair))
+  assert.equal(pair.content,'😀');const maxCodeUnits=quotes===10?3:32768
+  const first=await f.catalog.query(scope,{type:'text',conversation:'c',message:'m',maxCodeUnits,maxBytes});assert.equal(first.content,'😀');assert.equal(Buffer.byteLength(JSON.stringify(first)),maxBytes)
+  await assert.rejects(f.catalog.query(scope,{type:'text',conversation:'c',message:'m',maxCodeUnits:1,maxBytes}),{code:'budget_exceeded'})
+  await assert.rejects(f.catalog.query(scope,{type:'text',conversation:'c',message:'m',maxCodeUnits,maxBytes:maxBytes-1}),{code:'budget_exceeded'})
+  if(quotes===10){let out=first.content,offset=2,cursor=first.nextCursor??undefined
+   while(cursor){const page=await f.catalog.query(scope,{type:'text',conversation:'c',message:'m',maxCodeUnits,maxBytes,cursor});assert.equal(page.offsetCodeUnits,offset);assert.ok(page.content.length>0);assert.ok(Buffer.byteLength(JSON.stringify(page))<=maxBytes);out+=page.content;offset+=page.content.length;cursor=page.nextCursor??undefined}
+   assert.equal(out,text);assert.equal(offset,text.length)
+  }
+ }
+})

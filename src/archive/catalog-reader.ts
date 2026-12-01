@@ -36,10 +36,10 @@ function rangeRef(actual:ChunkRef,expected:ChunkRef){
 function fits(value:unknown,maxBytes:number){return Buffer.byteLength(JSON.stringify(value))<=maxBytes}
 /** All candidates hold at most one bounded range. Keeping a known fitting lower
  * bound is safe even when appending a low surrogate shortens JSON's UTF8 encoding. */
-function fit<T>(length:number,maxBytes:number,reply:(size:number)=>T):T {
+function fit<T>(length:number,maxBytes:number,reply:(size:number)=>T,first=1):T {
  const whole=reply(length);if(fits(whole,maxBytes))return whole
  if(length===0)fail('budget_exceeded')
- let low=1,high=length-1,best=reply(1)
+ let low=first,high=length-1,best=reply(first)
  if(!fits(best,maxBytes))fail('budget_exceeded')
  while(low<=high){const mid=Math.floor((low+high)/2),candidate=reply(mid);if(fits(candidate,maxBytes)){best=candidate;low=mid+1}else high=mid-1}
  return best
@@ -74,7 +74,10 @@ export async function readPublishedFragment(context:CatalogReadContext,request:F
  if(query.type==='text'){
   const page=storedRef(()=>context.chunks.readText(context.scope,target.ref,{offsetCodeUnits:offset,maxCodeUnits:Math.max(1,count)}));rangeRef(page.ref,ref)
   if(page.offsetCodeUnits!==offset||page.content.length!==count||page.nextOffsetCodeUnits!==(offset+count===total?null:offset+count))fail('unsafe_store')
-  reply=fit(count,maxBytes,n=>({revision:context.revision,content:page.content.slice(0,n),offsetCodeUnits:offset,totalCodeUnits:total,nextCursor:next(n)}))
+  // A complete leading pair is four UTF8 bytes; the high surrogate alone is a
+  // six-byte JSON escape. Test the smallest feasible UTF16 prefix, not always one.
+  const high=page.content.charCodeAt(0),low=page.content.charCodeAt(1),first=count>=2&&high>=0xd800&&high<=0xdbff&&low>=0xdc00&&low<=0xdfff?2:1
+  reply=fit(count,maxBytes,n=>({revision:context.revision,content:page.content.slice(0,n),offsetCodeUnits:offset,totalCodeUnits:total,nextCursor:next(n)}),first)
  }else{
   const page=storedRef(()=>context.chunks.readRaw(context.scope,target.ref,{offsetBytes:offset,maxBytes:Math.max(1,count)}));rangeRef(page.ref,ref)
   if(page.offsetBytes!==offset||page.bytes.byteLength!==count||page.nextOffsetBytes!==(offset+count===total?null:offset+count))fail('unsafe_store')
