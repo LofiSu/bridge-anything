@@ -25,9 +25,32 @@ or support for the other registered agents. A 900,004-unit synthetic Pi message
 was exported and read in 55 text pages with a matching full UTF-16 hash under a
 96 MiB V8 heap cap; this does not establish the 64 MiB inventory memory ceiling.
 
-Version 1 conversion, portable projections, larger streaming Pi files, original
-JSON byte provenance, attachment extraction, and the remaining platform sources
-remain work under the universal export goal.
+## Explicit version 1 archive conversion
+
+`export_v2_convert` reads an existing, configured version 1 archive and publishes
+it under the exact same derived project/source identity in the v2 catalog. It
+checkpoints one legacy conversation at a time and refuses a changed source
+fingerprint on resume. Conversion does not change v1 files or the default v1
+tools, and it refuses to replace an already published v2 source. Parsed v1 raw
+records are cleaned and sealed again; their original byte representation is
+unavailable, so a missing-raw-provenance fact and `partial` status are explicit.
+Known latest-source membership, including a known empty set, and unknown legacy
+membership remain distinct.
+
+Existing v1 attachment descriptors are retained only after the original private
+file has been read, size/hash checked and copied to an immutable v2-owned file.
+Missing or unsafe files produce failure/missing facts and no published descriptor.
+Conversion limits one attachment to 64 MiB and one raw record to 16 MiB; the
+underlying v1 archive remains capped at 64 MiB. A synthetic 8,099,982-unit
+legacy archive converted and its nine message hashes were read over 252 pages
+under a 96 MiB V8 heap cap. This is validated legacy-file conversion, not proof
+that original source bytes or live native attachments were captured. The v2
+attachment bytes are stored offline; a bounded membership-based attachment
+download tool remains future work.
+
+Default v2 cutover, portable projections, larger streaming Pi files, original
+JSON byte provenance and the remaining platform sources remain work under the
+universal export goal.
 
 This inventory tracks export separately from MCP messaging and task execution.
 The local native-reader batches implement eleven registered targets through
