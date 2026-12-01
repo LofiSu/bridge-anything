@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { ArchiveStore, ArchiveConversation } from './store.ts'
+import { LegacyAttachmentSourceError, type ArchiveStore, type ArchiveConversation } from './store.ts'
 import type { ArchiveChunkStore, ChunkScope } from './chunk-store.ts'
 import { ChunkStoreError } from './chunk-store.ts'
 import { parseJsonStream } from './json-stream.ts'
@@ -44,7 +44,7 @@ export async function* legacyRecords(snapshot:LegacySnapshot,start:number,end:nu
   }
   let sealedRaw:string|undefined,rawFailure=false
   const sealed:{content:string;raw?:string;attachments:ExistingAttachment[]}[]=[]
-  try{
+  {
    if(conversation.raw!==undefined){
     try{sealedRaw=await raw(chunks,scope,conversation.raw,signal)}
     catch(error){if(signal?.aborted||!recoverableRaw(error))throw error;rawFailure=true}
@@ -59,11 +59,6 @@ export async function* legacyRecords(snapshot:LegacySnapshot,start:number,end:nu
     }
     sealed.push({content,...(messageRaw?{raw:messageRaw}:{}),attachments:[]})
    }
-  }catch(error){
-   if(error instanceof ChunkStoreError && error.code==='cancelled')throw error
-   yield {type:'failure',code:'legacy_record_unconvertible',record:hash(conversation.id)}
-   yield {type:'checkpoint',position:String(i+1),sourceFingerprint:snapshot.fingerprint,inventoryComplete:i+1===conversations.length}
-   continue
   }
   let missingAttachment=false
   for(const [j,message] of conversation.messages.entries()){
@@ -80,7 +75,7 @@ export async function* legacyRecords(snapshot:LegacySnapshot,start:number,end:nu
      await attachments.put(scope,descriptor,legacy.attachmentChunks(principal,project,source,attachment),signal)
      sealed[j]!.attachments.push(descriptor)
     }catch(error){
-     if(signal?.aborted)throw error
+     if(signal?.aborted||!(error instanceof LegacyAttachmentSourceError))throw error
      missingAttachment=true
      yield {type:'failure',code:'legacy_attachment_unavailable',record:hash(`${conversation.id}\0${message.id}\0${attachment.id}`)}
     }

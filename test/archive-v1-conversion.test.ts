@@ -7,6 +7,7 @@ import test from 'node:test'
 import { ExportService } from '../src/archive/export.ts'
 import { ExportV2Service } from '../src/archive/export-v2.ts'
 import { ArchiveStore } from '../src/archive/store.ts'
+import { ChunkStoreError } from '../src/archive/chunk-store.ts'
 
 const hash=(value:string|Uint8Array)=>createHash('sha256').update(value).digest('hex')
 function fixture(){
@@ -165,5 +166,39 @@ test('oversized legacy attachment metadata is omitted with a failure instead of 
   assert.equal(records.items[0]?.attachments.length,7)
   const facts=await f.v2.query('owner','demo','pi',{type:'facts',job:result.status.job,kind:'failure'})
   assert.ok(facts.items.some(x=>x.code==='legacy_attachment_metadata_limit'))
+ }finally{f.close()}
+})
+
+test('destination text storage failure aborts without publishing a lossy revision',async()=>{
+ const f=fixture()
+ try{
+  f.store.save('owner','demo',f.source,{id:'c',title:'kept',messages:[{id:'m',role:'user',timestamp:null,content:'must remain'}]})
+  const original=f.v2.chunks.putText.bind(f.v2.chunks)
+  f.v2.chunks.putText=async()=>{throw new ChunkStoreError('storage_failed')}
+  await assert.rejects(f.v2.convert('owner','demo','pi'),/storage_failed/)
+  assert.equal((await f.v2.query('owner','demo','pi',{type:'list'})).revision,null)
+  f.v2.chunks.putText=original
+  const result=await f.v2.convert('owner','demo','pi')
+  assert.equal((await f.v2.query('owner','demo','pi',{type:'text',conversation:'c',message:'m'})).content,'must remain')
+  assert.equal(result.status.state,'published')
+ }finally{f.close()}
+})
+
+test('destination attachment storage failure aborts without publishing missing media',async()=>{
+ const f=fixture()
+ try{
+  const media=Buffer.from('media'),sha=hash(media)
+  f.store.save('owner','demo',f.source,{id:'c',title:'kept',messages:[{id:'m',role:'user',timestamp:null,content:'text',attachments:[{id:'a',fileName:'a.bin',path:`attachments/${sha}.bin`,size:media.length,sha256:sha}]}]})
+  const mediaDir=join(f.archive,hash('demo'),hash(f.source),'attachments')
+  mkdirSync(mediaDir,{mode:0o700});writeFileSync(join(mediaDir,`${sha}.bin`),media,{mode:0o600})
+  const original=f.v2.attachments.put.bind(f.v2.attachments)
+  f.v2.attachments.put=async()=>{throw Object.assign(new Error('no space'),{code:'ENOSPC'})}
+  await assert.rejects(f.v2.convert('owner','demo','pi'),/storage_failed/)
+  assert.equal((await f.v2.query('owner','demo','pi',{type:'list'})).revision,null)
+  f.v2.attachments.put=original
+  const result=await f.v2.convert('owner','demo','pi')
+  const records=await f.v2.query('owner','demo','pi',{type:'records',conversation:'c'})
+  assert.equal(records.items[0]?.attachments[0]?.sha256,sha)
+  assert.equal(result.status.state,'published')
  }finally{f.close()}
 })
