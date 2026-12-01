@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, lstatSync, writeFileSync } from 'node:fs'
+import { mkdirSync, lstatSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 
 export type Field = { type: 'string'; maxBytes: number } | { type: 'integer'; min: number; max: number } | { type: 'boolean' }
@@ -13,6 +13,21 @@ const idPattern = /^[A-Za-z][A-Za-z0-9_-]{0,127}$/
 function validId(value: string): void { if (!idPattern.test(value)) throw new Error('invalid software identifier') }
 function unique(values: string[]): void { if (new Set(values).size !== values.length) throw new Error('duplicate software identifier') }
 function jsonBytes(value: unknown): number { return Buffer.byteLength(JSON.stringify(value)) }
+const wireBytes = (value: unknown) => jsonBytes({ content: [{ type: 'text', text: JSON.stringify(value) }], structuredContent: value })
+const wireLimit = 260000
+function page<T, R extends Record<string, unknown>>(rows: T[], start: number, limit: number, cursorOf: (item: T) => string, envelope: (items: T[], nextCursor: string | null) => R): R {
+  const items: T[] = []
+  while (start + items.length < rows.length && items.length < limit) {
+    const next = rows[start + items.length]
+    const candidate = [...items, next]
+    const cursor = start + candidate.length < rows.length ? cursorOf(next) : null
+    if (wireBytes(envelope(candidate, cursor)) > wireLimit) break
+    items.push(next)
+  }
+  if (items.length === 0 && start < rows.length) throw new Error('software metadata exceeds response budget')
+  const nextCursor = start + items.length < rows.length ? cursorOf(items.at(-1)!) : null
+  return envelope(items, nextCursor)
+}
 
 export function validateCatalog(specs: SoftwareSpec[], bindings: BackendBinding[]): void {
   if (specs.length > 256 || bindings.length > 256) throw new Error('software catalog too large')
@@ -66,12 +81,15 @@ export class SoftwareService {
     const visible = this.bindings.filter(binding => binding.project === project).sort((a, b) => a.id.localeCompare(b.id))
     const start = cursor === undefined ? 0 : visible.findIndex(binding => binding.id === cursor) + 1
     if (cursor !== undefined && start === 0) throw new Error('invalid cursor')
-    const page = visible.slice(start, start + limit)
-    return { items: page.map(binding => ({ binding: binding.id, software: binding.software, revision: binding.revision, operations: binding.operations })), nextCursor: start + limit < visible.length ? page.at(-1)!.id : null }
+    return page(visible, start, limit, binding => binding.id, (items, nextCursor) => ({ items: items.map(binding => ({ binding: binding.id, software: binding.software, revision: binding.revision, operations: binding.operations })), nextCursor }))
   }
-  info(principal: string, project: string, bindingId: string) {
+  info(principal: string, project: string, bindingId: string, limit = 20, cursor?: string) {
     const { binding, spec } = this.resolve(principal, project, bindingId)
-    return { binding: binding.id, software: spec.id, revision: spec.revision, title: spec.title, operations: spec.operations.filter(operation => binding.operations.includes(operation.id)).map(({ id, description, effect, input, output }) => ({ id, description, effect, input, output })) }
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new Error('invalid limit')
+    const visible = spec.operations.filter(operation => binding.operations.includes(operation.id))
+    const start = cursor === undefined ? 0 : visible.findIndex(operation => operation.id === cursor) + 1
+    if (cursor !== undefined && start === 0) throw new Error('invalid cursor')
+    return page(visible, start, limit, operation => operation.id, (items, nextCursor) => ({ binding: binding.id, software: spec.id, revision: spec.revision, title: spec.title, operations: items.map(({ id, description, effect, input, output }) => ({ id, description, effect, input, output })), nextCursor }))
   }
   private resolve(principal: string, project: string, bindingId: string) {
     this.authorize(principal, project)
@@ -111,8 +129,13 @@ export class SoftwareService {
     if (args.length > 256 || args.reduce((count, arg) => count + Buffer.byteLength(arg), 0) > 65536) throw new Error('software argv too large')
     const stdin = operation.stdinField ? Buffer.from(values[operation.stdinField]) : undefined
     const bytes = await execute(binding, args, stdin, signal)
-    const response = { binding: binding.id, operation: operation.id, revision: spec.revision, output: operation.output === 'text' ? bytes.toString('utf8') : bytes.toString('base64'), encoding: operation.output === 'text' ? 'utf8' : 'base64', sha256: createHash('sha256').update(bytes).digest('hex'), bytes: bytes.length }
-    if (jsonBytes(response) > 262144) throw new Error('software response budget exceeded')
+    let output: string
+    if (operation.output === 'text') {
+      try { output = new TextDecoder('utf-8', { fatal: true }).decode(bytes) }
+      catch { throw new Error('software backend emitted invalid UTF-8 text') }
+    } else output = bytes.toString('base64')
+    const response = { binding: binding.id, operation: operation.id, revision: spec.revision, output, encoding: operation.output === 'text' ? 'utf8' : 'base64', sha256: createHash('sha256').update(bytes).digest('hex'), bytes: bytes.length }
+    if (wireBytes(response) > wireLimit) throw new Error('software response budget exceeded')
     return response
   }
   generate(principal: string, project: string, bindingId: string): { path: string; operations: string[] } {
@@ -121,10 +144,26 @@ export class SoftwareService {
     const root = resolve(this.outputRoot)
     if (!lstatSync(root).isDirectory() || lstatSync(root).isSymbolicLink()) throw new Error('invalid software output root')
     const directory = join(root, `${spec.id}-${binding.id}-${spec.revision}`)
-    mkdirSync(directory, { mode: 0o700 })
     const manifest = { project, binding: binding.id, revision: spec.revision, title: spec.title, operations: spec.operations.filter(operation => binding.operations.includes(operation.id)).map(({ id, description, input }) => ({ id, description, input })) }
-    writeFileSync(join(directory, 'manifest.json'), JSON.stringify(manifest), { flag: 'wx', mode: 0o600 })
-    writeFileSync(join(directory, 'cli.mjs'), generatedCli(), { flag: 'wx', mode: 0o700 })
+    const manifestText = JSON.stringify(manifest), cliText = generatedCli()
+    const validExisting = () => {
+      try {
+        if (!lstatSync(directory).isDirectory() || lstatSync(directory).isSymbolicLink()) return false
+        const m = join(directory, 'manifest.json'), c = join(directory, 'cli.mjs')
+        return lstatSync(m).isFile() && !lstatSync(m).isSymbolicLink() && lstatSync(c).isFile() && !lstatSync(c).isSymbolicLink() && readFileSync(m, 'utf8') === manifestText && readFileSync(c, 'utf8') === cliText
+      } catch { return false }
+    }
+    if (!validExisting()) {
+      const stage = mkdtempSync(join(root, '.bridge-software-'))
+      try {
+        writeFileSync(join(stage, 'manifest.json'), manifestText, { flag: 'wx', mode: 0o600 })
+        writeFileSync(join(stage, 'cli.mjs'), cliText, { flag: 'wx', mode: 0o700 })
+        renameSync(stage, directory)
+      } catch (error) {
+        if (!validExisting()) throw error
+      } finally { rmSync(stage, { recursive: true, force: true }) }
+      if (!validExisting()) throw new Error('software artifact conflict')
+    }
     return { path: directory, operations: manifest.operations.map(operation => operation.id) }
   }
 }

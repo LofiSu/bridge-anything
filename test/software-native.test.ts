@@ -34,12 +34,13 @@ function fixture() {
       { id: 'echo', description: 'Return literal input argument', effect: 'read', input: { content: { type: 'string', maxBytes: 1000 } }, args: [{ literal: '-e' }, { literal: 'process.stdout.write(process.argv[1])' }, { field: 'content' }], output: 'text' },
       { id: 'flood', description: 'Produce bounded output failure', effect: 'read', input: {}, args: [{ literal: '-e' }, { literal: 'process.stdout.write("x".repeat(50000))' }], output: 'text' },
       { id: 'wait', description: 'Wait for cancellation', effect: 'read', input: {}, args: [{ literal: '-e' }, { literal: 'setTimeout(() => process.stdout.write("done"), 30000)' }], output: 'text' },
+      { id: 'invalid-text', description: 'Emit invalid UTF-8', effect: 'read', input: {}, args: [{ literal: '-e' }, { literal: 'process.stdout.write(Buffer.from([0xff]))' }], output: 'text' },
     ] },
   ]
   const env = { PATH: '/usr/bin:/bin', HOME: repo }
   const bindings: BackendBinding[] = [
     { id: 'git-local', project: 'p', software: 'git-fixture', revision: 'v1', command: git, cwd: repo, operations: ['hash', 'archive'], timeoutMs: 10000, outputBytes: 32768, env },
-    { id: 'echo-local', project: 'p', software: 'echo-fixture', revision: 'v1', command: process.execPath, cwd: repo, operations: ['echo', 'flood', 'wait'], timeoutMs: 10000, outputBytes: 32768, env },
+    { id: 'echo-local', project: 'p', software: 'echo-fixture', revision: 'v1', command: process.execPath, cwd: repo, operations: ['echo', 'flood', 'wait', 'invalid-text'], timeoutMs: 10000, outputBytes: 32768, env },
   ]
   return { root, repo, output, specs, bindings }
 }
@@ -72,6 +73,7 @@ test('native software runs real Git, generated CLI and independent backend', asy
   await assert.rejects(service.run('owner', 'p', 'echo-local', 'echo', 'v1', { content: '--require=unsafe' }), /option-like input refused/)
   await assert.rejects(service.run('owner', 'p', 'echo-local', 'echo', 'v1', { content: '\ud800' }), /invalid software input value/)
   await assert.rejects(service.run('owner', 'p', 'echo-local', 'flood', 'v1', {}), /output limit exceeded/)
+  await assert.rejects(service.run('owner', 'p', 'echo-local', 'invalid-text', 'v1', {}), /invalid UTF-8/)
   const controller = new AbortController()
   const pending = service.run('owner', 'p', 'echo-local', 'wait', 'v1', {}, controller.signal)
   controller.abort()
@@ -88,6 +90,7 @@ test('native software runs real Git, generated CLI and independent backend', asy
     const called = await client.callTool({ name: 'software_run', arguments: { project: 'p', binding: 'git-local', operation: 'hash', revision: 'v1', input: { content } } })
     assert.equal((called.structuredContent as { output: string }).output.trim(), expected)
     const generated = service.generate('owner', 'p', 'git-local')
+    assert.deepEqual(service.generate('owner', 'p', 'git-local'), generated)
     const help = spawnSync(process.execPath, [join(generated.path, 'cli.mjs'), '--help'], { cwd: f.root, encoding: 'utf8' })
     assert.equal(help.status, 0, help.stderr)
     assert.match(help.stdout, /hash: Hash exact stdin bytes/)
@@ -106,4 +109,26 @@ test('native software runs real Git, generated CLI and independent backend', asy
   } finally {
     await Promise.allSettled([client.close(), server.close()]); bridge.close()
   }
+})
+
+test('large accepted catalogs page software info within the MCP response budget', async () => {
+  const f = fixture()
+  const operations = Array.from({ length: 256 }, (_, i) => ({
+    id: `operation${String(i).padStart(3, '0')}`, description: 'd'.repeat(1024), effect: 'read' as const,
+    input: {}, args: [{ literal: '--version' }], output: 'text' as const,
+  }))
+  const specs: SoftwareSpec[] = [{ id: 'large', revision: 'v1', title: 'Large catalog', operations }]
+  const bindings: BackendBinding[] = [{ id: 'large-local', project: 'p', software: 'large', revision: 'v1', command: git, cwd: f.repo, operations: operations.map(item => item.id), timeoutMs: 1000, outputBytes: 1000, env: {} }]
+  const service = new SoftwareService(specs, bindings, { owner: ['p'] })
+  let cursor: string | undefined, count = 0, pages = 0
+  do {
+    const info = service.info('owner', 'p', 'large-local', 100, cursor)
+    const wire = { content: [{ type: 'text', text: JSON.stringify(info) }], structuredContent: info }
+    assert.ok(Buffer.byteLength(JSON.stringify(wire)) <= 262144)
+    assert.ok(info.operations.length > 0)
+    count += info.operations.length; pages++
+    cursor = info.nextCursor ?? undefined
+  } while (cursor)
+  assert.equal(count, 256)
+  assert.ok(pages >= 3)
 })
