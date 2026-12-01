@@ -1,6 +1,6 @@
 # Native export coverage
 
-## Version 2 catalog activation (Pi only)
+## Version 2 catalog activation (Pi and Gemini CLI)
 
 The explicit `export_v2_run` and `archive_v2_*` CLI/MCP tools now expose a separate
 published catalog for configured Pi v3 JSONL sources. A call processes at most ten
@@ -24,6 +24,23 @@ per-file failure facts or partial publication. This is fixture-verified Pi suppo
 or support for the other registered agents. A 900,004-unit synthetic Pi message
 was exported and read in 55 text pages with a matching full UTF-16 hash under a
 96 MiB V8 heap cap; this does not establish the 64 MiB inventory memory ceiling.
+
+The explicit `gemini-cli` v2 source reads operator-selected `.json` and `.jsonl`
+Gemini CLI chat roots. It replays native `$set`, `$patch`, `orderIds`, and
+`$rewindTo` records in physical event order, publishes active messages, and
+seals the physical event stream separately as raw provenance. Inline media in
+declared message parts is copied to the private attachment store; `fileData`
+URIs are recorded as references and never fetched. The bounded scanner admits
+native `session-<timestamp>-<id>.json[l]` files at the selected chats root and
+sanitized subagent files one directory below it. It skips unrelated JSON before
+reading it, rejects symlinks in every configured root component, and rejects
+changed source files. Use a canonical root path if an OS temporary-directory
+alias is a symlink. JSONL is preferred when a migration leaves
+both formats for the same project and session. A pinned first-party 56 MB legacy
+fixture yielded 1,472 messages under a 96 MiB V8 heap cap, with matching text
+and raw page hashes. This is fixture verification, not a live Gemini installation
+test. Invalid or skipped events and unavailable external media produce explicit
+facts; publication can be `partial`.
 
 ## Explicit version 1 archive conversion
 
@@ -122,7 +139,7 @@ five rows are based on explicit schemas/fixtures; other rows remain pending.
 | `claudeDesktop` | Pending source interface investigation | Not verified |
 | `claudeScience` | Pending source interface investigation | Not verified |
 | `codex` | Local uncompressed rollout JSONL text/raw reader | Native-schema fixture; live/attachments pending |
-| `gemini` | Pending source interface investigation | Not verified |
+| `gemini` | Explicit Gemini CLI legacy JSON and JSONL v2 replay, raw event and inline media export | Pinned first-party fixture and synthetic replay; live installation pending |
 | `agy` | Pending source interface investigation | Not verified |
 | `dim` | Pending source interface investigation | Not verified |
 | `antigravity` | Pending source interface investigation | Not verified |
