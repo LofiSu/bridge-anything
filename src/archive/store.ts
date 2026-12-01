@@ -1,7 +1,7 @@
 import { clean } from './credential-fields.ts'
 export { clean } from './credential-fields.ts'
 import { createHash, randomUUID } from 'node:crypto'
-import { constants, closeSync, existsSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { constants, closeSync, existsSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { z } from 'zod'
 import { downloadAttachment, type AttachmentChunkReader } from './attachments.ts'
@@ -58,6 +58,47 @@ export class ArchiveStore {
     privatePath(resolve(root), true)
     this.root = realpathSync(resolve(root))
     this.grants = new Map(Object.entries(grants).map(([id, projects]) => [id, new Set(projects)]))
+  }
+
+  /** Validated legacy snapshot for an explicit conversion. Existing v1 files are never modified. */
+  snapshot(principal: string, project: string, source: string) {
+    const location = this.location(principal, project, source)
+    if (!location) throw new Error('legacy archive not found')
+    const archive = this.load(location, project, source)
+    if (!existsSync(join(location, 'archive.json'))) throw new Error('legacy archive not found')
+    if (new Set(archive.conversations.map(item => item.id)).size !== archive.conversations.length) {
+      throw new Error('duplicate legacy conversation ID')
+    }
+    return { archive, fingerprint: digest(JSON.stringify(archive)) }
+  }
+
+  /** Stream one named legacy attachment after checking its declared bytes and hash. */
+  async *attachmentChunks(principal: string, project: string, source: string,
+    attachment: NonNullable<ArchiveConversation['messages'][number]['attachments']>[number]): AsyncGenerator<Uint8Array> {
+    const location = this.location(principal, project, source)
+    if (!location || !/^attachments\/[a-f0-9]{64}\.bin$/.test(attachment.path)) throw new Error('unsafe legacy attachment')
+    const directory = join(location, 'attachments'), path = join(location, attachment.path)
+    privatePath(directory, true); privatePath(path, false)
+    const named = lstatSync(path)
+    const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW)
+    try {
+      const before = fstatSync(fd)
+      if (!before.isFile() || before.dev !== named.dev || before.ino !== named.ino ||
+          before.size !== attachment.size || before.size > 64 * 1024 * 1024) throw new Error('invalid legacy attachment')
+      const hash = createHash('sha256'), buffer = Buffer.allocUnsafe(65536)
+      let offset = 0
+      while (offset < before.size) {
+        this.location(principal, project, source)
+        const count = readSync(fd, buffer, 0, Math.min(buffer.length, before.size - offset), offset)
+        if (!count) throw new Error('truncated legacy attachment')
+        const chunk = Buffer.from(buffer.subarray(0, count)); hash.update(chunk); offset += count
+        yield chunk
+      }
+      const after = fstatSync(fd), final = lstatSync(path)
+      if (offset !== before.size || hash.digest('hex') !== attachment.sha256 ||
+          after.size !== before.size || after.mtimeMs !== before.mtimeMs ||
+          final.dev !== before.dev || final.ino !== before.ino) throw new Error('legacy attachment changed')
+    } finally { closeSync(fd) }
   }
 
   private location(principal: string, project: string, source: string, create = false): string | undefined {

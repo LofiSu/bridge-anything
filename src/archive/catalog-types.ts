@@ -8,8 +8,8 @@ export type Command =
  | {type:'publish';job:string;completeness:'complete'|'partial';sourceFingerprint:string;inventoryComplete:boolean}
 export type RecordInput =
  | {type:'conversation';id:string;title:string;raw?:string}
- | {type:'message';conversation:string;id:string;role:string;timestamp:string|null;content:string;raw?:string;attachments?:readonly ExistingAttachment[]}
- | {type:'conversation-end';id:string;semantics?:'delta'|'snapshot-retain'}
+ | {type:'message';conversation:string;id:string;role:string;timestamp:string|null;content:string;raw?:string;attachments?:readonly ExistingAttachment[];inLatestSource?:boolean}
+ | {type:'conversation-end';id:string;semantics?:'delta'|'snapshot-retain'|'snapshot-import'}
  | {type:'failure';code:string;record:string}
  | {type:'missing';capability:'history'|'raw'|'attachments';code:string}
  | {type:'checkpoint';position:string;sourceFingerprint:string;inventoryComplete:boolean}
