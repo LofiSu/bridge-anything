@@ -115,7 +115,7 @@ export class ArchiveChunkStore {
         const extras = db.prepare("SELECT substr(name,1,128) AS name,type,rootpage FROM sqlite_master WHERE type!='table' LIMIT 4").all()
         const indexes: Record<string,number> = {sqlite_autoindex_blobs_1:4,sqlite_autoindex_chunks_1:6}
         if (extras.length !== 2 || extras.some(r => r.type !== 'index' || r.rootpage!==indexes[r.name as string])) fail('unsafe_store')
-        const ids = db.prepare('SELECT version,substr(scope,1,131073) AS scope FROM identity LIMIT 2').all()
+        const ids = db.prepare("SELECT CASE WHEN typeof(version)='integer' AND version BETWEEN 0 AND 9007199254740991 THEN version ELSE NULL END AS version,substr(scope,1,131073) AS scope FROM identity LIMIT 2").all()
         if (ids.length !== 1 || ids[0]!.version !== 1 || ids[0]!.scope !== JSON.stringify({project:scope.project,source:scope.source})) fail('unsafe_store')
         if (Number(db.prepare('PRAGMA user_version').get()!.user_version) !== 1) fail('unsafe_store')
         loc.validate()
@@ -221,7 +221,10 @@ export class ArchiveChunkStore {
   }
   private metadata(db: DatabaseSync,id:string): ChunkRef {
     if(typeof id!=='string' || !uuid.test(id)) fail('invalid_input')
-    const r=db.prepare("SELECT substr(kind,1,16) AS kind,bytes,count,substr(sha256,1,65) AS sha256,substr(tokenSha256,1,65) AS tokenSha256 FROM blobs WHERE id=? AND status='sealed'").get(id)
+    // INTEGER affinity is not a type constraint. Gate all returned cells before
+    // StatementSync can materialize an oversized TEXT/BLOB in numeric metadata.
+    const valid="typeof(bytes)='integer' AND bytes BETWEEN 0 AND 9007199254740991 AND typeof(count)='integer' AND count BETWEEN 0 AND 9007199254740991 AND typeof(kind)='text' AND length(CAST(kind AS BLOB))<=16 AND typeof(sha256)='text' AND length(CAST(sha256 AS BLOB))<=64 AND (tokenSha256 IS NULL OR (typeof(tokenSha256)='text' AND length(CAST(tokenSha256 AS BLOB))<=64))"
+    const r=db.prepare(`SELECT ${['kind','bytes','count','sha256','tokenSha256'].map(k=>`CASE WHEN ${valid} THEN ${k} ELSE NULL END AS ${k}`).join(',')} FROM blobs WHERE id=? AND status='sealed'`).get(id)
     if(!r) fail('blob_not_found')
     if((r.kind!=='text'&&r.kind!=='raw-json') || typeof r.bytes!=='number' || !Number.isSafeInteger(r.bytes) || r.bytes<0 || r.count!==Math.ceil(r.bytes/SIZE) || typeof r.sha256!=='string' || !hex.test(r.sha256) || (r.kind==='text' ? r.bytes%2!==0 || r.tokenSha256!==null : typeof r.tokenSha256!=='string' || !hex.test(r.tokenSha256))) fail('unsafe_store')
     return {id,kind:r.kind,bytes:r.bytes,sha256:r.sha256,...(r.kind==='text'?{codeUnits:r.bytes/2}:{tokenSha256:r.tokenSha256 as string})}
@@ -243,7 +246,7 @@ export class ArchiveChunkStore {
       const startByte=offset*unit,endByte=end*unit
       for(let ordinal=Math.floor(startByte/SIZE);ordinal<Math.ceil(endByte/SIZE);ordinal++) {
         this.check(scope,signal); loc.validate()
-        const row=db.prepare('SELECT substr(data,1,65537) AS data,substr(sha256,1,65) AS sha256 FROM chunks WHERE blob=? AND ordinal=?').get(id,ordinal)
+        const row=db.prepare("SELECT CASE WHEN typeof(data)='blob' AND length(data)<=65536 THEN data ELSE NULL END AS data,CASE WHEN typeof(sha256)='text' AND length(CAST(sha256 AS BLOB))<=64 THEN sha256 ELSE NULL END AS sha256 FROM chunks WHERE blob=? AND ordinal=?").get(id,ordinal)
         if(!row || !(row.data instanceof Uint8Array) || row.data.length!==Math.min(SIZE,ref.bytes-ordinal*SIZE) || row.sha256!==digest(row.data)) fail('unsafe_store')
         const from=Math.max(startByte,ordinal*SIZE),to=Math.min(endByte,(ordinal+1)*SIZE)
         result.set(row.data.subarray(from-ordinal*SIZE,to-ordinal*SIZE),from-startByte)

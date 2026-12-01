@@ -1,3 +1,4 @@
+import {fragmentRequest,readPublishedFragment,type CatalogReadContext} from './catalog-reader.ts'
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import type { ChunkScope } from './chunk-store.ts'
@@ -569,15 +570,31 @@ export class ArchiveCatalog {
   let db:DatabaseSync|undefined
   try{
    const scope=this.scope(input);this.check(scope);object(query)
-   if(!['list','records','facts','status'].includes(query.type))fail('invalid_input')
+   if(!['list','records','facts','status','text','raw'].includes(query.type))fail('invalid_input')
+   const fragment=query.type==='text'||query.type==='raw'?fragmentRequest(query):undefined
    if(query.type==='records')string(query.conversation,4096)
    if(query.type==='facts'&&!['failure','missing'].includes(query.kind))fail('invalid_input')
-   const limit=query.type==='status'?20:inputInteger(query.limit??20,1,100),maxBytes=query.type==='status'?131072:inputInteger(query.maxBytes??131072,1,262144)
-   const empty=()=>{if(query.type==='status'||query.type==='facts')fail('job_not_found');if(query.cursor!==undefined)fail('invalid_cursor');const page={revision:null,items:[],nextCursor:null};if(Buffer.byteLength(json(page))>maxBytes)fail('budget_exceeded');return page as unknown as Replies[Q['type']]}
+   const limit=query.type==='status'||query.type==='text'||query.type==='raw'?20:inputInteger(query.limit??20,1,100),maxBytes=query.type==='status'?131072:inputInteger(query.maxBytes??131072,1,262144)
+   const empty=()=>{if(query.type==='status'||query.type==='facts')fail('job_not_found');if(fragment){if(query.cursor!==undefined)fail('invalid_cursor');fail('record_not_found')}if(query.cursor!==undefined)fail('invalid_cursor');const page={revision:null,items:[],nextCursor:null};if(Buffer.byteLength(json(page))>maxBytes)fail('budget_exceeded');return page as unknown as Replies[Q['type']]}
    const storage=this.storage(scope),loc=storage.location(false)
-   if(!loc){if(query.type==='list'||query.type==='records'){return empty()}fail('job_not_found')}
+   if(!loc){if(query.type==='list'||query.type==='records'||fragment){return empty()}fail('job_not_found')}
    db=storage.open(loc,false)
-   if(!db){if(query.type==='list'||query.type==='records'){return empty()}fail('job_not_found')}
+   if(!db){if(query.type==='list'||query.type==='records'||fragment){return empty()}fail('job_not_found')}
+   if(fragment){
+    const connection=db,head=this.head(connection),revision=head.revision
+    if(revision===null)return empty()
+    const check=()=>{this.check(scope);loc.validate();if(this.head(connection).revision!==revision)fail('stale_cursor')}
+    const context:CatalogReadContext={scope,revision,chunks:this.options.chunks,check,
+     snapshot:<T>(read:()=>T):T=>{check();connection.exec('BEGIN');try{const result=read();connection.exec('COMMIT');check();return result}catch(e){try{connection.exec('ROLLBACK')}catch{}throw e}},
+     conversation:(id)=>{const row=statement(connection,`SELECT ${columns(convText,['rowid','rev','known','count','source_count','seen_count','next_pos','epoch'],['raw','semantics','source_count'])} FROM conversations WHERE rev=? AND id=?`).get(revision,id);if(!row)return;validRow(row);const {rowid,...metadata}=row,c=readConv(metadata);if(c.state!=='complete')fail('unsafe_store');return {ordinal:integer(rowid,1),id:c.id,raw:c.raw}},
+     message:(conversation,id)=>{const row=statement(connection,`SELECT ${columns(msgText,['rowid','rev','grp','pos','seen','latest','epoch'],['stamp','raw','seen','latest'])} FROM messages WHERE rev=? AND conv=? AND id=?`).get(revision,conversation,id);if(!row)return;validRow(row);const {rowid,...metadata}=row,m=readMsg(metadata);return {ordinal:integer(rowid,1),content:m.content,raw:m.raw}},
+     cursor:(binding,position)=>this.cursor(head.key,binding,revision,position),
+     uncursor:(value,binding)=>this.uncursor(value,head.key,binding,revision),
+     binding:(request)=>digest(json({principal:scope.principal,project:scope.project,source:scope.source,request})),
+    }
+    return await readPublishedFragment(context,fragment) as Replies[Q['type']]
+   }
+   if(query.type==='text'||query.type==='raw')fail('invalid_input')
    db.exec('BEGIN')
    const s:Session={scope,storage,loc,db};const head=this.head(db)
    if(query.type==='status')return status(this.job(s,query.job)) as Replies[Q['type']]
