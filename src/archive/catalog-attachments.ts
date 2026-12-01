@@ -58,6 +58,30 @@ export class CatalogAttachmentStore {
       } finally { closeSync(fd) }
     } catch { return false }
   }
+  /** Stream an already published descriptor without exposing arbitrary store paths. */
+  async *read(scope: ChunkScope, a: ExistingAttachment, signal?: AbortSignal): AsyncGenerator<Uint8Array> {
+    this.valid(a)
+    const loc=this.location(scope,false), path=join(loc.dir,`${a.sha256}.bin`)
+    const named=privateArchiveFile(path,invalid)!
+    if(named.size!==a.size)invalid()
+    const fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW)
+    try {
+      const before=fstatSync(fd)
+      if(!sameArchiveInode(before,named)||before.size!==a.size)invalid()
+      const hash=createHash('sha256'), buffer=Buffer.allocUnsafe(65536)
+      let offset=0
+      while(offset<a.size){
+        signal?.throwIfAborted();loc.validate()
+        const count=readSync(fd,buffer,0,Math.min(buffer.length,a.size-offset),offset)
+        if(!count)invalid()
+        const part=Buffer.from(buffer.subarray(0,count));hash.update(part);offset+=count
+        yield part
+      }
+      const after=fstatSync(fd), final=privateArchiveFile(path,invalid)!
+      if(hash.digest('hex')!==a.sha256||!sameArchiveInode(before,after)||!sameArchiveInode(after,final)||before.mtimeMs!==after.mtimeMs)invalid()
+      loc.validate()
+    } finally {closeSync(fd)}
+  }
   async put(scope: ChunkScope, a: ExistingAttachment, source: AsyncIterable<Uint8Array>, signal?: AbortSignal): Promise<void> {
     this.valid(a)
     const loc=this.location(scope,true), path=join(loc.dir,`${a.sha256}.bin`)

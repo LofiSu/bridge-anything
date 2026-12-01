@@ -1,5 +1,24 @@
 # Native export coverage
 
+## Portable version 2 projection
+
+`archive_v2_project` writes an owner-scoped snapshot of the current published
+catalog revision. It produces a manifest with SHA-256 and byte counts, paged
+conversation and message JSONL, HTML-escaped transcript Markdown, failure and
+missing facts, separate normalized raw records, and verified attachment copies.
+The inventory lists each raw and attachment file with its checksum. Repeating a
+request verifies and reuses the existing projection. Publication uses a private
+staging directory and atomic rename; output is capped at 8 GiB and one million
+raw or attachment files. CLI `call`, stdio MCP and authenticated HTTP MCP share
+the tool. These are derived files from the published catalog, so raw records keep
+the catalog's redaction and provenance limits; this does not recover original
+source bytes. Only published attachment descriptors can yield copied bytes.
+
+Fixture tests cover conversion-derived raw and media, exact JSONL text, checksum
+verification, owner authorization and CLI/stdio/HTTP parity. The projection is
+available for v2 published sources as they gain producers; it does not establish
+native source support for other registered agents.
+
 ## Version 2 catalog activation (Pi only)
 
 The explicit `export_v2_run` and `archive_v2_*` CLI/MCP tools now expose a separate
@@ -48,7 +67,7 @@ that original source bytes or live native attachments were captured. The v2
 attachment bytes are stored offline; a bounded membership-based attachment
 download tool remains future work.
 
-Default v2 cutover, portable projections, larger streaming Pi files, original
+Default v2 cutover, larger streaming Pi files, original
 JSON byte provenance and the remaining platform sources remain work under the
 universal export goal.
 

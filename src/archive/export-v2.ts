@@ -6,6 +6,7 @@ import { piInventory, piRecords, type PiInventory } from './catalog-native-produ
 import { ArchiveStore } from './store.ts'
 import { CatalogAttachmentStore } from './catalog-attachments.ts'
 import { legacyAdapterVersion, legacyRecords } from './catalog-legacy-producer.ts'
+import { CatalogProjection } from './catalog-projection.ts'
 import type { ExportService } from './export.ts'
 
 const adapterVersion = 'pi-jsonl-v2-normalized-1'
@@ -13,6 +14,7 @@ export class ExportV2Service {
   readonly catalog: ArchiveCatalog
   readonly chunks: ArchiveChunkStore
   readonly attachments: CatalogAttachmentStore
+  readonly projections: CatalogProjection
   private readonly legacy: ExportService
   private readonly legacyStore: ArchiveStore
   private readonly grants: Readonly<Record<string, readonly string[]>>
@@ -27,6 +29,7 @@ export class ExportV2Service {
     this.attachments = new CatalogAttachmentStore(canonicalRoot, authorize)
     this.catalog = new ArchiveCatalog(canonicalRoot, { authorize, chunks: this.chunks,
       verifyAttachment:(scope,attachment)=>this.attachments.verify(scope,attachment) })
+    this.projections = new CatalogProjection(canonicalRoot,this.catalog,this.attachments,authorize)
   }
   private configured(principal: string, project: string, id: string) {
     if (this.grants[principal]?.includes(project) !== true) throw new Error('forbidden')
@@ -66,6 +69,11 @@ export class ExportV2Service {
   async control(principal: string, project: string, source: string, type: 'cancel'|'resume-token', job: string) {
     const resolved = this.configured(principal, project, source)
     return this.catalog.command(resolved.scope, { type, job })
+  }
+  /** Generate portable files only for the owner's current published revision. */
+  async project(principal:string,project:string,source:string,job:string,signal?:AbortSignal){
+    const resolved=this.configured(principal,project,source)
+    return this.projections.write(resolved.scope,job,signal)
   }
   /** Explicit v1 migration; a published v2 head is never silently overwritten. */
   async convert(principal:string,project:string,source:string,limit=1,job?:string,token?:string,signal?:AbortSignal) {
