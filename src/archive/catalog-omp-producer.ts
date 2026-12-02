@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto'
 import {spawnSync} from 'node:child_process'
-import {lstatSync,readdirSync,realpathSync} from 'node:fs'
-import {basename,join,parse,relative,resolve,sep} from 'node:path'
+import {lstatSync,realpathSync} from 'node:fs'
+import {basename,join,parse,resolve,sep} from 'node:path'
 import {parseJsonStream} from './json-stream.ts'
 import {ChunkStoreError,type ArchiveChunkStore,type ChunkScope} from './chunk-store.ts'
 import type {RecordInput} from './catalog-types.ts'
@@ -29,6 +29,46 @@ try{
  process.stdout.write(JSON.stringify({identity:identity(before),size:data.length})+'\n');process.stdout.write(data)
 }catch{process.exit(77)}finally{if(fd!==undefined)fs.closeSync(fd)}
 `
+const scanChild=String.raw`
+const fs=require('node:fs'),crypto=require('node:crypto'),path=require('node:path')
+if(process.cwd()!==process.argv[1])process.exit(76)
+let visited=0,total=0;const files=[]
+const identity=s=>[s.dev,s.ino,s.size,s.mtimeMs,s.ctimeMs].join(':')
+const root=process.cwd()
+function walk(parts,depth){
+ if(depth>16)throw Error('depth')
+ const current=path.join(root,...parts)
+ if(process.cwd()!==current)throw Error('moved')
+ for(const item of fs.readdirSync('.',{withFileTypes:true})){
+  if(++visited>100000)throw Error('entry')
+  const named=fs.lstatSync(item.name),relative=[...parts,item.name].join('/')
+  if(named.isSymbolicLink())throw Error('link')
+  if(named.isDirectory()){
+   process.chdir(item.name)
+   if(process.cwd()!==path.join(current,item.name))throw Error('escape')
+   walk([...parts,item.name],depth+1)
+   process.chdir('..')
+   if(process.cwd()!==current)throw Error('moved')
+  }
+  else if(named.isFile()&&item.name.endsWith('.jsonl')){
+   if(files.length>=256)throw Error('count')
+   const fd=fs.openSync(item.name,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW|fs.constants.O_NONBLOCK)
+   try{
+    const before=fs.fstatSync(fd)
+    if(!before.isFile()||before.size>8388608)throw Error('file')
+    total+=before.size;if(total>67108864)throw Error('total')
+    const hash=crypto.createHash('sha256'),buffer=Buffer.alloc(65536);let offset=0
+    while(offset<before.size){const n=fs.readSync(fd,buffer,0,Math.min(buffer.length,before.size-offset),offset);if(!n)throw Error('short');hash.update(buffer.subarray(0,n));offset+=n}
+    if(fs.readSync(fd,buffer,0,1,offset))throw Error('growth')
+    const after=fs.fstatSync(fd),latest=fs.lstatSync(item.name)
+    if(process.cwd()!==current||identity(before)!==identity(after)||identity(before)!==identity(latest))throw Error('changed')
+    files.push({relative,sha256:hash.digest('hex'),size:before.size,identity:identity(before)})
+   }finally{fs.closeSync(fd)}
+  }
+ }
+}
+try{walk([],0);files.sort((a,b)=>a.relative<b.relative?-1:a.relative>b.relative?1:0);process.stdout.write(JSON.stringify(files))}catch{process.exit(77)}
+`
 function rootPath(root:string){const path=resolve(root);let current=parse(path).root
  for(const part of path.slice(current.length).split(sep).filter(Boolean)){current=join(current,part);const s=lstatSync(current);if(!s.isDirectory()||s.isSymbolicLink())throw new Error('unsafe OMP root')}
  return realpathSync(path)}
@@ -45,21 +85,17 @@ function read(root:string,file:File|string):{entry:File;data:Buffer}{
  return {entry,data}
 }
 export function ompInventory(configuredRoot:string):OmpInventory{
- const root=rootPath(configuredRoot),names:string[]=[];let visited=0
- const walk=(dir:string,depth:number)=>{if(depth>16)throw new Error('OMP source depth limit')
-  for(const item of readdirSync(dir,{withFileTypes:true})){if(++visited>100000)throw new Error('OMP inventory limit')
-   if(item.isSymbolicLink())throw new Error('unsafe OMP link')
-   const path=join(dir,item.name)
-   if(item.isDirectory())walk(path,depth+1)
-   else if(item.isFile()&&item.name.endsWith('.jsonl'))names.push(relative(root,path).split(sep).join('/'))
-  }}
- walk(root,0);if(names.length>maxFiles)throw new Error('OMP file count limit')
- names.sort();let total=0
- const files=names.map(name=>{const entry=read(root,name).entry;total+=entry.size;if(total>maxTotal)throw new Error('OMP inventory byte limit');return entry})
+ const root=rootPath(configuredRoot)
+ const result=spawnSync(process.execPath,['-e',scanChild,root],{cwd:root,env:{},timeout:60000,maxBuffer:131072})
+ if(result.error||result.status!==0)throw new Error('unsafe OMP inventory')
+ const files=JSON.parse(result.stdout.toString('utf8')) as File[]
+ if(!Array.isArray(files)||files.length>maxFiles||files.reduce((sum,file)=>sum+file.size,0)>maxTotal)throw new Error('invalid OMP inventory')
  return {root,files,fingerprint:hash(JSON.stringify([root,files.map(({relative,sha256})=>[relative,sha256])]))}
 }
 const object=(v:unknown):Record<string,unknown>=>{if(!v||typeof v!=='object'||Array.isArray(v))throw new Error('invalid OMP record');return v as Record<string,unknown>}
-const id=(v:unknown,max=4096)=>{if(typeof v!=='string'||!v||v.length>max||v.includes('\0'))throw new Error('invalid OMP identifier');return v}
+const validString=(v:unknown,max:number,empty=false):v is string=>typeof v==='string'&&(empty||v.length>0)&&v.length<=max&&!v.includes('\0')&&Buffer.from(v).toString('utf8')===v
+const id=(v:unknown,max=4096)=>{if(!validString(v,max))throw new Error('invalid OMP identifier');return v}
+const titleString=(v:unknown)=>{if(!validString(v,4096,true))throw new Error('invalid OMP title');return v}
 const fieldText=(v:unknown)=>{if(typeof v!=='string'||Buffer.byteLength(v)>1048576)throw new Error('invalid OMP text');return v}
 const valueText=(v:unknown)=>{if(typeof v==='string')return v;if(!Array.isArray(v))throw new Error('invalid OMP content');return v.map(x=>{const b=object(x);return b.type==='text'&&typeof b.text==='string'?b.text:''}).filter(Boolean).join('\n')}
 const when=(v:unknown)=>{if(typeof v!=='string'||Number.isNaN(Date.parse(v)))throw new Error('invalid OMP timestamp');return new Date(v).toISOString()}
@@ -70,17 +106,16 @@ function parseSession(data:Buffer,sourceFile:string){
  if(!lines.length||lines.length>maxRecords+4||lines.some(line=>!line.trim()))throw new Error('invalid OMP lines')
  const records=lines.map(line=>object(JSON.parse(line)))
  const titleSlot=records[0]?.type==='title'?records.shift():undefined
- if(titleSlot&&(titleSlot.v!==1||typeof titleSlot.title!=='string'||typeof titleSlot.updatedAt!=='string'||typeof titleSlot.pad!=='string'||
+ if(titleSlot&&(titleSlot.v!==1||!validString(titleSlot.title,4096,true)||typeof titleSlot.updatedAt!=='string'||typeof titleSlot.pad!=='string'||
    titleSlot.source!==undefined&&!['auto','user'].includes(String(titleSlot.source))||Buffer.byteLength(lines[0]!)!==255))throw new Error('invalid OMP title slot')
  const header=records.shift();if(!header||header.type!=='session'||header.version!==3)throw new Error('unsupported OMP session version')
  const nativeId=id(header.id),fileId=hash(sourceFile),conversation=`${nativeId}#file:${fileId}`
- let title=typeof titleSlot?.title==='string'?titleSlot.title:typeof header.title==='string'?header.title:basename(sourceFile,'.jsonl')
- if(title.length>4096)throw new Error('invalid OMP title')
+ let title=titleSlot?titleString(titleSlot.title):header.title===undefined?titleString(basename(sourceFile,'.jsonl')):titleString(header.title)
  const messages:Message[]=[],used=new Set<string>();let media=false
  for(const entry of records){
   if(entry.type==='session')throw new Error('mixed OMP sessions')
-  if(!titleSlot&&entry.type==='title_change'&&typeof entry.title==='string')title=entry.title
-  if(!titleSlot&&entry.type==='session_info'&&typeof entry.name==='string')title=entry.name
+  if(entry.type==='title_change'&&entry.title!==undefined){const historical=titleString(entry.title);if(!titleSlot)title=historical}
+  if(entry.type==='session_info'&&entry.name!==undefined){const historical=titleString(entry.name);if(!titleSlot)title=historical}
   if(!['message','custom_message','compaction','branch_summary'].includes(String(entry.type)))continue
   const key=id(entry.id),role=entry.type==='message'?id(object(entry.message).role,256):String(entry.type)
   if(used.has(key))throw new Error('duplicate OMP entry');used.add(key)

@@ -57,3 +57,17 @@ test('OMP resume binds source bytes and reports malformed v3 files per file',asy
 test('OMP inventory refuses a symlinked source file',async()=>{
  const f=setup();try{writeFileSync(join(f.base,'outside.jsonl'),journal());symlinkSync(join(f.base,'outside.jsonl'),join(f.history,'inside.jsonl'));await assert.rejects(f.v2.run('owner','demo','omp'),/unsafe|link/i)}finally{f.close()}
 })
+test('OMP rejects malformed ID, role and title per file while exporting valid history',async()=>{
+ const f=setup();try{
+  writeFileSync(join(f.history,'a.jsonl'),journal())
+  const badId=journal().replace('"id":"u1"','"id":"\\ud800"')
+  const badRole=journal().replace('"role":"user"','"role":"\\ud800"')
+  const badTitle=journal().replace('"title":"Historical rename"','"title":"bad\\u0000title"')
+  for(const [index,body] of [badId,badRole,badTitle].entries())writeFileSync(join(f.history,`bad-${index}.jsonl`),body)
+  let page=await f.v2.run('owner','demo','omp',1)
+  while(page.nextPosition!==null)page=await f.v2.run('owner','demo','omp',1,page.status.job,page.status.resume!)
+  assert.equal(page.status.state,'published')
+  assert.equal((await f.v2.query('owner','demo','omp',{type:'list'})).items.length,1)
+  assert.equal((await f.v2.query('owner','demo','omp',{type:'facts',job:page.status.job,kind:'failure'})).items.length,3)
+ }finally{f.close()}
+})
