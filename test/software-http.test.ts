@@ -24,6 +24,7 @@ test('HTTP software cancellation uses the authenticated session of the active re
   const url = `http://127.0.0.1:${server.port}/mcp`
   const ownerTransport = new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { Authorization: 'Bearer owner-secret' } } })
   const client = new Client({ name: 'software-http-test', version: '1' })
+  const extraClients: Client[] = []
   try {
     await client.connect(ownerTransport)
     assert.ok(ownerTransport.sessionId)
@@ -44,7 +45,21 @@ test('HTTP software cancellation uses the authenticated session of the active re
     assert.equal(existsSync(effect), false, 'cancelled backend must not continue its delayed write')
     pendingController.abort()
     await pending.catch(() => undefined)
+    await client.close()
+    for (let i = 0; i < 8; i++) {
+      const transport = new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { Authorization: 'Bearer owner-secret' } } })
+      const extra = new Client({ name: `owner-${i}`, version: '1' })
+      await extra.connect(transport)
+      extraClients.push(extra)
+    }
+    const excess = new Client({ name: 'owner-excess', version: '1' })
+    await assert.rejects(excess.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { Authorization: 'Bearer owner-secret' } } })))
+    await excess.close().catch(() => {})
+    const other = new Client({ name: 'other-principal', version: '1' })
+    await other.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { Authorization: 'Bearer intruder-secret' } } }))
+    await other.close()
   } finally {
+    await Promise.allSettled(extraClients.map(extra => extra.close()))
     await client.close().catch(() => {})
     await server.close()
     bridge.close()

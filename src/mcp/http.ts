@@ -59,7 +59,8 @@ export async function startHttp(bridge: Bridge, credentials: ReadonlyMap<string,
           for (const [id, stale] of sessions) if (Date.now() - stale.lastUsed > 1_800_000) {
             sessions.delete(id); void stale.mcp.close().catch(() => {})
           }
-          if (sessions.size >= 64 || req.method !== 'POST') { res.writeHead(sessions.size >= 64 ? 503 : 400).end(); return }
+          const principalSessions = [...sessions.values()].filter(value => value.principal === principal).length
+          if (principalSessions >= 8 || req.method !== 'POST') { res.writeHead(principalSessions >= 8 ? 503 : 400).end(); return }
           const mcp = createMcpServer(bridge, principal, archive, archiveV2, software)
           const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true, sessionIdGenerator: randomUUID })
           await mcp.connect(transport)
