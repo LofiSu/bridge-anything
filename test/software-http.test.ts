@@ -58,6 +58,16 @@ test('HTTP software cancellation uses the authenticated session of the active re
     const other = new Client({ name: 'other-principal', version: '1' })
     await other.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { Authorization: 'Bearer intruder-secret' } } }))
     await other.close()
+    await Promise.all(extraClients.map(extra => extra.close()))
+    extraClients.length = 0
+    const racing = Array.from({ length: 20 }, (_, i) => new Client({ name: `racing-owner-${i}`, version: '1' }))
+    try {
+      const results = await Promise.allSettled(racing.map(racer => racer.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { Authorization: 'Bearer owner-secret' } } }))))
+      assert.equal(results.filter(result => result.status === 'fulfilled').length, 8, 'concurrent initialize must respect the principal quota')
+      const separate = new Client({ name: 'separate-principal', version: '1' })
+      await separate.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { Authorization: 'Bearer intruder-secret' } } }))
+      await separate.close()
+    } finally { await Promise.allSettled(racing.map(racer => racer.close())) }
   } finally {
     await Promise.allSettled(extraClients.map(extra => extra.close()))
     await client.close().catch(() => {})
