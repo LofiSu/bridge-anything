@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {ExportService} from '../src/archive/export.ts'
 import {ExportV2Service} from '../src/archive/export-v2.ts'
+import {grokBuildInventory} from '../src/archive/catalog-grok-build-producer.ts'
 
 function setup(){
  const base=realpathSync(mkdtempSync(join(tmpdir(),'bridge-grok-build-'))),archive=join(base,'archive'),history=join(base,'history')
@@ -54,5 +55,23 @@ test('Grok Build refuses a symlinked session summary',async()=>{
   const path=session(f.history,'a','s1',[line('s1','user_message_chunk','x')])
   rmSync(join(path,'summary.json'));writeFileSync(join(f.base,'outside.json'),'{}');symlinkSync(join(f.base,'outside.json'),join(path,'summary.json'))
   await assert.rejects(f.v2.run('owner','demo','grok'),/unsafe/i)
+ }finally{f.close()}
+})
+test('invalid UTF-8 in one physical row preserves earlier updates and reports bad cache rows',async()=>{
+ const f=setup();try{
+  const path=session(f.history,'a','s1',[line('s1','user_message_chunk','valid before torn row')])
+  writeFileSync(join(path,'updates.jsonl'),Buffer.concat([Buffer.from(JSON.stringify(line('s1','user_message_chunk','valid before torn row'))+'\n'),Buffer.from([0xff,10])]))
+  writeFileSync(join(path,'chat_history.jsonl'),Buffer.from([0xff,10]))
+  const result=await f.v2.run('owner','demo','grok')
+  assert.equal(result.status.state,'published');assert.equal(result.status.completeness,'partial')
+  assert.equal((await f.v2.query('owner','demo','grok',{type:'records',conversation:'a/s1'})).items.length,1)
+  assert.deepEqual((await f.v2.query('owner','demo','grok',{type:'facts',job:result.status.job,kind:'failure'})).items.map(f=>f.code),['invalid_grok_build_update','invalid_grok_build_chat_cache'])
+ }finally{f.close()}
+})
+test('bounded inventory accepts 256 long native paths with summary, updates and cache',()=>{
+ const f=setup();try{
+  const bucket='b'.repeat(180)
+  for(let i=0;i<256;i++)session(f.history,bucket,`session-${String(i).padStart(3,'0')}-${'x'.repeat(150)}`,[line(`session-${String(i).padStart(3,'0')}-${'x'.repeat(150)}`,'user_message_chunk','x')],[{role:'user'}])
+  assert.equal(grokBuildInventory(f.history).sessions.length,256)
  }finally{f.close()}
 })

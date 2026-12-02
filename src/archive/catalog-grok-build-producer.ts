@@ -73,7 +73,7 @@ try{fd=fs.openSync(name,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW|fs.constan
 `
 function rootPath(root:string){const path=resolve(root);let current=parse(path).root
  for(const part of path.slice(current.length).split(sep).filter(Boolean)){current=join(current,part);const s=lstatSync(current);if(!s.isDirectory()||s.isSymbolicLink())throw new Error('unsafe Grok Build root')}
- return realpathSync(path)}
+ const canonical=realpathSync(path);if(canonical!==path)throw new Error('unsafe Grok Build root');return canonical}
 const safe=(value:string)=>value.length>0&&value!=='.'&&value!=='..'&&!value.includes('/')&&!value.includes('\\')&&!value.includes('\0')&&Buffer.from(value).toString('utf8')===value
 function bytes(root:string,file:File){const parts=file.relative.split('/');if(parts.some(part=>!safe(part)))throw new Error('unsafe Grok Build path')
  const directory=join(root,...parts.slice(0,-1)),name=parts.at(-1)!
@@ -83,10 +83,11 @@ function bytes(root:string,file:File){const parts=file.relative.split('/');if(pa
  const header=JSON.parse(result.stdout.subarray(0,lf).toString()) as {identity:string;size:number}
  const data=result.stdout.subarray(lf+1)
  if(header.size!==data.length||header.identity!==file.identity||file.size!==data.length||file.sha256!==hash(data))throw new Error('Grok Build source changed')
- return new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(data)
+ return data
 }
+const decode=(value:Buffer)=>new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(value)
 export function grokBuildInventory(configuredRoot:string):GrokBuildInventory{
- const root=rootPath(configuredRoot),result=spawnSync(process.execPath,['-e',scanChild,root],{cwd:root,env:{},timeout:60000,maxBuffer:131072})
+ const root=rootPath(configuredRoot),result=spawnSync(process.execPath,['-e',scanChild,root],{cwd:root,env:{},timeout:60000,maxBuffer:2*1024*1024})
  if(result.error||result.status!==0)throw new Error('unsafe Grok Build inventory')
  const sessions=JSON.parse(result.stdout.toString()) as Session[]
  if(!Array.isArray(sessions)||sessions.length>maxSessions||sessions.reduce((sum,s)=>sum+s.summary.size+(s.updates?.size??0)+(s.chat?.size??0),0)>maxTotal||sessions.some(s=>!safe(s.bucket)||!safe(s.name)))throw new Error('invalid Grok Build inventory')
@@ -97,13 +98,15 @@ const string=(v:unknown,max=4096):v is string=>typeof v==='string'&&v.length>0&&
 async function* rawBytes(value:unknown){const data=Buffer.from(JSON.stringify(value));for(let i=0;i<data.length;i+=65536)yield data.subarray(i,i+65536)}
 async function raw(chunks:ArchiveChunkStore,scope:ChunkScope,value:unknown,signal?:AbortSignal){return (await chunks.putRaw(scope,parseJsonStream(rawBytes(value),{signal}),{signal})).id}
 async function* textChunks(value:string){for(let i=0;i<value.length;i+=16384)yield value.slice(i,i+16384)}
-function lines(value:string){const rows=value.split(/\r?\n/);if(rows.at(-1)==='')rows.pop();return rows}
+function lines(value:Buffer){const rows:Buffer[]=[];let start=0
+ for(let i=0;i<value.length;i++)if(value[i]===10){const end=i>start&&value[i-1]===13?i-1:i;rows.push(value.subarray(start,end));start=i+1}
+ if(start<value.length)rows.push(value.subarray(start));return rows}
 export async function* grokBuildRecords(root:string,inventory:GrokBuildInventory,start:number,end:number,scope:ChunkScope,chunks:ArchiveChunkStore,signal?:AbortSignal):AsyncGenerator<RecordInput>{
  if(rootPath(root)!==inventory.root)throw new Error('Grok Build source changed')
  for(let i=start;i<end;i++){
   signal?.throwIfAborted();const entry=inventory.sessions[i]!,key=`${entry.bucket}/${entry.name}`
-  let summary:Record<string,unknown>,rows:string[],sidecar:string[]|null
-  try{summary=object(JSON.parse(bytes(inventory.root,entry.summary)));const info=object(summary.info)
+  let summary:Record<string,unknown>,rows:Buffer[],sidecar:Buffer[]|null
+  try{summary=object(JSON.parse(decode(bytes(inventory.root,entry.summary))));const info=object(summary.info)
    if(!string(info.id)||info.id!==entry.name)throw new Error('invalid Grok Build identity')
    rows=entry.updates?lines(bytes(inventory.root,entry.updates)):[]
    sidecar=entry.chat?lines(bytes(inventory.root,entry.chat)):null
@@ -112,17 +115,19 @@ export async function* grokBuildRecords(root:string,inventory:GrokBuildInventory
    yield {type:'failure',code:'invalid_grok_build_session',record:key};yield {type:'checkpoint',position:String(i+1),sourceFingerprint:inventory.fingerprint,inventoryComplete:i+1===inventory.sessions.length};continue}
   type Event={id:string;role:string;content:string;timestamp:string|null;raw:unknown}
   const events:Event[]=[],failures:number[]=[],cache:unknown[]=[];let media=false,invalidCache=0
-  for(const line of sidecar??[]){try{cache.push(object(JSON.parse(line)))}catch{invalidCache++}}
+  for(const line of sidecar??[]){try{cache.push(object(JSON.parse(decode(line))))}catch{invalidCache++}}
   for(const [index,line] of rows.entries()){
-   try{const row=object(JSON.parse(line)),legacy=row.method===undefined&&row.params===undefined
-    const params=legacy?row:object(row.params),update=object(params.update)
-    if(!legacy&&!['session/update','_x.ai/session/update'].includes(String(row.method))||params.sessionId!==entry.name||!string(update.sessionUpdate,256))throw new Error('invalid update')
-    const content=update.content&&typeof update.content==='object'&&!Array.isArray(update.content)?object(update.content):null
-    const text=content?.type==='text'&&typeof content.text==='string'?content.text:''
+   try{const row=object(JSON.parse(decode(line))),legacy=row.method===undefined&&row.params===undefined
+    const params=legacy?row:row.params&&typeof row.params==='object'&&!Array.isArray(row.params)?object(row.params):null
+    const update=params?.update&&typeof params.update==='object'&&!Array.isArray(params.update)?object(params.update):null
+    const validNotification=params?.sessionId===entry.name&&string(update?.sessionUpdate,256)
+    if(!validNotification)failures.push(index+1)
+    const content=update?.content&&typeof update.content==='object'&&!Array.isArray(update.content)?object(update.content):null
+    const text=validNotification&&content?.type==='text'&&typeof content.text==='string'?content.text:''
     if(content&&content.type!=='text')media=true
     if(Buffer.byteLength(text)>1048576)throw new Error('text limit')
     const seconds=row.timestamp,stamp=typeof seconds==='number'&&Number.isSafeInteger(seconds)&&seconds>=0&&seconds<=8640000000000?new Date(seconds*1000).toISOString():null
-    const tag=update.sessionUpdate as string,role=tag==='user_message_chunk'?'user':tag==='agent_message_chunk'?'assistant':tag
+    const tag=validNotification?update!.sessionUpdate as string:'unrecognized',role=tag==='user_message_chunk'?'user':tag==='agent_message_chunk'?'assistant':tag
     events.push({id:`line:${index+1}`,role,content:text,timestamp:stamp,raw:row})
    }catch{failures.push(index+1)}
   }
