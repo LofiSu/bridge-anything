@@ -305,9 +305,10 @@ producer reads bounded `.jsonl` files beneath that root and accepts v3 session
 headers, with or without the current 256-byte title slot. It retains every
 physical record in cleaned raw, projects ordered message, custom, compaction
 and branch-summary entries, and treats `pythonExecution` and `fileMention` as
-their own native roles. File paths, blob references and side artifacts are
-historical data, never paths followed by the reader. Missing copied media is
-reported as an archive fact. Source bytes bind resume and re-export; changed
+their own native roles. The fixed title slot is authoritative when present;
+historical title-change entries remain in raw. File paths, blob references and
+side artifacts are historical data, never paths followed by the reader.
+Missing copied media is reported as an archive fact. Source bytes bind resume and re-export; changed
 files stop publication. The read is limited to 256 files, 64 MiB aggregate,
 8 MiB per file and 512 projected records per conversation. Larger sessions
 fail explicitly; they are not represented as complete history.

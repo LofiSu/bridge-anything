@@ -79,8 +79,8 @@ function parseSession(data:Buffer,sourceFile:string){
  const messages:Message[]=[],used=new Set<string>();let media=false
  for(const entry of records){
   if(entry.type==='session')throw new Error('mixed OMP sessions')
-  if(entry.type==='title_change'&&typeof entry.title==='string')title=entry.title
-  if(entry.type==='session_info'&&typeof entry.name==='string')title=entry.name
+  if(!titleSlot&&entry.type==='title_change'&&typeof entry.title==='string')title=entry.title
+  if(!titleSlot&&entry.type==='session_info'&&typeof entry.name==='string')title=entry.name
   if(!['message','custom_message','compaction','branch_summary'].includes(String(entry.type)))continue
   const key=id(entry.id),role=entry.type==='message'?id(object(entry.message).role,256):String(entry.type)
   if(used.has(key))throw new Error('duplicate OMP entry');used.add(key)

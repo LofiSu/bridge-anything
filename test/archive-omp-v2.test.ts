@@ -15,6 +15,7 @@ function journal(){return [
  entry('py','pythonExecution',{code:'print(1)',output:'1'}),
  entry('files','fileMention',{files:[{path:'/outside/private',content:'file body'}]}),
  {type:'compaction',id:'comp',parentId:'files',timestamp:'2026-01-01T00:00:00.000Z',firstKeptEntryId:'u1',tokensBefore:123,summary:'older physical history'},
+ {type:'title_change',id:'old-title',parentId:'comp',timestamp:'2026-01-01T00:00:00.000Z',title:'Historical rename',source:'user'},
  {type:'model_usage',id:'usage',tokens:123},
 ].map(x=>JSON.stringify(x)).join('\n')+'\n'}
 function setup(){
@@ -30,6 +31,7 @@ test('OMP physical v3 journal exports ordered messages, raw history and missing 
   const result=await f.v2.run('owner','demo','omp')
   assert.equal(result.status.state,'published');assert.equal(result.status.completeness,'partial')
   const listed=await f.v2.query('reader','demo','omp',{type:'list'});assert.equal(listed.items.length,1)
+  assert.equal(listed.items[0]?.title,'OMP title')
   const id=listed.items[0]!.id,records=await f.v2.query('reader','demo','omp',{type:'records',conversation:id})
   assert.deepEqual(records.items.map(x=>x.role),['user','pythonExecution','fileMention','compaction'])
   assert.match((await f.v2.query('reader','demo','omp',{type:'text',conversation:id,message:'u1'})).content,/needle/)
