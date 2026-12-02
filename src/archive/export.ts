@@ -10,8 +10,9 @@ import { exportRemote, type GrokDependencies, type RemoteExportSource } from './
 
 export interface LocalExportSource { project: string; kind: NativeKind|'cline-classic'|'cline-sdk'; root: string; databaseName?: string; gooseFormat?: GooseFormat }
 export interface GeminiExportSource { project: string; kind: 'gemini-cli'; root: string }
+export interface OmpExportSource { project: string; kind: 'omp'; root: string }
 export interface GrokAppExportSource { project: string; kind: 'grok-app-local'; root: string }
-export type ExportSource = LocalExportSource | GeminiExportSource | GrokAppExportSource | RemoteExportSource
+export type ExportSource = LocalExportSource | GeminiExportSource | OmpExportSource | GrokAppExportSource | RemoteExportSource
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 
 function pageOffset(binding: string, cursor?: string): number {
@@ -91,7 +92,7 @@ export class ExportService {
   sources(principal: string, project: string) {
     this.authorize(principal, project)
     return [...this.configured].filter(([, source]) => source.project === project).map(([id, source]) => ({
-      id, kind: source.kind, history: source.kind !== 'cline-classic' && source.kind !== 'cline-sdk', attachments: source.kind === 'grok-bot', verification: 'root' in source ? 'native-format-fixture' : 'protocol-fixture',
+      id, kind: source.kind, history: source.kind !== 'cline-classic' && source.kind !== 'cline-sdk', attachments: source.kind === 'grok-bot', verification: source.kind==='omp'?'pinned-first-party-schema-synthetic-fixture':'root' in source ? 'native-format-fixture' : 'protocol-fixture',
     }))
   }
 
@@ -101,6 +102,7 @@ export class ExportService {
     if (!('root' in source)) throw new Error('remote source requires asynchronous export')
     if (source.kind === 'goose' || source.kind === 'hermes' || source.kind === 'opencode') throw new Error('source requires asynchronous export')
     if (source.kind === 'cline-classic' || source.kind === 'cline-sdk') throw new Error('source requires versioned export')
+    if (source.kind === 'omp') throw new Error('OMP source requires version 2 export')
     if (source.kind === 'grok-app-local') throw new Error('source requires versioned export')
     let files
     if (source.kind === 'gemini-cli') throw new Error('Gemini source requires version 2 export')
@@ -134,6 +136,7 @@ export class ExportService {
     validLimit(limit, 10)
     if ('root' in source && (source.kind === 'cline-classic' || source.kind === 'cline-sdk')) throw new Error('source requires versioned export')
     if ('root' in source && source.kind === 'gemini-cli') throw new Error('Gemini source requires version 2 export')
+    if ('root' in source && source.kind === 'omp') throw new Error('OMP source requires version 2 export')
     if ('root' in source && source.kind === 'grok-app-local') throw new Error('Grok App source requires version 2 export')
     if ('root' in source && (source.kind === 'goose' || source.kind === 'hermes' || source.kind === 'opencode')) {
       const page = source.kind === 'goose' ? await goosePage(source.root, key, limit, cursor, { signal, format: source.gooseFormat }) : source.kind === 'opencode' ? await opencodePage(source.root, key, limit, cursor, { signal, databaseName: source.databaseName }) : await hermesPage(source.root, key, limit, cursor, { signal })
