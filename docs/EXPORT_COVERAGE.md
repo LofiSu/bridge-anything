@@ -212,7 +212,7 @@ five rows are based on explicit schemas/fixtures; other rows remain pending.
 | `reasonix` | Pending source interface investigation | Not verified |
 | `commandCode` | Pending source interface investigation | Not verified |
 | `fx` | Pending source interface investigation | Not verified |
-| `omp` | Pending source interface investigation | Not verified |
+| `omp` | Explicit Oh My Pi v19 v3 physical JSONL journal v2 export, including title slot, messages, summaries and normalized raw | Pinned first-party schema and source-derived synthetic tests; native producer capture, older versions, blob bytes, side questions and active branch projection pending |
 | `devin` | Pending source interface investigation | Not verified |
 | `hermes` | `hermes`: SQLite physical ALL history, selected metadata and raw rows | Pinned native-schema SQLite/WAL fixtures; live/media pending |
 | `morph` | Pending source interface investigation | Not verified |
@@ -297,6 +297,28 @@ prefix revalidation and immutable content-addressed publication. Per-RPC timeout
 is 15 seconds; attachment-enabled Bot calls use caller cancellation rather than
 an overall history deadline. Background jobs remain unfinished. Archive file and
 source-size limits also remain; no current limit is presented as full-goal completion.
+
+## Oh My Pi physical journal source
+
+Configure `omp` with an explicitly authorized sessions directory. The v2
+producer reads bounded `.jsonl` files beneath that root and accepts v3 session
+headers, with or without the current 256-byte title slot. It retains every
+physical record in cleaned raw, projects ordered message, custom, compaction
+and branch-summary entries, and treats `pythonExecution` and `fileMention` as
+their own native roles. File paths, blob references and side artifacts are
+historical data, never paths followed by the reader. Missing copied media is
+reported as an archive fact. Source bytes bind resume and re-export; changed
+files stop publication. The read is limited to 256 files, 64 MiB aggregate,
+8 MiB per file and 512 projected records per conversation. Larger sessions
+fail explicitly; they are not represented as complete history.
+
+The schema and title-slot behavior were checked against pinned first-party
+Oh My Pi v19.2.1 source at `b55cd1bb664d8ab46ddc77f2a34eb47555dbf1ac`;
+the local fixtures are synthetic examples derived from that schema. No native
+producer capture or installed OMP history was verified. Older session versions,
+external blob bytes, `btw-history` side questions, and a computed active-branch
+or provider-replay view remain unsupported. The v2 projection is labeled
+physical history and must not be described as OMP's current active transcript.
 
 ## SQLite source snapshot prerequisite
 
