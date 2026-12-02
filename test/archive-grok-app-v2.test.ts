@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,mkdirSync,realpathSync,readFileSync,symlinkSync,writeFileSync} from 'node:fs'
+import {mkdtempSync,mkdirSync,realpathSync,readFileSync,renameSync,symlinkSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {ExportService} from '../src/archive/export.ts'
@@ -49,4 +49,25 @@ test('Grok App corrupt journal records explicit failure',async()=>{
  const result=await f.v2.run('owner','demo','app')
  assert.equal(result.status.completeness,'partial')
  assert.equal((await f.v2.query('owner','demo','app',{type:'facts',job:result.status.job,kind:'failure'})).items[0]?.code,'invalid_grok_app_journal')
+})
+test('indexed session with journal still being created reports a per-session failure',async()=>{
+ const f=setup(),ready=session(f.history,'a')
+ const pending={id:'b',title:'Pending',createdAt:ready.createdAt,updatedAt:ready.updatedAt}
+ writeFileSync(join(f.history,'sessions_index.json'),JSON.stringify([ready,pending]))
+ const result=await f.v2.run('owner','demo','app',2)
+ assert.equal(result.status.state,'published')
+ assert.equal((await f.v2.query('owner','demo','app',{type:'list'})).items.length,1)
+ assert.equal((await f.v2.query('owner','demo','app',{type:'facts',job:result.status.job,kind:'failure'})).items[0]?.code,'missing_grok_app_journal')
+})
+test('overlong role is a journal failure and an ancestor link is rejected',async()=>{
+ const f=setup(),row=session(f.history,'a')
+ writeFileSync(join(f.history,'sessions_index.json'),JSON.stringify([row]))
+ const journal=join(f.history,'sessions','a','messages.json')
+ writeFileSync(journal,JSON.stringify([{id:'u',role:'x'.repeat(257),content:'text',createdAt:'2026-01-01T00:00:00Z'}]))
+ const result=await f.v2.run('owner','demo','app')
+ assert.equal((await f.v2.query('owner','demo','app',{type:'facts',job:result.status.job,kind:'failure'})).items[0]?.code,'invalid_grok_app_journal')
+ const g=setup(),meta=session(g.history,'a');writeFileSync(join(g.history,'sessions_index.json'),JSON.stringify([meta]))
+ const parent=join(g.history,'sessions','a'),moved=join(g.history,'a-moved')
+ renameSync(parent,moved);symlinkSync(moved,parent)
+ await assert.rejects(g.v2.run('owner','demo','app'),/unsafe|link/i)
 })

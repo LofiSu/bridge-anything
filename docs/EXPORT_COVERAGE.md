@@ -482,7 +482,9 @@ The reader inspects only `sessions_index.json` and indexed
 `sessions/<id>/messages.json` files. It includes archived sessions, preserves
 physical message order and normalized raw records, and uses source byte hashes
 for resume. Attachment cards remain metadata: their paths are never opened,
-and an unavailable-media fact is recorded. The Grok App Session API exposes
+and an unavailable-media fact is recorded. An indexed session whose journal
+has not been created yet produces a per-session failure and checkpoint. The
+Grok App Session API exposes
 only a short preview and is not used. Native store APIs are also not invoked
 because their corruption recovery can rename source files.
 
