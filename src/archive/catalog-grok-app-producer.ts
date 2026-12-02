@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto'
-import {closeSync,constants,fstatSync,lstatSync,openSync,readSync,realpathSync} from 'node:fs'
+import {lstatSync,realpathSync} from 'node:fs'
+import {spawnSync} from 'node:child_process'
 import {join,parse,resolve,sep} from 'node:path'
 import {parseJsonStream} from './json-stream.ts'
 import {clean} from './store.ts'
@@ -16,34 +17,43 @@ function rootPath(root:string){
  return realpathSync(path)
 }
 type File={relative:string;size:number;sha256:string;identity:string}
-const identity=(s:ReturnType<typeof fstatSync>)=>`${s.dev}:${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`
-const dirIdentity=(s:NonNullable<ReturnType<typeof lstatSync>>)=>`${s.dev}:${s.ino}`
+// A child process anchors cwd to the selected directory before opening the
+// basename. This avoids a path-ancestor swap between a parent lstat and open.
+const readChild=String.raw`
+const fs=require('node:fs')
+if(process.cwd()!==process.argv[1])process.exit(76)
+const name=process.argv[2],max=Number(process.argv[3])
+let fd
+try{
+ fd=fs.openSync(name,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW)
+ const before=fs.fstatSync(fd)
+ if(!before.isFile()||before.size>max)process.exit(79)
+ const data=Buffer.alloc(before.size)
+ let offset=0
+ while(offset<data.length){const n=fs.readSync(fd,data,offset,data.length-offset,offset);if(!n)process.exit(80);offset+=n}
+ if(fs.readSync(fd,Buffer.alloc(1),0,1,offset))process.exit(80)
+ const after=fs.fstatSync(fd),named=fs.lstatSync(name)
+ const identity=s=>[s.dev,s.ino,s.size,s.mtimeMs,s.ctimeMs].join(':')
+ if(identity(before)!==identity(after)||identity(before)!==identity(named))process.exit(80)
+ process.stdout.write(JSON.stringify({identity:identity(before),size:data.length})+'\n')
+ process.stdout.write(data)
+}catch(error){process.exit(error&&error.code==='ENOENT'?78:77)}
+finally{if(fd!==undefined)fs.closeSync(fd)}
+`
 function bytes(root:string,relative:string,max:number,expected?:File):{file:File;data:Buffer}{
- const parts=relative.split('/'),parents:{path:string;identity:string}[]=[]
- let path=parse(root).root
- for(const part of root.slice(path.length).split(sep).filter(Boolean)){
-  path=join(path,part);const s=lstatSync(path)
-  if(!s.isDirectory()||s.isSymbolicLink())throw new Error('unsafe Grok App root')
-  parents.push({path,identity:dirIdentity(s)})
- }
- for(const [i,part] of parts.entries()){
-  if(!part||part==='.'||part==='..'||part.includes('\\')||part.includes('\0'))throw new Error('unsafe Grok App path')
-  path=join(path,part);const s=lstatSync(path)
-  if(s.isSymbolicLink()||i<parts.length-1&&!s.isDirectory())throw new Error('unsafe Grok App link')
-  if(i<parts.length-1)parents.push({path,identity:dirIdentity(s)})
- }
- const fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW)
- try{const before=fstatSync(fd);if(!before.isFile()||before.size>max)throw new Error('Grok App file limit')
-  const data=Buffer.alloc(before.size);let offset=0
-  while(offset<data.length){const count=readSync(fd,data,offset,data.length-offset,offset);if(!count)throw new Error('Grok App source changed');offset+=count}
-  if(readSync(fd,Buffer.alloc(1),0,1,offset))throw new Error('Grok App source changed')
-  const after=fstatSync(fd),named=lstatSync(path)
-  const file={relative,size:data.length,sha256:hash(data),identity:identity(before)}
-  if(data.length!==before.size||identity(before)!==identity(after)||identity(named)!==file.identity||
-     parents.some(parent=>{const current=lstatSync(parent.path);return !current.isDirectory()||current.isSymbolicLink()||dirIdentity(current)!==parent.identity})||
-     expected&&(expected.size!==file.size||expected.sha256!==file.sha256||expected.identity!==file.identity))throw new Error('Grok App source changed')
-  return {file,data}
- }finally{closeSync(fd)}
+ const parts=relative.split('/')
+ if(parts.some(part=>!part||part==='.'||part==='..'||part.includes('\\')||part.includes('\0')))throw new Error('unsafe Grok App path')
+ const directory=join(root,...parts.slice(0,-1)),name=parts.at(-1)!
+ const run=spawnSync(process.execPath,['-e',readChild,directory,name,String(max)],{cwd:directory,env:{},timeout:15000,maxBuffer:max+4096})
+ if(run.error){if((run.error as NodeJS.ErrnoException).code==='ENOENT')throw Object.assign(new Error('Grok App journal missing'),{code:'ENOENT'});throw new Error('unsafe Grok App read')}
+ if(run.status===78)throw Object.assign(new Error('Grok App journal missing'),{code:'ENOENT'})
+ if(run.status!==0)throw new Error(run.status===79?'Grok App file limit':'unsafe Grok App read')
+ const newline=run.stdout.indexOf(10)
+ if(newline<0||newline>4096)throw new Error('Grok App source changed')
+ const header=JSON.parse(run.stdout.subarray(0,newline).toString('utf8')) as {identity:string;size:number}
+ const data=run.stdout.subarray(newline+1),file={relative,size:data.length,sha256:hash(data),identity:header.identity}
+ if(header.size!==data.length||expected&&(expected.size!==file.size||expected.sha256!==file.sha256||expected.identity!==file.identity))throw new Error('Grok App source changed')
+ return {file,data}
 }
 function json(data:Buffer):unknown{return JSON.parse(new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(data))}
 export type GrokAppEntry={id:string;meta:Record<string,unknown>;journal:File|null}
