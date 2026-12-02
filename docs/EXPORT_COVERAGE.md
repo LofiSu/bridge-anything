@@ -237,7 +237,7 @@ five rows are based on explicit schemas/fixtures; other rows remain pending.
 | `qoderCN` | `qoder-cn`: local Claude-family transcript JSONL reader | Pinned 1.1.89 schema fixture; live/attachments pending |
 | `grok` | Pending source interface investigation | Not verified |
 | `kigi` | Pending source interface investigation | Not verified |
-| `grokApp` | Pending source interface investigation | Not verified |
+| `grokApp` | Explicit Grok App v0.2.51 index and local session journal v2 source (`grok-app-local`) | Pinned first-party storage schema with synthetic fixtures; no native producer capture, live installation or media copy |
 | `zcode` | Pending source interface investigation | Not verified |
 | `workbuddy` | `workbuddy`: local SDK-item JSONL reader | Pinned shared-schema fixture; live/attachments pending |
 | `workbuddyAI` | `workbuddy-ai`: local SDK-item JSONL reader | Pinned shared-schema fixture; live/attachments pending |
@@ -475,3 +475,20 @@ Limits include32MiB per file/conversation,100000 inventory entries/messages, dep
 common source64MiB/tool256KiB caps and snapshot limits. Inventory stress beyond
 these guards, durable jobs, scalable storage, complete manifests, media extraction,
 old-artifact repair and native/live acceptance remain unfinished goal work.
+## Grok App local v2 source
+
+Configure an explicitly selected Grok App data root with `kind: "grok-app-local"`.
+The reader inspects only `sessions_index.json` and indexed
+`sessions/<id>/messages.json` files. It includes archived sessions, preserves
+physical message order and normalized raw records, and uses source byte hashes
+for resume. Attachment cards remain metadata: their paths are never opened,
+and an unavailable-media fact is recorded. The Grok App Session API exposes
+only a short preview and is not used. Native store APIs are also not invoked
+because their corruption recovery can rename source files.
+
+The schema is pinned to RongleCat/grok-app v0.2.51 commit
+`de91d29f6b026500ddf2f5632063dad8364132e4`, `store.rs` blob
+`c41bf61e17a46e56d8aa36cff0ba00661d92297c`. Tests use synthetic files
+matching that first-party schema. There is no captured native producer fixture,
+live installation verification, or attachment copy. This source does not
+cover Grok Build CLI history or grok.com account history.

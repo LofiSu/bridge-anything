@@ -1,0 +1,52 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtempSync,mkdirSync,realpathSync,readFileSync,symlinkSync,writeFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {ExportService} from '../src/archive/export.ts'
+import {ExportV2Service} from '../src/archive/export-v2.ts'
+
+function setup(){
+ const base=realpathSync(mkdtempSync(join(tmpdir(),'bridge-grok-app-'))),archive=join(base,'archive'),history=join(base,'history')
+ mkdirSync(archive,{mode:0o700});mkdirSync(history,{mode:0o700});mkdirSync(join(history,'sessions'))
+ const grants={owner:['demo'],reader:['demo'],outsider:[]},legacy=new ExportService(archive,grants,{app:{project:'demo',kind:'grok-app-local',root:history}})
+ return {archive,history,legacy,grants,v2:new ExportV2Service(archive,legacy,grants)}
+}
+function session(history:string,id:string,archived=false){
+ const dir=join(history,'sessions',id);mkdirSync(dir)
+ writeFileSync(join(dir,'messages.json'),JSON.stringify([
+  {id:'u1',role:'user',content:'hello',thought:null,createdAt:'2026-01-01T00:00:00Z',isError:false,attachments:[{path:'/private/unapproved.png',name:'photo',isDir:false}]},
+  {id:'a1',role:'assistant',content:'world',thought:'private reasoning',createdAt:'2026-01-01T00:00:01Z',marker:'context_compact'}]))
+ return {id,title:`Chat ${id}`,projectId:null,createdAt:'2026-01-01T00:00:00Z',updatedAt:'2026-01-01T00:00:01Z',archived,pinned:false}
+}
+test('explicit Grok App source archives indexed and archived sessions without following media paths',async()=>{
+ const f=setup(),first=session(f.history,'s1'),second=session(f.history,'s2',true)
+ writeFileSync(join(f.history,'sessions_index.json'),JSON.stringify([first,second]))
+ assert.equal(f.v2.sources('owner','demo').sources[0]?.kind,'grok-app-local')
+ const page=await f.v2.run('owner','demo','app',1);assert.equal(page.nextPosition,1)
+ const done=await f.v2.run('owner','demo','app',1,page.status.job,page.status.resume!);assert.equal(done.status.state,'published')
+ assert.equal(done.status.completeness,'partial')
+ const list=await f.v2.query('reader','demo','app',{type:'list'});assert.deepEqual(list.items.map(x=>x.id),['s1','s2'])
+ const records=await f.v2.query('reader','demo','app',{type:'records',conversation:'s1'});assert.deepEqual(records.items.map(x=>x.role),['user','assistant'])
+ const raw=await f.v2.query('reader','demo','app',{type:'raw',conversation:'s1'});assert.match(Buffer.from(raw.data,'base64').toString(),/unapproved.png/)
+ const missing=await f.v2.query('owner','demo','app',{type:'facts',job:done.status.job,kind:'missing'});assert.equal(missing.items[0]?.code,'grok_app_attachment_paths_not_authorized')
+ await assert.rejects(f.v2.query('outsider','demo','app',{type:'list'}),/forbidden/)
+ assert.equal((await new ExportV2Service(f.archive,f.legacy,f.grants).query('reader','demo','app',{type:'list'})).items.length,2)
+})
+test('Grok App resume rejects journal byte mutation and symlinked files',async()=>{
+ const f=setup(),a=session(f.history,'a'),b=session(f.history,'b')
+ writeFileSync(join(f.history,'sessions_index.json'),JSON.stringify([a,b]))
+ const page=await f.v2.run('owner','demo','app',1)
+ const target=join(f.history,'sessions','b','messages.json');writeFileSync(target,Buffer.concat([Buffer.from([0xef,0xbb,0xbf]),readFileSync(target)]))
+ await assert.rejects(f.v2.run('owner','demo','app',1,page.status.job,page.status.resume!),/fingerprint|source/i)
+ const g=setup(),row=session(g.history,'a');writeFileSync(join(g.history,'sessions_index.json'),JSON.stringify([row]))
+ const actual=join(g.history,'sessions','a','messages.json');const outside=join(g.history,'outside.json');writeFileSync(outside,readFileSync(actual));
+ const {unlinkSync}=await import('node:fs');unlinkSync(actual);symlinkSync(outside,actual)
+ await assert.rejects(g.v2.run('owner','demo','app'),/unsafe|link/i)
+})
+test('Grok App corrupt journal records explicit failure',async()=>{
+ const f=setup(),row=session(f.history,'a');writeFileSync(join(f.history,'sessions_index.json'),JSON.stringify([row]));writeFileSync(join(f.history,'sessions','a','messages.json'),'{bad')
+ const result=await f.v2.run('owner','demo','app')
+ assert.equal(result.status.completeness,'partial')
+ assert.equal((await f.v2.query('owner','demo','app',{type:'facts',job:result.status.job,kind:'failure'})).items[0]?.code,'invalid_grok_app_journal')
+})
