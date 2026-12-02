@@ -235,9 +235,10 @@ five rows are based on explicit schemas/fixtures; other rows remain pending.
 | `cline` | Explicit local classic and SDK v2 source kinds; ordered messages, raw history and embedded attachments | Synthetic fixtures and pinned official SDK fixture; live and cloud pending |
 | `qoder` | `qoder`: local Claude-family transcript JSONL reader | Pinned 1.1.89 schema fixture; live/attachments pending |
 | `qoderCN` | `qoder-cn`: local Claude-family transcript JSONL reader | Pinned 1.1.89 schema fixture; live/attachments pending |
-| `grok` | Pending source interface investigation | Not verified |
+| `grok` | Explicit Grok Build `grok-build` v2 source: summary, physical update stream, separate chat cache, text projections and filtered raw | Pinned first-party storage source with synthetic fixtures and CLI/MCP; native producer capture, attachment bytes and current-view replay pending |
 | `kigi` | Pending source interface investigation | Not verified |
 | `grokApp` | Explicit Grok App v0.2.51 index and local session journal v2 source (`grok-app-local`) | Pinned first-party storage schema with synthetic fixtures; no native producer capture, live installation or media copy |
+
 | `zcode` | Pending source interface investigation | Not verified |
 | `workbuddy` | `workbuddy`: local SDK-item JSONL reader | Pinned shared-schema fixture; live/attachments pending |
 | `workbuddyAI` | `workbuddy-ai`: local SDK-item JSONL reader | Pinned shared-schema fixture; live/attachments pending |
@@ -517,3 +518,24 @@ The schema is pinned to RongleCat/grok-app v0.2.51 commit
 matching that first-party schema. There is no captured native producer fixture,
 live installation verification, or attachment copy. This source does not
 cover Grok Build CLI history or grok.com account history.
+
+## Grok Build local history
+
+Configure `kind: "grok-build"` with an explicitly authorized Grok home root.
+The v2 adapter reads `sessions/<cwd-bucket>/<session-id>/summary.json`, the
+authoritative `updates.jsonl`, and optional `chat_history.jsonl` cache. It
+does not call Grok Build's native loader, which can rebuild the cache and
+create a quarantine file while reading. The cwd bucket remains part of the
+archived identity. Physical updates stay ordered raw events; recognized ACP
+text chunks also become searchable text. Malformed lines and missing update
+streams are explicit facts. The cache is not appended as another conversation.
+
+Source evidence is pinned to `xai-org/grok-build` commit
+`2bdd1d6a6369de0e8c68132ea4539e9abd9e14a8` (`session/export.rs`,
+`session/storage/mod.rs`, `session/storage/jsonl/mod.rs`, and
+`session/persistence.rs`). Tests use source-derived synthetic sessions and
+shared CLI/MCP calls. A native producer capture and live installation have
+not been verified. Attachment bytes, replayed current view after rewinds,
+other Grok Build versions, and historical envelope variants beyond tested
+rows remain pending. Raw records are parsed and credential-field filtered,
+not byte-exact source backups.
