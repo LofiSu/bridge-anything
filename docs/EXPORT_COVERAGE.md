@@ -1,6 +1,25 @@
 # Native export coverage
 
-## Version 2 catalog activation (Pi only)
+## Portable version 2 projection
+
+`archive_v2_project` writes an owner-scoped snapshot of the current published
+catalog revision. It produces a manifest with SHA-256 and byte counts, paged
+conversation and message JSONL, HTML-escaped transcript Markdown, failure and
+missing facts, separate normalized raw records, and verified attachment copies.
+The inventory lists each raw and attachment file with its checksum. Repeating a
+request verifies and reuses the existing projection. Publication uses a private
+staging directory and atomic rename; output is capped at 8 GiB and one million
+raw or attachment files. CLI `call`, stdio MCP and authenticated HTTP MCP share
+the tool. These are derived files from the published catalog, so raw records keep
+the catalog's redaction and provenance limits; this does not recover original
+source bytes. Only published attachment descriptors can yield copied bytes.
+
+Fixture tests cover conversion-derived raw and media, exact JSONL text, checksum
+verification, owner authorization and CLI/stdio/HTTP parity. The projection is
+available for v2 published sources as they gain producers; it does not establish
+native source support for other registered agents.
+
+## Version 2 catalog activation
 
 The explicit `export_v2_run` and `archive_v2_*` CLI/MCP tools now expose a separate
 published catalog for configured Pi v3 JSONL sources. A call processes at most ten
@@ -25,14 +44,74 @@ or support for the other registered agents. A 900,004-unit synthetic Pi message
 was exported and read in 55 text pages with a matching full UTF-16 hash under a
 96 MiB V8 heap cap; this does not establish the 64 MiB inventory memory ceiling.
 
-Version 1 conversion, portable projections, larger streaming Pi files, original
-JSON byte provenance, attachment extraction, and the remaining platform sources
-remain work under the universal export goal.
+The explicit `gemini-cli` v2 source reads operator-selected `.json` and `.jsonl`
+Gemini CLI chat roots. It replays native `$set`, `$patch`, `orderIds`, and
+`$rewindTo` records in physical event order, publishes active messages, and
+seals the physical event stream separately as raw provenance. Inline media in
+declared message parts is copied to the private attachment store; `fileData`
+URIs are recorded as references and never fetched. The bounded scanner admits
+native `session-<timestamp>-<id>.json[l]` files at the selected chats root and
+sanitized subagent files one directory below it. It skips unrelated JSON before
+reading it, rejects symlinks in every configured root component, and rejects
+changed source files. Use a canonical root path if an OS temporary-directory
+alias is a symlink. JSONL is preferred when a migration leaves
+both formats for the same project and session. A pinned first-party 56 MB legacy
+fixture yielded 1,472 messages under a 96 MiB V8 heap cap, with matching text
+and raw page hashes. This is fixture verification, not a live Gemini installation
+test. Invalid or skipped events and unavailable external media produce explicit
+facts; publication can be `partial`.
+
+## Explicit version 1 archive conversion
+
+`export_v2_convert` reads an existing, configured version 1 archive and publishes
+it under the exact same derived project/source identity in the v2 catalog. It
+checkpoints one legacy conversation at a time and refuses a changed source
+fingerprint on resume. Conversion does not change v1 files or the default v1
+tools, and it refuses to replace an already published v2 source. Parsed v1 raw
+records are cleaned and sealed again; their original byte representation is
+unavailable, so a missing-raw-provenance fact and `partial` status are explicit.
+Known latest-source membership, including a known empty set, and unknown legacy
+membership remain distinct.
+
+Existing v1 attachment descriptors are retained only after the original private
+file has been read, size/hash checked and copied to an immutable v2-owned file.
+Missing or unsafe files produce failure/missing facts and no published descriptor.
+Conversion limits one attachment to 64 MiB and one raw record to 16 MiB; the
+underlying v1 archive remains capped at 64 MiB. A synthetic 8,099,982-unit
+legacy archive converted and its nine message hashes were read over 252 pages
+under a 96 MiB V8 heap cap. This is validated legacy-file conversion, not proof
+that original source bytes or live native attachments were captured. The v2
+attachment bytes are stored offline; a bounded membership-based attachment
+download tool remains future work.
+
+Default v2 cutover, larger streaming Pi files, original
+JSON byte provenance and the remaining platform sources remain work under the
+universal export goal.
 
 This inventory tracks export separately from MCP messaging and task execution.
 The local native-reader batches implement eleven registered targets through
 verified format families, with offline fixtures based on upstream schemas. Live installations and attachment extraction
 are not verified. The remaining registrations are unfinished work.
+
+### Cline local sources
+
+Explicit `cline-classic` and `cline-sdk` source kinds use the v2 catalog. Classic
+reads `tasks/<id>/ui_messages.json`, retains the API conversation history as a
+separate raw view, and uses `state/taskHistory.json` for optional titles. SDK
+reads the version 1 session manifest, ordered messages, and optional compaction
+sidecar. Both preserve parsed, normalized native records in the bounded raw catalog;
+JSON whitespace and equivalent number spellings such as `1e2` may change. Values
+that JavaScript JSON parsing would change semantically, including negative zero,
+are rejected with a failure fact and partial publication. Both sources copy
+embedded image or file bytes into the archive attachment store. Referenced file
+paths are metadata only and are never opened. Malformed sessions produce failure
+facts; unavailable referenced media produces a missing capability fact and a
+partial publication. Inventory fingerprints bind checkpoints and resume tokens.
+
+Support is verified with synthetic fixtures and a pinned official SDK fixture;
+live Cline installations and cloud sessions are not verified. Each source file
+is limited to 8 MiB, an inventory to 64 MiB and 768 files, and an inventory to
+256 sessions. These limits and unsafe links reject the run before publication.
 
 Configured sources are authorized by project, have bounded paged export with
 safe per-file error reports, and share CLI/stdio/HTTP tools. Portable views
@@ -99,7 +178,7 @@ five rows are based on explicit schemas/fixtures; other rows remain pending.
 | `claudeDesktop` | Pending source interface investigation | Not verified |
 | `claudeScience` | Pending source interface investigation | Not verified |
 | `codex` | Local uncompressed rollout JSONL text/raw reader | Native-schema fixture; live/attachments pending |
-| `gemini` | Pending source interface investigation | Not verified |
+| `gemini` | Explicit Gemini CLI legacy JSON and JSONL v2 replay, raw event and inline media export | Pinned first-party fixture and synthetic replay; live installation pending |
 | `agy` | Pending source interface investigation | Not verified |
 | `dim` | Pending source interface investigation | Not verified |
 | `antigravity` | Pending source interface investigation | Not verified |
@@ -153,7 +232,7 @@ five rows are based on explicit schemas/fixtures; other rows remain pending.
 | `bub` | Pending source interface investigation | Not verified |
 | `miniMax` | Pending source interface investigation | Not verified |
 | `droid` | Pending source interface investigation | Not verified |
-| `cline` | Pending source interface investigation | Not verified |
+| `cline` | Explicit local classic and SDK v2 source kinds; ordered messages, raw history and embedded attachments | Synthetic fixtures and pinned official SDK fixture; live and cloud pending |
 | `qoder` | `qoder`: local Claude-family transcript JSONL reader | Pinned 1.1.89 schema fixture; live/attachments pending |
 | `qoderCN` | `qoder-cn`: local Claude-family transcript JSONL reader | Pinned 1.1.89 schema fixture; live/attachments pending |
 | `grok` | Pending source interface investigation | Not verified |

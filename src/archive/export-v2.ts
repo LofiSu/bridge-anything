@@ -3,13 +3,22 @@ import { realpathSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { ArchiveChunkStore, type ChunkScope } from './chunk-store.ts'
 import { piInventory, piRecords, type PiInventory } from './catalog-native-producer.ts'
+import { geminiInventory, geminiRecords, geminiAdapterVersion, type GeminiInventory } from './catalog-gemini-producer.ts'
+import { ArchiveStore } from './store.ts'
+import { CatalogAttachmentStore } from './catalog-attachments.ts'
+import { legacyAdapterVersion, legacyRecords } from './catalog-legacy-producer.ts'
+import { clineInventory, clineRecords, type ClineKind } from './catalog-cline-producer.ts'
+import { CatalogProjection } from './catalog-projection.ts'
 import type { ExportService } from './export.ts'
 
 const adapterVersion = 'pi-jsonl-v2-normalized-1'
 export class ExportV2Service {
   readonly catalog: ArchiveCatalog
   readonly chunks: ArchiveChunkStore
+  readonly attachments: CatalogAttachmentStore
+  readonly projections: CatalogProjection
   private readonly legacy: ExportService
+  private readonly legacyStore: ArchiveStore
   private readonly grants: Readonly<Record<string, readonly string[]>>
   constructor(root: string, legacy: ExportService, grants: Readonly<Record<string, readonly string[]>>) {
     this.legacy = legacy
@@ -17,21 +26,33 @@ export class ExportV2Service {
     const authorize = (scope: Readonly<ChunkScope>) => this.grants[scope.principal]?.includes(scope.project) === true &&
       this.legacy.permitsCatalogScope(scope.principal, scope.project, scope.source)
     const canonicalRoot = realpathSync(root)
+    this.legacyStore = new ArchiveStore(canonicalRoot, grants)
     this.chunks = new ArchiveChunkStore(canonicalRoot, { authorize })
-    this.catalog = new ArchiveCatalog(canonicalRoot, { authorize, chunks: this.chunks })
+    this.attachments = new CatalogAttachmentStore(canonicalRoot, authorize)
+    this.catalog = new ArchiveCatalog(canonicalRoot, { authorize, chunks: this.chunks,
+      verifyAttachment:(scope,attachment)=>this.attachments.verify(scope,attachment) })
+    this.projections = new CatalogProjection(canonicalRoot,this.catalog,this.attachments,authorize)
   }
-  private source(principal: string, project: string, id: string) {
+  private configured(principal: string, project: string, id: string) {
     if (this.grants[principal]?.includes(project) !== true) throw new Error('forbidden')
     const resolved = this.legacy.configuredSource(principal, project, id)
-    if (!('root' in resolved.source) || resolved.source.kind !== 'pi') throw new Error('v2 source format unavailable: pi only')
-    return { root: resolved.source.root, scope: { principal, project, source: resolved.key } }
+    return {source:resolved.source,scope:{principal,project,source:resolved.key}}
+  }
+  private source(principal: string, project: string, id: string) {
+    const resolved = this.configured(principal,project,id)
+    if (!('root' in resolved.source) || !['pi','gemini-cli','cline-classic','cline-sdk'].includes(resolved.source.kind)) throw new Error('v2 source format unavailable')
+    return { root: resolved.source.root, kind:resolved.source.kind as 'pi'|'gemini-cli'|ClineKind, scope: resolved.scope }
   }
   sources(principal: string, project: string, limit = 20, cursor?: string) {
     if (this.grants[principal]?.includes(project) !== true) throw new Error('forbidden')
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new Error('invalid v2 source limit')
-    const sources = this.legacy.sources(principal, project).filter(source => source.kind === 'pi')
-      .map(source => ({id:source.id,kind:'pi',format:'pi-v3-jsonl',verification:'native-format-fixture',
-        history:true,raw:'normalized-credential-filtered',attachments:false,maxFileBytes:1024*1024}))
+    const sources = this.legacy.sources(principal, project).filter(source => ['pi','gemini-cli','cline-classic','cline-sdk'].includes(source.kind))
+      .map(source => source.kind==='pi'?({id:source.id,kind:'pi',format:'pi-v3-jsonl',verification:'native-format-fixture',
+        history:true,raw:'normalized-credential-filtered',attachments:false,maxFileBytes:1024*1024}):source.kind==='gemini-cli'?
+        ({id:source.id,kind:'gemini-cli',format:'legacy-json-and-jsonl',verification:'pinned-official-fixture',
+          history:true,raw:'physical-events-normalized-credential-filtered',attachments:'declared-inline-only',maxFileBytes:128*1024*1024}):
+        ({id:source.id,kind:source.kind,format:source.kind==='cline-sdk'?'cline-sdk-v1':'cline-classic-json',verification:'native-format-fixture',
+          history:true,raw:'normalized-credential-filtered',attachments:true,maxFileBytes:8*1024*1024}))
       .sort((a,b)=>a.id.localeCompare(b.id))
     const binding=createHash('sha256').update(JSON.stringify([principal,project,sources.map(source=>source.id)])).digest('hex')
     let offset=0
@@ -48,23 +69,78 @@ export class ExportV2Service {
     return {sources:sources.slice(offset,next),nextCursor:next<sources.length?Buffer.from(JSON.stringify({binding,offset:next})).toString('base64url'):null}
   }
   async query<Q extends Query>(principal: string, project: string, source: string, query: Q): Promise<Replies[Q['type']]> {
-    const resolved = this.source(principal, project, source)
+    const resolved = this.configured(principal, project, source)
     return this.catalog.query(resolved.scope, query)
   }
   async control(principal: string, project: string, source: string, type: 'cancel'|'resume-token', job: string) {
-    const resolved = this.source(principal, project, source)
+    const resolved = this.configured(principal, project, source)
     return this.catalog.command(resolved.scope, { type, job })
+  }
+  /** Generate portable files only for the owner's current published revision. */
+  async project(principal:string,project:string,source:string,job:string,signal?:AbortSignal){
+    const resolved=this.configured(principal,project,source)
+    return this.projections.write(resolved.scope,job,signal)
+  }
+  /** Explicit v1 migration; a published v2 head is never silently overwritten. */
+  async convert(principal:string,project:string,source:string,limit=1,job?:string,token?:string,signal?:AbortSignal) {
+    if(!Number.isSafeInteger(limit)||limit<1||limit>10||(job===undefined&&token!==undefined))throw new Error('invalid legacy conversion request')
+    const configured=this.configured(principal,project,source),scope=configured.scope
+    const snapshot=this.legacyStore.snapshot(principal,project,scope.source)
+    const current=await this.catalog.query(scope,{type:'list',limit:1})
+    if(current.revision!==null){
+      if(job!==undefined){
+        const receipt=this.catalog.publishedReceipt(scope,job,snapshot.fingerprint,legacyAdapterVersion)
+        if(receipt)return {status:receipt,nextPosition:null,provenance:'v1-parsed-json' as const}
+      }
+      throw new Error('v2 source already published; explicit replacement unsupported')
+    }
+    if(job!==undefined&&token===undefined)throw new Error('invalid legacy conversion request')
+    let receipt:Receipt,start=0
+    if(job!==undefined){
+      const resumed=await this.catalog.command(scope,{type:'resume',job,token:token!,
+        sourceFingerprint:snapshot.fingerprint,adapterVersion:legacyAdapterVersion},{signal})
+      receipt=resumed.status
+      const position=resumed.checkpoint?.position
+      if(position==='done')start=snapshot.archive.conversations.length
+      else if(position!==undefined&&/^\d+$/.test(position))start=Number(position)
+      else throw new Error('invalid legacy conversion checkpoint')
+      if(!Number.isSafeInteger(start)||start<0||start>snapshot.archive.conversations.length)throw new Error('invalid legacy conversion checkpoint')
+    }else{
+      receipt=await this.catalog.command(scope,{type:'begin',sourceFingerprint:snapshot.fingerprint,
+        adapterVersion:legacyAdapterVersion,startPosition:'0',manifest:{history:true,raw:true,attachments:true}},{signal})
+      if(receipt.state==='preparing'){
+        const resumed=await this.catalog.command(scope,{type:'resume',job:receipt.job,token:receipt.resume!,
+          sourceFingerprint:snapshot.fingerprint,adapterVersion:legacyAdapterVersion},{signal})
+        receipt=resumed.status
+      }
+    }
+    const end=Math.min(snapshot.archive.conversations.length,start+limit)
+    if(start<end||(snapshot.archive.conversations.length===0&&receipt.checkpoint===0)){
+      receipt=await this.catalog.stage(scope,receipt.job,
+        legacyRecords(snapshot,start,end,this.legacyStore,principal,project,scope.source,scope,this.chunks,this.attachments,signal),{signal})
+    }
+    const after=this.legacyStore.snapshot(principal,project,scope.source)
+    if(after.fingerprint!==snapshot.fingerprint)throw new Error('legacy archive changed during conversion')
+    if(end===snapshot.archive.conversations.length){
+      if(!receipt.checkpoint)throw new Error('legacy conversion has no durable checkpoint')
+      receipt=await this.catalog.command(scope,{type:'publish',job:receipt.job,completeness:'partial',
+        sourceFingerprint:snapshot.fingerprint,inventoryComplete:true},{signal})
+      return {status:receipt,nextPosition:null,provenance:'v1-parsed-json' as const}
+    }
+    return {status:receipt,nextPosition:end,provenance:'v1-parsed-json' as const}
   }
   async run(principal: string, project: string, source: string, limit = 1, job?: string, token?: string, signal?: AbortSignal): Promise<{status:Receipt;nextPosition:number|null}> {
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 10 || (job === undefined) !== (token === undefined)) throw new Error('invalid v2 export request')
     const resolved = this.source(principal, project, source)
-    let inventory: PiInventory
-    try { inventory = piInventory(resolved.root) }
-    catch { throw new Error('v2 Pi source inventory unavailable or unsafe') }
+    if(resolved.kind==='cline-classic'||resolved.kind==='cline-sdk')return this.runCline(resolved.root,resolved.kind,resolved.scope,limit,job,token,signal)
+    let inventory: PiInventory|GeminiInventory
+    try { inventory = resolved.kind==='pi'?piInventory(resolved.root):geminiInventory(resolved.root) }
+    catch { throw new Error('v2 source inventory unavailable or unsafe') }
+    const version=resolved.kind==='pi'?adapterVersion:geminiAdapterVersion
     const scope = resolved.scope
     let receipt: Receipt, start = 0
     if (job !== undefined) {
-      const resumed = await this.catalog.command(scope, { type:'resume', job, token:token!, sourceFingerprint:inventory.fingerprint, adapterVersion }, { signal })
+      const resumed = await this.catalog.command(scope, { type:'resume', job, token:token!, sourceFingerprint:inventory.fingerprint, adapterVersion:version }, { signal })
       receipt = resumed.status
       const position = resumed.checkpoint?.position
       if (position === 'done') start = inventory.files.length
@@ -73,16 +149,17 @@ export class ExportV2Service {
       if (!Number.isSafeInteger(start) || start < 0 || start > inventory.files.length) throw new Error('invalid v2 producer checkpoint')
     } else {
       receipt = await this.catalog.command(scope, { type:'begin', sourceFingerprint:inventory.fingerprint,
-        adapterVersion, startPosition:'0', manifest:{history:true,raw:true,attachments:true} }, { signal })
+        adapterVersion:version, startPosition:'0', manifest:{history:true,raw:true,attachments:true} }, { signal })
       if (receipt.state === 'preparing') {
-        const resumed = await this.catalog.command(scope, { type:'resume', job:receipt.job, token:receipt.resume!, sourceFingerprint:inventory.fingerprint, adapterVersion }, { signal })
+        const resumed = await this.catalog.command(scope, { type:'resume', job:receipt.job, token:receipt.resume!, sourceFingerprint:inventory.fingerprint, adapterVersion:version }, { signal })
         receipt = resumed.status
       }
     }
     const end = Math.min(inventory.files.length, start + limit)
     if (start < end || (inventory.files.length === 0 && receipt.checkpoint === 0)) {
       receipt = await this.catalog.stage(scope, receipt.job,
-        piRecords(resolved.root, inventory, start, end, scope, this.chunks, signal), { signal })
+        resolved.kind==='pi'?piRecords(resolved.root, inventory as PiInventory, start, end, scope, this.chunks, signal):
+          geminiRecords(resolved.root, inventory as GeminiInventory, start, end, scope, this.chunks, this.attachments, signal), { signal })
     }
     if (end === inventory.files.length) {
       if (!receipt.checkpoint) throw new Error('v2 inventory has no durable checkpoint')
@@ -92,5 +169,28 @@ export class ExportV2Service {
       return { status:receipt, nextPosition:null }
     }
     return { status:receipt, nextPosition:end }
+  }
+  private async runCline(root:string,kind:ClineKind,scope:ChunkScope,limit:number,job?:string,token?:string,signal?:AbortSignal):Promise<{status:Receipt;nextPosition:number|null}> {
+    const inventory=clineInventory(root,kind),version=`${kind}-v1-bounded-1`
+    let receipt:Receipt,start=0
+    if(job!==undefined){
+      const resumed=await this.catalog.command(scope,{type:'resume',job,token:token!,sourceFingerprint:inventory.fingerprint,adapterVersion:version},{signal})
+      receipt=resumed.status;const position=resumed.checkpoint?.position
+      if(position==='done')start=inventory.entries.length
+      else if(position!==undefined&&/^\d+$/.test(position))start=Number(position)
+      else throw new Error('invalid Cline checkpoint')
+      if(!Number.isSafeInteger(start)||start<0||start>inventory.entries.length)throw new Error('invalid Cline checkpoint')
+    }else{
+      receipt=await this.catalog.command(scope,{type:'begin',sourceFingerprint:inventory.fingerprint,adapterVersion:version,startPosition:'0',manifest:{history:true,raw:true,attachments:true}},{signal})
+      if(receipt.state==='preparing')receipt=(await this.catalog.command(scope,{type:'resume',job:receipt.job,token:receipt.resume!,sourceFingerprint:inventory.fingerprint,adapterVersion:version},{signal})).status
+    }
+    const end=Math.min(inventory.entries.length,start+limit)
+    if(start<end||(!inventory.entries.length&&receipt.checkpoint===0))receipt=await this.catalog.stage(scope,receipt.job,clineRecords(root,inventory,start,end,scope,this.chunks,this.attachments,signal),{signal})
+    if(end===inventory.entries.length){
+      if(!receipt.checkpoint)throw new Error('Cline inventory has no checkpoint')
+      receipt=await this.catalog.command(scope,{type:'publish',job:receipt.job,completeness:receipt.counts.failures||receipt.counts.missing?'partial':'complete',sourceFingerprint:inventory.fingerprint,inventoryComplete:true},{signal})
+      return {status:receipt,nextPosition:null}
+    }
+    return {status:receipt,nextPosition:end}
   }
 }

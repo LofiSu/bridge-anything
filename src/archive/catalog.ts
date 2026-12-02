@@ -29,7 +29,7 @@ function counts(value:unknown):Counts {const decoded=parsed(value);if(Array.isAr
 function manifest(value:unknown):Manifest {const m=object(value);exactKeys(m,['history','raw','attachments']);return {history:validBool(m.history),raw:validBool(m.raw),attachments:validBool(m.attachments)}}
 function increment(value:number){if(!Number.isSafeInteger(value+1))fail('budget_exceeded');return value+1}
 function blob(value:unknown):string {if(typeof value!=='string'||!uuid.test(value))fail('invalid_reference');return value}
-interface Conv {rev:number;id:string;title:string;raw:string|null;state:'open'|'complete'|'finalizing';semantics:'delta'|'snapshot-retain'|null;known:number;count:number;source_count:number|null;seen_count:number;next_pos:number;epoch:number}
+interface Conv {rev:number;id:string;title:string;raw:string|null;state:'open'|'complete'|'finalizing';semantics:'delta'|'snapshot-retain'|'snapshot-import'|null;known:number;count:number;source_count:number|null;seen_count:number;next_pos:number;epoch:number}
 interface Msg {rev:number;conv:string;id:string;role:string;stamp:string|null;content:string;raw:string|null;attachments:ExistingAttachment[];logical:string;grp:number;pos:number;seen:number|null;latest:number|null;epoch:number}
 const jobText=['nonce','owner','state','fingerprint','adapter','position','manifest','counts','complete','resume_hash','checkpoint_counts','recovery','lease']
 const convText=['id','title','raw','state','semantics']
@@ -72,7 +72,7 @@ function readJob(row:Row):Job {
 function readConv(row:Row):Conv {
  try{
   safeRow(row);const state=string(row.state,16) as Conv['state'],semantics=row.semantics===null?null:string(row.semantics,16) as Conv['semantics']
-  if(!['open','complete','finalizing'].includes(state)||(semantics!==null&&!['delta','snapshot-retain'].includes(semantics)))fail('unsafe_store')
+  if(!['open','complete','finalizing'].includes(state)||(semantics!==null&&!['delta','snapshot-retain','snapshot-import'].includes(semantics)))fail('unsafe_store')
   const known=integer(row.known);if(known>1)fail('unsafe_store')
   const c={rev:integer(row.rev,1),id:string(row.id,4096),title:string(row.title,4096,true),raw:row.raw===null?null:blob(row.raw),state,semantics,known,count:integer(row.count),source_count:row.source_count===null?null:integer(row.source_count),seen_count:integer(row.seen_count),next_pos:integer(row.next_pos),epoch:integer(row.epoch)}
   if((known===0&&c.source_count!==null)||(known===1&&(c.source_count===null||c.source_count>c.count)))fail('unsafe_store')
@@ -382,7 +382,8 @@ export class ArchiveCatalog {
    const content=this.reference(p.scope,value.content,'text'),raw=value.raw===undefined?undefined:this.reference(p.scope,value.raw,'raw-json')
    const logical=digest(json({v:1,role,stamp,text:content.sha256,units:content.codeUnits,raw:raw?.tokenSha256??null}))
    const attached=value.attachments===undefined?(previous?.logical===logical?previous.attachments:[]):attachments(value.attachments);this.verifyAttachments(p.scope,attached)
-   const m:Msg={rev:j.rev,conv:conversation,id,role,stamp,content:content.id,raw:raw?.id??null,attachments:attached,logical,grp:0,pos:previous?.pos??c.next_pos,seen:c.seen_count,latest:null,epoch}
+   if(value.inLatestSource!==undefined&&typeof value.inLatestSource!=='boolean')fail('invalid_input')
+   const m:Msg={rev:j.rev,conv:conversation,id,role,stamp,content:content.id,raw:raw?.id??null,attachments:attached,logical,grp:0,pos:previous?.pos??c.next_pos,seen:c.seen_count,latest:value.inLatestSource===undefined?null:Number(value.inLatestSource),epoch}
    c.seen_count=increment(c.seen_count);if(!previous){c.next_pos=increment(c.next_pos);c.count=increment(c.count);j.counts.messages=increment(j.counts.messages)}
    this.recordBudget(j);this.saveMsg(p.db,m);this.saveConv(p.db,c)
   }else if(value.type==='failure'||value.type==='missing'){
@@ -465,11 +466,13 @@ export class ArchiveCatalog {
   }
  }
  private async endConversation(p:Producer,value:Extract<RecordInput,{type:'conversation-end'}>){
-  const id=string(value.id,4096),semantics=value.semantics??'delta';if(!['delta','snapshot-retain'].includes(semantics))fail('invalid_input')
+  const id=string(value.id,4096),semantics=value.semantics??'delta';if(!['delta','snapshot-retain','snapshot-import'].includes(semantics))fail('invalid_input')
   this.transaction(p,()=>{
    const j=this.active(p),c=this.conv(p.db,j.rev,id)
    if(!c||c.state!=='open'||c.epoch!==increment(j.checkpoint)||j.recovery)fail('invalid_state')
-   c.state='finalizing';c.semantics=semantics;this.saveConv(p.db,c)
+   c.state='finalizing';c.semantics=semantics
+   if(semantics==='snapshot-import'){if(j.base!==null)fail('invalid_state');c.known=1;c.source_count=0}
+   this.saveConv(p.db,c)
    j.recovery={phase:'finalizing',ordinal:this.ordinal(p.db,'conversations',j.rev,id),kind:'failure',seq:0};this.save(p.db,j)
   })
   while(true){
@@ -482,12 +485,19 @@ export class ArchiveCatalog {
     const rows=after===null?statement(p.db,`SELECT ${msgColumns} FROM messages WHERE rev=? AND conv=? ORDER BY id LIMIT ${writeBatch}`).all(j.rev,id):statement(p.db,`SELECT ${msgColumns} FROM messages WHERE rev=? AND conv=? AND id>? ORDER BY id LIMIT ${writeBatch}`).all(j.rev,id,after)
     for(const row of rows){
      const m=readMsg(row);r.seq=this.ordinal(p.db,'messages',j.rev,m.id,id)
-     m.latest=semantics==='snapshot-retain'?(m.seen===null?0:1):null
-     if(semantics==='snapshot-retain'){m.grp=m.seen===null?1:0;if(m.seen!==null)m.pos=m.seen}else m.grp=0
+     if(semantics==='snapshot-import'){
+      if(m.seen===null||m.latest===null)fail('invalid_state')
+      if(m.latest===1)c.source_count=increment(c.source_count!)
+      m.grp=m.latest===1?0:1;m.pos=m.seen
+     }else{
+      if(m.seen!==null&&m.latest!==null)fail('invalid_state')
+      m.latest=semantics==='snapshot-retain'?(m.seen===null?0:1):null
+      if(semantics==='snapshot-retain'){m.grp=m.seen===null?1:0;if(m.seen!==null)m.pos=m.seen}else m.grp=0
+     }
      this.saveMsg(p.db,m)
     }
-    if(rows.length<writeBatch){c.state='complete';c.known=semantics==='snapshot-retain'?1:0;c.source_count=c.known?c.seen_count:null;j.recovery=null;this.saveConv(p.db,c);this.save(p.db,j);return true}
-    this.save(p.db,j);return false
+    if(rows.length<writeBatch){c.state='complete';if(semantics!=='snapshot-import'){c.known=semantics==='snapshot-retain'?1:0;c.source_count=c.known?c.seen_count:null}j.recovery=null;this.saveConv(p.db,c);this.save(p.db,j);return true}
+    this.saveConv(p.db,c);this.save(p.db,j);return false
    })
    if(done)break;await yieldTurn()
   }
@@ -588,6 +598,23 @@ export class ArchiveCatalog {
    if(r.revision!==revision)fail('stale_cursor')
    return r.position
   }catch(e){if(e instanceof CatalogError&&e.code==='stale_cursor')throw e;fail('invalid_cursor')}
+ }
+ /** Owner-only idempotent receipt for a publication bound to the same source snapshot. */
+ publishedReceipt(input:ChunkScope,job:string,sourceFingerprint:string,adapterVersion:string):Receipt|null {
+  let db:DatabaseSync|undefined
+  try{
+   const scope=this.scope(input);this.check(scope)
+   string(sourceFingerprint,4096);string(adapterVersion,256)
+   const storage=this.storage(scope),loc=storage.location(false)
+   if(!loc)return null
+   db=storage.open(loc,false);if(!db)return null
+   const j=this.job({scope,storage,loc,db},job)
+   if(!constant(j.fingerprint,sourceFingerprint)||!constant(j.adapter,adapterVersion))fail('source_conflict')
+   const head=this.head(db)
+   loc.validate();this.check(scope)
+   return j.state==='published'&&head.revision===j.rev?this.receipt(j,null):null
+  }catch(e){return bounded(e)}
+  finally{try{db?.close()}catch{}}
  }
  async query<Q extends Query>(input:ChunkScope,query:Q):Promise<Replies[Q['type']]> {
   let db:DatabaseSync|undefined
