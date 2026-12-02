@@ -85,14 +85,17 @@ export function validateCatalog(specs: SoftwareSpec[], bindings: BackendBinding[
 export class SoftwareService {
   private readonly specs: SoftwareSpec[]
   private readonly bindings: BackendBinding[]
-  private readonly grants: Readonly<Record<string, readonly string[]>>
+  private readonly grants: ReadonlyMap<string, ReadonlySet<string>>
   private readonly outputRoot?: string
   constructor(specs: SoftwareSpec[], bindings: BackendBinding[], grants: Readonly<Record<string, readonly string[]>>, outputRoot?: string) {
-    validateCatalog(specs, bindings)
-    this.specs = specs; this.bindings = bindings; this.grants = grants; this.outputRoot = outputRoot
+    const ownedSpecs = structuredClone(specs), ownedBindings = structuredClone(bindings)
+    validateCatalog(ownedSpecs, ownedBindings)
+    this.specs = ownedSpecs; this.bindings = ownedBindings
+    this.grants = new Map(Object.entries(grants).map(([principal, projects]) => [principal, new Set(projects)]))
+    this.outputRoot = outputRoot
   }
   private authorize(principal: string, project: string): void {
-    if (!this.grants[principal]?.includes(project)) throw new Error('forbidden')
+    if (!this.grants.get(principal)?.has(project)) throw new Error('forbidden')
   }
   list(principal: string, project: string, limit = 20, cursor?: string) {
     this.authorize(principal, project)
@@ -100,7 +103,7 @@ export class SoftwareService {
     const visible = this.bindings.filter(binding => binding.project === project).sort((a, b) => a.id.localeCompare(b.id))
     const start = cursor === undefined ? 0 : visible.findIndex(binding => binding.id === cursor) + 1
     if (cursor !== undefined && start === 0) throw new Error('invalid cursor')
-    return page(visible, start, limit, binding => binding.id, (items, nextCursor) => ({ items: items.map(binding => ({ binding: binding.id, software: binding.software, revision: binding.revision, operations: binding.operations })), nextCursor }))
+    return page(visible, start, limit, binding => binding.id, (items, nextCursor) => ({ items: items.map(binding => ({ binding: binding.id, software: binding.software, revision: binding.revision, operations: [...binding.operations] })), nextCursor }))
   }
   info(principal: string, project: string, bindingId: string, limit = 20, cursor?: string) {
     const { binding, spec } = this.resolve(principal, project, bindingId)
@@ -108,7 +111,7 @@ export class SoftwareService {
     const visible = spec.operations.filter(operation => binding.operations.includes(operation.id))
     const start = cursor === undefined ? 0 : visible.findIndex(operation => operation.id === cursor) + 1
     if (cursor !== undefined && start === 0) throw new Error('invalid cursor')
-    return page(visible, start, limit, operation => operation.id, (items, nextCursor) => ({ binding: binding.id, software: spec.id, revision: spec.revision, title: spec.title, operations: items.map(({ id, description, effect, input, output }) => ({ id, description, effect, input, output })), nextCursor }))
+    return page(visible, start, limit, operation => operation.id, (items, nextCursor) => ({ binding: binding.id, software: spec.id, revision: spec.revision, title: spec.title, operations: items.map(({ id, description, effect, input, output }) => ({ id, description, effect, input: structuredClone(input), output })), nextCursor }))
   }
   private resolve(principal: string, project: string, bindingId: string) {
     this.authorize(principal, project)
@@ -231,7 +234,7 @@ function execute(binding: BackendBinding, args: string[], stdin?: Buffer, signal
       if (child.pid) try { process.kill(-child.pid, 'SIGKILL') } catch { /* group already ended */ }
     })
     child.on('close', code => {
-      if (code !== 0) settle(new Error(`software backend exited ${code}: ${Buffer.concat(errors).toString('utf8').slice(0, 4096)}`))
+      if (code !== 0) settle(new Error(`software backend exited ${code}`))
       else settle(undefined, Buffer.concat(chunks))
     })
     child.stdin.end(stdin)

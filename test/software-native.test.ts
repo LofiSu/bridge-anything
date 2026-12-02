@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { Bridge } from '../src/core/bridge.ts'
@@ -17,8 +17,9 @@ function command(cwd: string, args: string[], env: Record<string, string> = {}) 
   assert.equal(result.status, 0, result.stderr)
   return result.stdout.trim()
 }
-function fixture() {
+function fixture(t: TestContext) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'bridge-software-')))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
   const repo = join(root, 'repo'), output = join(root, 'generated')
   mkdirSync(repo); mkdirSync(output)
   command(repo, ['init', '-q'])
@@ -47,8 +48,8 @@ function fixture() {
   return { root, repo, output, specs, bindings }
 }
 
-test('native software runs real Git, generated CLI and independent backend', async () => {
-  const f = fixture(), grants = { owner: ['p'], stranger: ['other'] }
+test('native software runs real Git, generated CLI and independent backend', async t => {
+  const f = fixture(t), grants = { owner: ['p'], stranger: ['other'] }
   const service = new SoftwareService(f.specs, f.bindings, grants, f.output)
   assert.deepEqual(service.list('owner', 'p').items.map(item => item.binding), ['echo-local', 'git-local'])
   assert.throws(() => service.list('stranger', 'p'), /forbidden/)
@@ -93,6 +94,8 @@ test('native software runs real Git, generated CLI and independent backend', asy
     await server.connect(remote); await client.connect(local)
     const listed = await client.listTools()
     assert.ok(listed.tools.some(tool => tool.name === 'software_run'))
+    const spacedProject = await client.callTool({ name: 'software_list', arguments: { project: 'p ' } })
+    assert.equal(spacedProject.isError, true, 'MCP must preserve trailing project whitespace during authorization')
     const called = await client.callTool({ name: 'software_run', arguments: { project: 'p', binding: 'git-local', operation: 'hash', revision: 'v1', input: { content } } })
     assert.equal((called.structuredContent as { output: string }).output.trim(), expected)
     const generated = service.generate('owner', 'p', 'git-local')
@@ -117,8 +120,8 @@ test('native software runs real Git, generated CLI and independent backend', asy
   }
 })
 
-test('artifact identities are bounded and distinguish ambiguous identifier tuples', () => {
-  const f = fixture()
+test('artifact identities are bounded and distinguish ambiguous identifier tuples', t => {
+  const f = fixture(t)
   const makeSpec = (id: string, revision = 'v1'): SoftwareSpec => ({ id, revision, title: 'Artifact', operations: [{ id: 'x', description: 'X', effect: 'read', input: {}, args: [], output: 'text' }] })
   const makeBinding = (id: string, software: string, revision = 'v1'): BackendBinding => ({ id, project: 'p', software, revision, command: git, cwd: f.repo, operations: ['x'], timeoutMs: 1000, outputBytes: 1000, env: {} })
   const long = 'a'.repeat(128), longBinding = 'b'.repeat(128), longRevision = 'r'.repeat(128)
@@ -131,8 +134,41 @@ test('artifact identities are bounded and distinguish ambiguous identifier tuple
   assert.deepEqual(service.generate('owner', 'p', longBinding), third)
 })
 
-test('accepted output limits fit worst-case duplicated response envelope before execution', () => {
-  const f = fixture()
+test('software grants and catalog data stay isolated from callers', async t => {
+  const f = fixture(t)
+  const grants = Object.assign(Object.create({ constructor: ['p'] }), { owner: ['p'] }) as Record<string, string[]>
+  const service = new SoftwareService(f.specs, f.bindings, grants, f.output)
+  assert.throws(() => service.list('constructor', 'p'), /forbidden/)
+  const listed = service.list('owner', 'p')
+  listed.items[0]!.operations.length = 0
+  const info = service.info('owner', 'p', 'echo-local')
+  const returnedField = info.operations[0]!.input.content!
+  assert.equal(returnedField.type, 'string')
+  if (returnedField.type === 'string') returnedField.maxBytes = 1
+  f.specs[1]!.operations[0]!.args.length = 0
+  f.bindings[1]!.operations.length = 0
+  grants.owner.length = 0
+  assert.equal((await service.run('owner', 'p', 'echo-local', 'echo', 'v1', { content: 'safe' })).output, 'safe')
+  assert.ok(service.list('owner', 'p').items.find(item => item.binding === 'echo-local')!.operations.includes('echo'))
+  const storedField = service.info('owner', 'p', 'echo-local').operations[0]!.input.content!
+  assert.equal(storedField.type, 'string')
+  if (storedField.type === 'string') assert.equal(storedField.maxBytes, 1000)
+})
+
+test('backend failure does not disclose stderr', async t => {
+  const f = fixture(t)
+  const secret = 'fake-secret-credential'
+  const spec: SoftwareSpec = { id: 'failure', revision: 'v1', title: 'Failure', operations: [{ id: 'run', description: 'Fail', effect: 'read', input: {}, args: [{ literal: '-e' }, { literal: `process.stderr.write(${JSON.stringify(secret)});process.exit(7)` }], output: 'text' }] }
+  const binding: BackendBinding = { id: 'failure-local', project: 'p', software: 'failure', revision: 'v1', command: process.execPath, cwd: f.repo, operations: ['run'], timeoutMs: 1000, outputBytes: 1000, env: {} }
+  await assert.rejects(new SoftwareService([spec], [binding], { owner: ['p'] }).run('owner', 'p', binding.id, 'run', 'v1', {}), error => {
+    assert.match(String(error), /exited 7/)
+    assert.doesNotMatch(String(error), /fake-secret-credential/)
+    return true
+  })
+})
+
+test('accepted output limits fit worst-case duplicated response envelope before execution', t => {
+  const f = fixture(t)
   const text: SoftwareSpec = { id: 'wide', revision: 'v1', title: 'Wide', operations: [{ id: 'text', description: 'Text', effect: 'read', input: {}, args: [], output: 'text' }] }
   const binary: SoftwareSpec = { id: 'binary', revision: 'v1', title: 'Binary', operations: [{ id: 'data', description: 'Data', effect: 'read', input: {}, args: [], output: 'base64' }] }
   const binding = (software: string, bytes: number): BackendBinding => ({ id: `${software}-local`, project: 'p', software, revision: 'v1', command: git, cwd: f.repo, operations: [software === 'wide' ? 'text' : 'data'], timeoutMs: 1000, outputBytes: bytes, env: {} })
@@ -140,9 +176,9 @@ test('accepted output limits fit worst-case duplicated response envelope before 
   assert.throws(() => new SoftwareService([binary], [binding('binary', 100000)], { owner: ['p'] }), /response budget/)
 })
 
-test('successful backend leader cannot leave same-group descendant effects running', async () => {
+test('successful backend leader cannot leave same-group descendant effects running', async t => {
   if (process.platform === 'win32') return
-  const f = fixture(), marker = join(f.root, 'success-descendant')
+  const f = fixture(t), marker = join(f.root, 'success-descendant')
   const childCode = `setTimeout(() => require('fs').writeFileSync(${JSON.stringify(marker)}, 'late'), 700)`
   const parentCode = `require('child_process').spawn(process.execPath,['-e',${JSON.stringify(childCode)}],{stdio:'ignore'}).unref()`
   const spec: SoftwareSpec = { id: 'success-tree', revision: 'v1', title: 'Tree', operations: [{ id: 'run', description: 'Spawn descendant', effect: 'write', input: {}, args: [{ literal: '-e' }, { literal: parentCode }], output: 'text' }] }
@@ -152,9 +188,9 @@ test('successful backend leader cannot leave same-group descendant effects runni
   assert.equal(existsSync(marker), false)
 })
 
-test('SIGINT on Bridge call and generated CLI cancels active software backend', async () => {
+test('SIGINT on Bridge call and generated CLI cancels active software backend', async t => {
   if (process.platform === 'win32') return
-  const f = fixture(), started = join(f.root, 'started'), effect = join(f.root, 'effect')
+  const f = fixture(t), started = join(f.root, 'started'), effect = join(f.root, 'effect')
   const code = `require('fs').writeFileSync(${JSON.stringify(started)}, 'started');setTimeout(() => require('fs').writeFileSync(${JSON.stringify(effect)}, 'late'), 700)`
   const spec: SoftwareSpec = { id: 'interrupt', revision: 'v1', title: 'Interrupt', operations: [{ id: 'run', description: 'Cancel a backend', effect: 'write', input: {}, args: [{ literal: '-e' }, { literal: code }], output: 'text' }] }
   const binding: BackendBinding = { id: 'interrupt-local', project: 'p', software: 'interrupt', revision: 'v1', command: process.execPath, cwd: f.repo, operations: ['run'], timeoutMs: 5000, outputBytes: 1000, env: {} }
@@ -184,8 +220,8 @@ test('SIGINT on Bridge call and generated CLI cancels active software backend', 
   }
 })
 
-test('generated CLI bounds a signal-resistant child after output overflow', async () => {
-  const f = fixture()
+test('generated CLI bounds a signal-resistant child after output overflow', async t => {
+  const f = fixture(t)
   const generated = new SoftwareService(f.specs, f.bindings, { owner: ['p'] }, f.output).generate('owner', 'p', 'git-local')
   const mock = join(f.root, 'mock-bridge.mjs'), pidFile = join(f.root, 'mock-pid')
   writeFileSync(mock, `import {writeFileSync} from 'node:fs';writeFileSync(process.env.MOCK_PID_FILE, String(process.pid));process.on('SIGTERM',()=>{});process.stdout.write('x'.repeat(1000000));setInterval(()=>{},1000)`)
@@ -205,8 +241,8 @@ test('generated CLI bounds a signal-resistant child after output overflow', asyn
   }
 })
 
-test('large accepted catalogs page software info within the MCP response budget', async () => {
-  const f = fixture()
+test('large accepted catalogs page software info within the MCP response budget', async t => {
+  const f = fixture(t)
   const operations = Array.from({ length: 256 }, (_, i) => ({
     id: `operation${String(i).padStart(3, '0')}`, description: 'd'.repeat(1024), effect: 'read' as const,
     input: {}, args: [{ literal: '--version' }], output: 'text' as const,
@@ -227,38 +263,50 @@ test('large accepted catalogs page software info within the MCP response budget'
   assert.ok(pages >= 3)
 })
 
-test('timeout bounds inherited pipes and reports uncertain detached effects', async () => {
+test('timeout bounds inherited pipes and reports uncertain detached effects', async t => {
   if (process.platform === 'win32') return
-  const f = fixture()
+  const f = fixture(t)
   const marker = join(f.root, 'descendant-marker')
   const childCode = `setTimeout(() => require('fs').writeFileSync(${JSON.stringify(marker)}, 'late'), 700)`
-  const parentCode = (detached: boolean) => `const child=require('child_process').spawn(process.execPath,['-e',${JSON.stringify(childCode)}],{stdio:'inherit',detached:${detached}});child.unref();setInterval(()=>{},1000)`
+  const ready = (kind: string) => join(f.root, `${kind}-ready`)
+  const parentCode = (kind: string, detached: boolean) => `const child=require('child_process').spawn(process.execPath,['-e',${JSON.stringify(childCode)}],{stdio:'inherit',detached:${detached}});child.unref();require('fs').writeFileSync(${JSON.stringify(ready(kind))},'ready');setInterval(()=>{},1000)`
   const specs: SoftwareSpec[] = [{ id: 'tree', revision: 'v1', title: 'Tree', operations: [
-    { id: 'joined', description: 'Joined descendant', effect: 'write', input: {}, args: [{ literal: '-e' }, { literal: parentCode(false) }], output: 'text' },
-    { id: 'detached', description: 'Detached descendant', effect: 'write', input: {}, args: [{ literal: '-e' }, { literal: parentCode(true) }], output: 'text' },
+    { id: 'joined', description: 'Joined descendant', effect: 'write', input: {}, args: [{ literal: '-e' }, { literal: parentCode('joined', false) }], output: 'text' },
+    { id: 'detached', description: 'Detached descendant', effect: 'write', input: {}, args: [{ literal: '-e' }, { literal: parentCode('detached', true) }], output: 'text' },
+    { id: 'idle', description: 'Idle backend', effect: 'read', input: {}, args: [{ literal: '-e' }, { literal: 'setInterval(()=>{},1000)' }], output: 'text' },
   ] }]
-  const bindings: BackendBinding[] = [{ id: 'tree-local', project: 'p', software: 'tree', revision: 'v1', command: process.execPath, cwd: f.repo, operations: ['joined', 'detached'], timeoutMs: 200, outputBytes: 1024, env: { PATH: '/usr/bin:/bin' } }]
+  const base: BackendBinding = { id: 'tree-local', project: 'p', software: 'tree', revision: 'v1', command: process.execPath, cwd: f.repo, operations: ['joined', 'detached'], timeoutMs: 5000, outputBytes: 1024, env: { PATH: '/usr/bin:/bin' } }
+  const bindings: BackendBinding[] = [base, { ...base, id: 'time-local', operations: ['idle'], timeoutMs: 100 }]
   const service = new SoftwareService(specs, bindings, { owner: ['p'] })
-  let start = Date.now()
-  await assert.rejects(service.run('owner', 'p', 'tree-local', 'joined', 'v1', {}), /effects may continue/)
-  assert.ok(Date.now() - start < 500, 'inherited pipe must not hold request open')
+  const cancelAfterReady = async (kind: string) => {
+    const cancellation = new AbortController()
+    const pending = service.run('owner', 'p', 'tree-local', kind, 'v1', {}, cancellation.signal)
+    for (let i = 0; i < 200 && !existsSync(ready(kind)); i++) await new Promise(resolve => setTimeout(resolve, 10))
+    assert.equal(existsSync(ready(kind)), true, `${kind} descendant spawned`)
+    const start = Date.now()
+    cancellation.abort()
+    await assert.rejects(pending, /effects may continue/)
+    assert.ok(Date.now() - start < 500, 'inherited pipe must not hold request open')
+  }
+  await cancelAfterReady('joined')
   await new Promise(resolve => setTimeout(resolve, 850))
   assert.equal(existsSync(marker), false, 'process group child must be terminated')
-  start = Date.now()
-  await assert.rejects(service.run('owner', 'p', 'tree-local', 'detached', 'v1', {}), /effects may continue/)
-  assert.ok(Date.now() - start < 500)
+  await cancelAfterReady('detached')
   await new Promise(resolve => setTimeout(resolve, 850))
   assert.equal(existsSync(marker), true, 'escaped effects must be described as uncertain')
+  const started = Date.now()
+  await assert.rejects(service.run('owner', 'p', 'time-local', 'idle', 'v1', {}), /timed out/)
+  assert.ok(Date.now() - started < 500)
 })
 
-test('generated output rejects final and ancestor symlinks including a later swap', () => {
-  const f = fixture()
+test('generated output rejects final and ancestor symlinks including a later swap', t => {
+  const f = fixture(t)
   const outside = join(f.root, 'outside'), outer = join(f.root, 'outer')
   mkdirSync(outside); mkdirSync(outer); mkdirSync(join(outside, 'exports'))
   symlinkSync(outside, join(outer, 'alias'))
   const service = new SoftwareService(f.specs, f.bindings, { owner: ['p'] }, join(outer, 'alias', 'exports'))
   assert.throws(() => service.generate('owner', 'p', 'git-local'), /symlink|output root/)
-  assert.equal(existsSync(join(outside, 'exports', 'git-fixture-git-local-v1')), false)
+  assert.deepEqual(readdirSync(join(outside, 'exports')), [])
   const safe = join(outer, 'safe')
   mkdirSync(safe); mkdirSync(join(safe, 'exports'))
   const later = new SoftwareService(f.specs, f.bindings, { owner: ['p'] }, join(safe, 'exports'))

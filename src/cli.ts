@@ -194,7 +194,11 @@ async function main(args: string[]): Promise<void> {
       if (input === '-') {
         json = ''
         process.stdin.setEncoding('utf8')
-        for await (const chunk of process.stdin) json += chunk
+        const stopRead = () => process.stdin.destroy()
+        cancellation.signal.addEventListener('abort', stopRead, { once: true })
+        try { for await (const chunk of process.stdin) json += chunk }
+        finally { cancellation.signal.removeEventListener('abort', stopRead) }
+        if (cancellation.signal.aborted) throw new Error('Bridge call cancelled')
       }
       const args = z.record(z.string(), z.unknown()).parse(JSON.parse(json))
       const result = CallToolResultSchema.parse(await client.callTool({ name, arguments: args }, CallToolResultSchema, { signal: cancellation.signal, timeout: name === 'export_run' || name === 'export_v2_run' ? 86_400_000 : name === 'software_run' ? 620_000 : 60_000 }))
