@@ -194,7 +194,7 @@ five rows are based on explicit schemas/fixtures; other rows remain pending.
 | `omo` | Pending source interface investigation | Not verified |
 | `primeAgent` | Pending source interface investigation | Not verified |
 | `mu` | Pending source interface investigation | Not verified |
-| `goose` | Explicit Session JSON, legacy JSONL and schema18 SQLite native history | Pinned first-party JSON/legacy fixtures and synthetic SQLite/WAL; native producer/live/media copy pending |
+| `goose` | Explicit Session JSON and legacy JSONL v2 catalog; schema18 SQLite v1 history | Pinned first-party JSON/legacy fixtures, synthetic SQLite/WAL and v2 CLI/MCP; v2 SQLite/live/media copy pending |
 | `cursor` | Pending source interface investigation | Not verified |
 | `cursorLocal` | Pending source interface investigation | Not verified |
 | `zed` | Pending source interface investigation | Not verified |
@@ -410,6 +410,19 @@ are not pinned across pages/restarts. No installed native/live acceptance or med
 extraction is claimed, and OpenCode support does not imply support for its forks.
 
 ## Goose native sources
+
+The v2 `export_v2_run` source accepts explicit `gooseFormat: "session-json"`
+or `"legacy-jsonl"` under the operator-selected Goose directory. It inventories
+at most 256 files and 64 MiB, hashes their parsed source text, checkpoints by
+file and refuses changed inventory on resume. Native message array or line order,
+metadata, text/tool projections and credential-filtered parsed raw records are
+published to the offline v2 catalog. The exporter never invokes Goose or follows
+paths mentioned inside records. Malformed files produce failure facts. Embedded
+and referenced media are not copied; the archive records a missing-attachment
+fact and publishes partial. First-party fixed JSON/JSONL fixtures, synthetic
+corruption/resume cases and CLI/stdio MCP reads verify this path. SQLite schema18
+remains on the v1 export path pending a dedicated v2 snapshot producer. No live
+Goose installation or native exporter capture was tested.
 
 Configure kind:goose with an explicit directory root and operator-only gooseFormat:
 `sqlite` (default), `session-json` or `legacy-jsonl`. SQLite reads fixed sessions.db

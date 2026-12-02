@@ -139,6 +139,36 @@ function conversation(session: Row, records: Row[], sourceFile: string, format: 
   if (result.id.length > 4096 || result.title.length > 4096 || Buffer.byteLength(JSON.stringify(result)) > maxBytes) throw new SourceLimit('Goose conversation limit exceeded')
   return result
 }
+export interface GooseV2Inventory {
+  readonly format: 'session-json' | 'legacy-jsonl'
+  readonly files: readonly { relative: string; digest: string }[]
+  readonly fingerprint: string
+}
+/** Bounded, operator-selected file inventory for the versioned producer. */
+export function gooseV2Inventory(root: string, format: GooseV2Inventory['format']): GooseV2Inventory {
+  const base = safeRoot(root), files = inventory(base,format)
+  if (files.length > 256 || files.reduce((sum,file) => sum + file.size,0) > 64*1024*1024 || files.some(file => file.size > maxBytes)) throw new SourceLimit('Goose v2 inventory limit exceeded')
+  const entries = files.map(file => ({relative:file.relative,digest:digest(read(base,file))}))
+  return {format,files:entries,fingerprint:digest([base,format,entries])}
+}
+export function gooseV2Read(root:string, entry:GooseV2Inventory['files'][number], format:GooseV2Inventory['format']): ArchiveConversation {
+  const base=safeRoot(root), file=inventory(base,format).find(item => item.relative===entry.relative)
+  if(!file)throw new Error('Goose source changed')
+  const input=read(base,file)
+  if(digest(input)!==entry.digest)throw new Error('Goose source changed')
+  let session:Row,records:Row[]
+  if(format==='session-json'){
+    session=object(JSON.parse(input))
+    if(!Array.isArray(session.conversation))throw new Error('invalid Goose conversation')
+    records=session.conversation.map(object)
+  }else{
+    const lines=input.split(/\r?\n/).filter(line=>line.trim())
+    if(lines.length>100_001)throw new SourceLimit('Goose record limit exceeded')
+    session={...object(JSON.parse(lines[0]??'')),id:basename(file.relative,'.jsonl')}
+    records=lines.slice(1).map(line=>object(JSON.parse(line)))
+  }
+  return conversation(session,records,file.relative,format,digest(input))
+}
 const sessionFields = ['id','name','description','user_set_name','session_type','working_dir','created_at','updated_at','extension_data','total_tokens','input_tokens','output_tokens','cache_read_tokens','cache_write_tokens','accumulated_total_tokens','accumulated_input_tokens','accumulated_output_tokens','accumulated_cache_read_tokens','accumulated_cache_write_tokens','accumulated_cost','schedule_id','recipe_json','user_recipe_values_json','provider_name','model_config_json','goose_mode','archived_at','project_id','parent_session_id','system_prompt_override','system_prompt_extras_json','container_id']
 const messageFields = ['id','message_id','session_id','role','content_json','created_timestamp','timestamp','tokens','metadata_json']
 const codecs: Record<string,string> = { extension_data:'extension_data', recipe_json:'recipe', user_recipe_values_json:'user_recipe_values', model_config_json:'model_config', system_prompt_extras_json:'system_prompt_extras', content_json:'content', metadata_json:'metadata' }
