@@ -9,7 +9,7 @@ import {clean} from './store.ts'
 
 const hash=(value:Uint8Array|string)=>createHash('sha256').update(value).digest('hex')
 const maxFile=8*1024*1024,maxTotal=64*1024*1024,maxFiles=256,maxMessages=10000
-type File={name:string;size:number;sha256:string;identity:string}
+type File={name:string;size:number;sha256:string;identity:string;uuid:string|null}
 export type CrushShowInventory={root:string;files:readonly File[];fingerprint:string}
 export const crushShowAdapterVersion='crush-9bf5585-session-show-json-1'
 const scanChild=String.raw`
@@ -25,11 +25,14 @@ try{
   let fd;try{fd=fs.openSync(item.name,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW|fs.constants.O_NONBLOCK)
    const before=fs.fstatSync(fd);if(!before.isFile()||before.size>8388608)throw Error('file')
    total+=before.size;if(total>67108864)throw Error('total')
-   const h=crypto.createHash('sha256'),buffer=Buffer.alloc(65536);let at=0
-   while(at<before.size){const n=fs.readSync(fd,buffer,0,Math.min(buffer.length,before.size-at),at);if(!n)throw Error('short');h.update(buffer.subarray(0,n));at+=n}
+   const h=crypto.createHash('sha256'),buffer=Buffer.alloc(65536),parts=[];let at=0
+   while(at<before.size){const n=fs.readSync(fd,buffer,0,Math.min(buffer.length,before.size-at),at);if(!n)throw Error('short');const part=Buffer.from(buffer.subarray(0,n));h.update(part);parts.push(part);at+=n}
    if(fs.readSync(fd,buffer,0,1,at))throw Error('growth')
    if(identity(before)!==identity(fs.fstatSync(fd))||identity(before)!==identity(fs.lstatSync(item.name)))throw Error('changed')
-   files.push({name:item.name,size:before.size,sha256:h.digest('hex'),identity:identity(before)})
+   let uuid=null;try{const row=JSON.parse(new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(Buffer.concat(parts)))
+    if(row&&row.meta&&typeof row.meta.uuid==='string'&&row.meta.uuid.length>0&&row.meta.uuid.length<=256&&!row.meta.uuid.includes('\0')&&Buffer.from(row.meta.uuid).toString('utf8')===row.meta.uuid)uuid=row.meta.uuid
+   }catch{}
+   files.push({name:item.name,size:before.size,sha256:h.digest('hex'),identity:identity(before),uuid})
   }finally{if(fd!==undefined)fs.closeSync(fd)}
  }
  files.sort((a,b)=>a.name.localeCompare(b.name));process.stdout.write(JSON.stringify(files))
@@ -56,7 +59,7 @@ export function crushShowInventory(configuredRoot:string):CrushShowInventory{
  const root=rootPath(configuredRoot),result=spawnSync(process.execPath,['-e',scanChild,root],{cwd:root,env:{},timeout:60000,maxBuffer:512*1024})
  if(result.error||result.status!==0)throw new Error('unsafe Crush inventory')
  const files=JSON.parse(result.stdout.toString()) as File[]
- if(!Array.isArray(files)||files.length>maxFiles||files.reduce((sum,file)=>sum+file.size,0)>maxTotal||files.some(file=>!safeName(file.name)))throw new Error('invalid Crush inventory')
+ if(!Array.isArray(files)||files.length>maxFiles||files.reduce((sum,file)=>sum+file.size,0)>maxTotal||files.some(file=>!safeName(file.name)||file.uuid!==null&&!valid(file.uuid,256)))throw new Error('invalid Crush inventory')
  return {root,files,fingerprint:hash(JSON.stringify([root,files.map(file=>[file.name,file.sha256])]))}
 }
 function bytes(root:string,file:File){if(!safeName(file.name))throw new Error('unsafe Crush filename')
@@ -69,20 +72,31 @@ function bytes(root:string,file:File){if(!safeName(file.name))throw new Error('u
 }
 const object=(v:unknown):Record<string,unknown>=>{if(!v||typeof v!=='object'||Array.isArray(v))throw new Error('invalid Crush object');return v as Record<string,unknown>}
 const valid=(v:unknown,max=4096):v is string=>typeof v==='string'&&v.length>0&&v.length<=max&&!v.includes('\0')&&Buffer.from(v).toString('utf8')===v
-const timestamp=(v:unknown)=>{if(typeof v!=='string'||Number.isNaN(Date.parse(v)))throw new Error('invalid Crush timestamp');return new Date(v).toISOString()}
+const timestamp=(v:unknown)=>{if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(v)||Number.isNaN(Date.parse(v)))throw new Error('invalid Crush timestamp');return new Date(v).toISOString()}
+function optionalStrings(part:Record<string,unknown>,fields:readonly string[]){for(const field of fields)if(part[field]!==undefined&&typeof part[field]!=='string')throw new Error('invalid Crush part field')}
+function optionalNumbers(part:Record<string,unknown>,fields:readonly string[]){for(const field of fields)if(part[field]!==undefined&&(typeof part[field]!=='number'||!Number.isSafeInteger(part[field])||Number(part[field])<0))throw new Error('invalid Crush part number')}
 async function* rawBytes(value:unknown){const data=Buffer.from(JSON.stringify(value));for(let i=0;i<data.length;i+=65536)yield data.subarray(i,i+65536)}
 async function raw(chunks:ArchiveChunkStore,scope:ChunkScope,value:unknown,signal?:AbortSignal){return (await chunks.putRaw(scope,parseJsonStream(rawBytes(value),{signal}),{signal})).id}
 async function* textChunks(value:string){for(let i=0;i<value.length;i+=16384)yield value.slice(i,i+16384)}
 type Message={id:string;role:string;created:string;content:string;raw:unknown;media:boolean}
 function parseShow(source:string,name:string){const show=object(JSON.parse(source)),meta=object(show.meta)
  if(!valid(meta.uuid,256)||!valid(meta.id,256)||!Array.isArray(show.messages)||show.messages.length>maxMessages)throw new Error('invalid Crush show export')
- const title=typeof meta.title==='string'&&meta.title.trim()&&meta.title.length<=4096?meta.title.trim():meta.uuid
+ const title=valid(meta.title)&&meta.title.trim()?meta.title.trim():meta.uuid
  const messages:Message[]=[],seen=new Set<string>()
  for(const item of show.messages){const row=object(item)
   if(!valid(row.id,256)||!valid(row.role,256)||seen.has(row.id)||!Array.isArray(row.parts)||row.parts.length>256)throw new Error('invalid Crush show message')
   seen.add(row.id);const chunks:string[]=[];let media=false
   for(const item of row.parts){const part=object(item)
    if(!valid(part.type,256))throw new Error('invalid Crush show part')
+   switch(part.type){
+    case 'text':optionalStrings(part,['text']);break
+    case 'reasoning':optionalStrings(part,['thinking']);optionalNumbers(part,['started_at','finished_at']);break
+    case 'tool_call':optionalStrings(part,['tool_call_id','name','input']);optionalNumbers(part,['started_at_ms']);break
+    case 'tool_result':optionalStrings(part,['tool_call_id','name','content','mime_type']);optionalNumbers(part,['finished_at_ms']);if(part.is_error!==undefined&&typeof part.is_error!=='boolean')throw new Error('invalid Crush part field');break
+    case 'binary':optionalStrings(part,['mime_type']);optionalNumbers(part,['size']);break
+    case 'image_url':optionalStrings(part,['url','detail']);break
+    case 'finish':optionalStrings(part,['reason']);optionalNumbers(part,['time']);break
+   }
    if(part.type==='text'&&typeof part.text==='string')chunks.push(part.text)
    else if(part.type==='reasoning'&&typeof part.thinking==='string')chunks.push(part.thinking)
    else if(part.type==='tool_call'&&typeof part.name==='string')chunks.push(part.name)
@@ -101,6 +115,9 @@ export async function* crushShowRecords(root:string,inventory:CrushShowInventory
  if(start===0)yield {type:'missing',capability:'history',code:'crush_show_json_is_lossy'}
  for(let i=start;i<end;i++){
   signal?.throwIfAborted();const file=inventory.files[i]!
+  const earlier=file.uuid===null?undefined:inventory.files.slice(0,i).find(other=>other.uuid===file.uuid)
+  if(earlier?.sha256===file.sha256){yield {type:'checkpoint',position:String(i+1),sourceFingerprint:inventory.fingerprint,inventoryComplete:i+1===inventory.files.length};continue}
+  if(earlier)yield {type:'failure',code:'conflicting_crush_show_snapshot',record:file.name}
   let show:ReturnType<typeof parseShow>
   try{show=parseShow(bytes(inventory.root,file),file.name)}catch(error){if(error instanceof Error&&/source changed|unsafe Crush|reader frame/.test(error.message))throw error
    yield {type:'failure',code:'invalid_crush_show_json',record:file.name};yield {type:'checkpoint',position:String(i+1),sourceFingerprint:inventory.fingerprint,inventoryComplete:i+1===inventory.files.length};continue}

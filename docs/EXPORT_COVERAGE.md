@@ -546,8 +546,8 @@ Configure `kind: "crush-show-json"` with an explicitly authorized directory
 containing saved `session show ID --json` files. Bridge reads the files only;
 it never runs the Crush CLI or opens Crush's live database. Session UUIDs,
 ordered message IDs, roles, timestamps, text/reasoning/tool projections and
-filtered structured raw are retained. The file name is part of archive
-identity so separate saved exports do not overwrite each other. Media URLs
+filtered structured raw are retained. Identical UUID snapshots are deduplicated;
+divergent snapshots keep file-specific identity and report a conflict. Media URLs
 remain references, and unavailable bytes are reported. The v2 receipt is
 partial because Crush's JSON converter omits native SQLite fields, binary
 data, provider signatures and some part types.

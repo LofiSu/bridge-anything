@@ -47,3 +47,25 @@ test('Crush show pagination reports bad files and rejects changed bytes on resum
 test('Crush show rejects symlinked JSON source',async()=>{
  const f=setup();try{writeFileSync(join(f.base,'outside.json'),JSON.stringify(show('outside')));symlinkSync(join(f.base,'outside.json'),join(f.history,'inside.json'));await assert.rejects(f.v2.run('owner','demo','crush'),/unsafe/i)}finally{f.close()}
 })
+test('Crush show deduplicates identical UUID snapshots and reports divergent ones',async()=>{
+ const f=setup();try{
+  writeFileSync(join(f.history,'a.json'),JSON.stringify(show('same')))
+  writeFileSync(join(f.history,'b.json'),JSON.stringify(show('same')))
+  const changed=show('same');Object.assign(changed.messages[0]!.parts[0]!,{text:'changed'});writeFileSync(join(f.history,'c.json'),JSON.stringify(changed))
+  let page=await f.v2.run('owner','demo','crush',1)
+  while(page.nextPosition!==null)page=await f.v2.run('owner','demo','crush',1,page.status.job,page.status.resume!)
+  assert.equal((await f.v2.query('owner','demo','crush',{type:'list'})).items.length,2)
+  assert.equal((await f.v2.query('owner','demo','crush',{type:'facts',job:page.status.job,kind:'failure'})).items[0]?.code,'conflicting_crush_show_snapshot')
+ }finally{f.close()}
+})
+test('Crush show rejects malformed known part fields per file without blocking valid exports',async()=>{
+ const f=setup();try{
+  writeFileSync(join(f.history,'a.json'),JSON.stringify(show('valid')))
+  const invalid=show('bad');(invalid.messages[0]!.parts[0] as {text:unknown}).text=42
+  writeFileSync(join(f.history,'b.json'),JSON.stringify(invalid))
+  let page=await f.v2.run('owner','demo','crush',1)
+  while(page.nextPosition!==null)page=await f.v2.run('owner','demo','crush',1,page.status.job,page.status.resume!)
+  assert.equal((await f.v2.query('owner','demo','crush',{type:'list'})).items.length,1)
+  assert.equal((await f.v2.query('owner','demo','crush',{type:'facts',job:page.status.job,kind:'failure'})).items[0]?.code,'invalid_crush_show_json')
+ }finally{f.close()}
+})
