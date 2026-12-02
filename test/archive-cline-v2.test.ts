@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,mkdirSync,writeFileSync,readFileSync} from 'node:fs'
+import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,realpathSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createHash} from 'node:crypto'
@@ -111,4 +111,18 @@ test('ordinary finite native numbers and numeric strings remain publishable',asy
  assert.equal(result.status.completeness,'complete')
  const raw=await f.v2.query('owner','demo','cline',{type:'raw',conversation:sid})
  assert.match(Buffer.from(raw.data,'base64').toString(),/100000000000000000000/)
+})
+test('Gemini and Cline sources coexist in one v2 catalog',async()=>{
+ const f=setup('cline-sdk'),gemini=join(realpathSync(f.base),'gemini');mkdirSync(gemini)
+ const sid='cline-one',dir=join(f.history,sid);mkdirSync(dir)
+ writeFileSync(join(dir,`${sid}.json`),JSON.stringify({version:1,session_id:sid}))
+ writeFileSync(join(dir,`${sid}.messages.json`),JSON.stringify({version:1,sessionId:sid,messages:[{id:'m',role:'user',content:'cline'}]}))
+ writeFileSync(join(gemini,'session-2026-01-01T00-00-12345678.jsonl'),[JSON.stringify({sessionId:'gemini-one',projectHash:'hash'}),JSON.stringify({id:'u',type:'user',content:'gemini'})].join('\n')+'\n')
+ const legacy=new ExportService(f.archive,f.grants,{cline:{project:'demo',kind:'cline-sdk',root:f.history},gemini:{project:'demo',kind:'gemini-cli',root:gemini}})
+ const v2=new ExportV2Service(f.archive,legacy,f.grants)
+ assert.deepEqual(v2.sources('owner','demo').sources.map(x=>x.kind),['cline-sdk','gemini-cli'])
+ assert.equal((await v2.run('owner','demo','cline')).status.state,'published')
+ assert.equal((await v2.run('owner','demo','gemini')).status.state,'published')
+ assert.equal((await v2.query('owner','demo','cline',{type:'list'})).items.length,1)
+ assert.equal((await v2.query('owner','demo','gemini',{type:'list'})).items.length,1)
 })
