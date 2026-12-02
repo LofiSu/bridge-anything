@@ -53,3 +53,12 @@ test('legacy JSONL resumes by file, reports malformed source and refuses changed
  writeFileSync(join(g.history,'b.jsonl'),readFileSync(join(g.history,'b.jsonl'),'utf8')+'\n')
  await assert.rejects(g.v2.run('owner','demo','goose',1,paused.status.job,paused.status.resume!),/fingerprint|source/i)
 })
+test('resume rejects a byte change consisting only of a UTF-8 BOM',async()=>{
+ const f=setup('session-json')
+ for(const name of ['a.json','b.json'])copyFileSync('test/fixtures/goose/session-first-party.json',join(f.history,name))
+ const first=await f.v2.run('owner','demo','goose',1)
+ assert.equal(first.nextPosition,1)
+ const path=join(f.history,'b.json')
+ writeFileSync(path,Buffer.concat([Buffer.from([0xef,0xbb,0xbf]),readFileSync(path)]))
+ await assert.rejects(f.v2.run('owner','demo','goose',1,first.status.job,first.status.resume!),/fingerprint|source/i)
+})

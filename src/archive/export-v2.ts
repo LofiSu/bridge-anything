@@ -197,8 +197,8 @@ export class ExportV2Service {
     }
     const end=Math.min(inventory.files.length,start+limit)
     if(start<end||(!inventory.files.length&&receipt.checkpoint===0))receipt=await this.catalog.stage(scope,receipt.job,gooseRecords(root,inventory,start,end,scope,this.chunks,signal),{signal})
-    if(gooseV2Inventory(root,format).fingerprint!==inventory.fingerprint)throw new Error('Goose source changed during export')
     if(end===inventory.files.length){
+      if(gooseV2Inventory(root,format).fingerprint!==inventory.fingerprint)throw new Error('Goose source changed during export')
       if(!receipt.checkpoint)throw new Error('Goose inventory has no checkpoint')
       receipt=await this.catalog.command(scope,{type:'publish',job:receipt.job,completeness:receipt.counts.failures||receipt.counts.missing?'partial':'complete',sourceFingerprint:inventory.fingerprint,inventoryComplete:true},{signal})
       return {status:receipt,nextPosition:null}

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { constants, closeSync, fstatSync, lstatSync, openSync, readSync, readdirSync, realpathSync } from 'node:fs'
-import { basename, join, parse, relative, resolve, sep } from 'node:path'
+import { basename, isAbsolute, join, parse, relative, resolve, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { snapshotDatabase, type SnapshotOptions } from './sqlite-snapshot.ts'
 import { conversationCursor, conversationOffset, type ConversationPage } from './conversation-page.ts'
@@ -11,6 +11,7 @@ export type GooseFormat = 'sqlite' | 'session-json' | 'legacy-jsonl'
 type Row = Record<string, unknown>
 const maxBytes = 32 * 1024 ** 2
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
+const byteDigest = (value: Uint8Array) => createHash('sha256').update(value).digest('hex')
 class SourceLimit extends Error {}
 function cancelled(signal?: AbortSignal) { if (signal?.aborted) throw new Error('Goose export cancelled') }
 function object(value: unknown): Row {
@@ -57,7 +58,7 @@ function inventory(base: string, format: GooseFormat): File[] {
   walk(base, 0)
   return files.sort((a,b) => a.relative < b.relative ? -1 : a.relative > b.relative ? 1 : 0)
 }
-function read(base: string, file: File): string {
+function readBytes(base: string, file: File): Buffer {
   safeRoot(base)
   safeRoot(parse(file.path).dir)
   const fd = openSync(file.path, constants.O_RDONLY | constants.O_NOFOLLOW)
@@ -74,8 +75,11 @@ function read(base: string, file: File): string {
     }
     if (readSync(fd, Buffer.alloc(1), 0, 1, offset)) throw new Error('Goose source changed')
     if (identity(fstatSync(fd)) !== file.identity || identity(lstatSync(file.path)) !== file.identity) throw new Error('Goose source changed')
-    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
+    return bytes
   } finally { closeSync(fd) }
+}
+function read(base: string, file: File): string {
+  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(readBytes(base,file))
 }
 const configFields = new Set(['extension_data', 'recipe', 'user_recipe_values', 'model_config', 'container'])
 function sessionMetadata(session: Row): Row {
@@ -141,21 +145,24 @@ function conversation(session: Row, records: Row[], sourceFile: string, format: 
 }
 export interface GooseV2Inventory {
   readonly format: 'session-json' | 'legacy-jsonl'
-  readonly files: readonly { relative: string; digest: string }[]
+  readonly files: readonly (File & { digest: string })[]
   readonly fingerprint: string
 }
 /** Bounded, operator-selected file inventory for the versioned producer. */
 export function gooseV2Inventory(root: string, format: GooseV2Inventory['format']): GooseV2Inventory {
   const base = safeRoot(root), files = inventory(base,format)
   if (files.length > 256 || files.reduce((sum,file) => sum + file.size,0) > 64*1024*1024 || files.some(file => file.size > maxBytes)) throw new SourceLimit('Goose v2 inventory limit exceeded')
-  const entries = files.map(file => ({relative:file.relative,digest:digest(read(base,file))}))
-  return {format,files:entries,fingerprint:digest([base,format,entries])}
+  const entries = files.map(file => ({...file,digest:byteDigest(readBytes(base,file))}))
+  return {format,files:entries,fingerprint:digest([base,format,entries.map(({relative,digest})=>[relative,digest])])}
 }
 export function gooseV2Read(root:string, entry:GooseV2Inventory['files'][number], format:GooseV2Inventory['format']): ArchiveConversation {
-  const base=safeRoot(root), file=inventory(base,format).find(item => item.relative===entry.relative)
-  if(!file)throw new Error('Goose source changed')
-  const input=read(base,file)
-  if(digest(input)!==entry.digest)throw new Error('Goose source changed')
+  const base=safeRoot(root)
+  const name=relative(base,entry.path)
+  if(!name||name==='..'||name.startsWith(`..${sep}`)||isAbsolute(name)||name.split(sep).join('/')!==entry.relative ||
+     !entry.relative.endsWith(format==='session-json'?'.json':'.jsonl'))throw new Error('Goose source changed')
+  const bytes=readBytes(base,entry)
+  if(byteDigest(bytes)!==entry.digest)throw new Error('Goose source changed')
+  const input=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes)
   let session:Row,records:Row[]
   if(format==='session-json'){
     session=object(JSON.parse(input))
@@ -164,10 +171,10 @@ export function gooseV2Read(root:string, entry:GooseV2Inventory['files'][number]
   }else{
     const lines=input.split(/\r?\n/).filter(line=>line.trim())
     if(lines.length>100_001)throw new SourceLimit('Goose record limit exceeded')
-    session={...object(JSON.parse(lines[0]??'')),id:basename(file.relative,'.jsonl')}
+    session={...object(JSON.parse(lines[0]??'')),id:basename(entry.relative,'.jsonl')}
     records=lines.slice(1).map(line=>object(JSON.parse(line)))
   }
-  return conversation(session,records,file.relative,format,digest(input))
+  return conversation(session,records,entry.relative,format,entry.digest)
 }
 const sessionFields = ['id','name','description','user_set_name','session_type','working_dir','created_at','updated_at','extension_data','total_tokens','input_tokens','output_tokens','cache_read_tokens','cache_write_tokens','accumulated_total_tokens','accumulated_input_tokens','accumulated_output_tokens','accumulated_cache_read_tokens','accumulated_cache_write_tokens','accumulated_cost','schedule_id','recipe_json','user_recipe_values_json','provider_name','model_config_json','goose_mode','archived_at','project_id','parent_session_id','system_prompt_override','system_prompt_extras_json','container_id']
 const messageFields = ['id','message_id','session_id','role','content_json','created_timestamp','timestamp','tokens','metadata_json']

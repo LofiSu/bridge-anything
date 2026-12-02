@@ -413,7 +413,7 @@ extraction is claimed, and OpenCode support does not imply support for its forks
 
 The v2 `export_v2_run` source accepts explicit `gooseFormat: "session-json"`
 or `"legacy-jsonl"` under the operator-selected Goose directory. It inventories
-at most 256 files and 64 MiB, hashes their parsed source text, checkpoints by
+at most 256 files and 64 MiB, hashes their exact source bytes, checkpoints by
 file and refuses changed inventory on resume. Native message array or line order,
 metadata, text/tool projections and credential-filtered parsed raw records are
 published to the offline v2 catalog. The exporter never invokes Goose or follows
