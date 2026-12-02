@@ -206,7 +206,7 @@ five rows are based on explicit schemas/fixtures; other rows remain pending.
 | `air` | Pending source interface investigation | Not verified |
 | `airIDE` | Pending source interface investigation | Not verified |
 | `copilot` | Pending source interface investigation | Not verified |
-| `crush` | Pending source interface investigation | Not verified |
+| `crush` | Explicit saved `session show --json` v2 source (`crush-show-json`): session metadata, ordered messages, parsed raw and media references | Pinned first-party output schema with synthetic CLI/MCP tests; native SQLite history, attachment bytes and producer capture pending |
 | `dsh` | Pending source interface investigation | Not verified |
 | `dsbot` | Pending source interface investigation | Not verified |
 | `reasonix` | Pending source interface investigation | Not verified |
@@ -539,3 +539,23 @@ not been verified. Attachment bytes, replayed current view after rewinds,
 other Grok Build versions, and historical envelope variants beyond tested
 rows remain pending. Raw records are parsed and credential-field filtered,
 not byte-exact source backups.
+
+## Crush saved session JSON
+
+Configure `kind: "crush-show-json"` with an explicitly authorized directory
+containing saved `session show ID --json` files. Bridge reads the files only;
+it never runs the Crush CLI or opens Crush's live database. Session UUIDs,
+ordered message IDs, roles, timestamps, text/reasoning/tool projections and
+filtered structured raw are retained. The file name is part of archive
+identity so separate saved exports do not overwrite each other. Media URLs
+remain references, and unavailable bytes are reported. The v2 receipt is
+partial because Crush's JSON converter omits native SQLite fields, binary
+data, provider signatures and some part types.
+
+The schema follows `charmbracelet/crush` commit
+`9bf5585070072fd68c29a7935ee1df0a2598ed10`, especially
+`internal/cmd/session.go`'s `sessionShowMeta`, `sessionShowMessage` and
+`sessionShowPart`. Tests are source-derived synthetic exports, not a captured
+native producer output. Native `crush.db` and WAL history need a separate,
+consistent, operator-authorized SQLite snapshot reader; the saved JSON source
+does not establish complete Crush history coverage.
