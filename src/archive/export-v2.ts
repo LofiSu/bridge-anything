@@ -12,6 +12,7 @@ import {gooseV2Inventory,type GooseV2Inventory} from './goose.ts'
 import {gooseAdapterVersion,gooseRecords} from './catalog-goose-producer.ts'
 import {grokAppInventory,grokAppRecords,grokAppAdapterVersion} from './catalog-grok-app-producer.ts'
 import { CatalogProjection } from './catalog-projection.ts'
+import {ompInventory,ompRecords,ompAdapterVersion} from './catalog-omp-producer.ts'
 import type { ExportService } from './export.ts'
 
 const adapterVersion = 'pi-jsonl-v2-normalized-1'
@@ -43,15 +44,15 @@ export class ExportV2Service {
   }
   private source(principal: string, project: string, id: string) {
     const resolved = this.configured(principal,project,id)
-    if (!('root' in resolved.source) || !['pi','gemini-cli','cline-classic','cline-sdk','goose','grok-app-local'].includes(resolved.source.kind)) throw new Error('v2 source format unavailable')
+    if (!('root' in resolved.source) || !['pi','gemini-cli','cline-classic','cline-sdk','goose','grok-app-local','omp'].includes(resolved.source.kind)) throw new Error('v2 source format unavailable')
     if(resolved.source.kind==='goose'&&!['session-json','legacy-jsonl'].includes(resolved.source.gooseFormat??''))throw new Error('Goose v2 requires explicit file format')
-    return { root: resolved.source.root, kind:resolved.source.kind as 'pi'|'gemini-cli'|'goose'|'grok-app-local'|ClineKind, gooseFormat:resolved.source.kind==='goose'?resolved.source.gooseFormat:undefined, scope: resolved.scope }
+    return { root: resolved.source.root, kind:resolved.source.kind as 'pi'|'gemini-cli'|'goose'|'grok-app-local'|'omp'|ClineKind, gooseFormat:resolved.source.kind==='goose'?resolved.source.gooseFormat:undefined, scope: resolved.scope }
   }
   sources(principal: string, project: string, limit = 20, cursor?: string) {
     if (this.grants[principal]?.includes(project) !== true) throw new Error('forbidden')
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new Error('invalid v2 source limit')
     const sources = this.legacy.sources(principal, project).filter(source => {
-      if(['pi','gemini-cli','cline-classic','cline-sdk','grok-app-local'].includes(source.kind))return true
+      if(['pi','gemini-cli','cline-classic','cline-sdk','grok-app-local','omp'].includes(source.kind))return true
       if(source.kind!=='goose')return false
       const configured=this.legacy.configuredSource(principal,project,source.id).source
       return 'root' in configured&&configured.kind==='goose'&&['session-json','legacy-jsonl'].includes(configured.gooseFormat??'')
@@ -62,6 +63,8 @@ export class ExportV2Service {
           history:true,raw:'physical-events-normalized-credential-filtered',attachments:'declared-inline-only',maxFileBytes:128*1024*1024}):source.kind==='goose'?
         ({id:source.id,kind:'goose',format:'explicit-native-file',verification:'pinned-first-party-fixture',
           history:true,raw:'normalized-credential-filtered',attachments:false,maxFileBytes:32*1024*1024}):
+        source.kind==='omp'?({id:source.id,kind:'omp',format:'omp-v19-v3-physical-jsonl',verification:'pinned-first-party-schema-synthetic-fixture',
+          history:true,raw:'normalized-credential-filtered',attachments:false,maxFileBytes:8*1024*1024}):
         source.kind==='grok-app-local'?({id:source.id,kind:'grok-app-local',format:'v0.2.51-index-and-journal',verification:'pinned-first-party-schema-synthetic-fixture',
           history:true,raw:'normalized-credential-filtered',attachments:false,maxFileBytes:8*1024*1024}):
         ({id:source.id,kind:source.kind,format:source.kind==='cline-sdk'?'cline-sdk-v1':'cline-classic-json',verification:'native-format-fixture',
@@ -147,6 +150,7 @@ export class ExportV2Service {
     const resolved = this.source(principal, project, source)
     if(resolved.kind==='cline-classic'||resolved.kind==='cline-sdk')return this.runCline(resolved.root,resolved.kind,resolved.scope,limit,job,token,signal)
     if(resolved.kind==='goose')return this.runGoose(resolved.root,resolved.gooseFormat as GooseV2Inventory['format'],resolved.scope,limit,job,token,signal)
+    if(resolved.kind==='omp')return this.runOmp(resolved.root,resolved.scope,limit,job,token,signal)
     if(resolved.kind==='grok-app-local')return this.runGrokApp(resolved.root,resolved.scope,limit,job,token,signal)
     let inventory: PiInventory|GeminiInventory
     try { inventory = resolved.kind==='pi'?piInventory(resolved.root):geminiInventory(resolved.root) }
@@ -204,6 +208,30 @@ export class ExportV2Service {
     if(end===inventory.files.length){
       if(gooseV2Inventory(root,format).fingerprint!==inventory.fingerprint)throw new Error('Goose source changed during export')
       if(!receipt.checkpoint)throw new Error('Goose inventory has no checkpoint')
+      receipt=await this.catalog.command(scope,{type:'publish',job:receipt.job,completeness:receipt.counts.failures||receipt.counts.missing?'partial':'complete',sourceFingerprint:inventory.fingerprint,inventoryComplete:true},{signal})
+      return {status:receipt,nextPosition:null}
+    }
+    return {status:receipt,nextPosition:end}
+  }
+  private async runOmp(root:string,scope:ChunkScope,limit:number,job?:string,token?:string,signal?:AbortSignal):Promise<{status:Receipt;nextPosition:number|null}>{
+    const inventory=ompInventory(root),version=ompAdapterVersion
+    let receipt:Receipt,start=0
+    if(job!==undefined){
+      const resumed=await this.catalog.command(scope,{type:'resume',job,token:token!,sourceFingerprint:inventory.fingerprint,adapterVersion:version},{signal})
+      receipt=resumed.status;const position=resumed.checkpoint?.position
+      if(position==='done')start=inventory.files.length
+      else if(position!==undefined&&/^\d+$/.test(position))start=Number(position)
+      else throw new Error('invalid OMP checkpoint')
+      if(!Number.isSafeInteger(start)||start<0||start>inventory.files.length)throw new Error('invalid OMP checkpoint')
+    }else{
+      receipt=await this.catalog.command(scope,{type:'begin',sourceFingerprint:inventory.fingerprint,adapterVersion:version,startPosition:'0',manifest:{history:true,raw:true,attachments:false}},{signal})
+      if(receipt.state==='preparing')receipt=(await this.catalog.command(scope,{type:'resume',job:receipt.job,token:receipt.resume!,sourceFingerprint:inventory.fingerprint,adapterVersion:version},{signal})).status
+    }
+    const end=Math.min(inventory.files.length,start+limit)
+    if(start<end||(!inventory.files.length&&receipt.checkpoint===0))receipt=await this.catalog.stage(scope,receipt.job,ompRecords(root,inventory,start,end,scope,this.chunks,signal),{signal})
+    if(ompInventory(root).fingerprint!==inventory.fingerprint)throw new Error('OMP source changed during export')
+    if(end===inventory.files.length){
+      if(!receipt.checkpoint)throw new Error('OMP inventory has no checkpoint')
       receipt=await this.catalog.command(scope,{type:'publish',job:receipt.job,completeness:receipt.counts.failures||receipt.counts.missing?'partial':'complete',sourceFingerprint:inventory.fingerprint,inventoryComplete:true},{signal})
       return {status:receipt,nextPosition:null}
     }
