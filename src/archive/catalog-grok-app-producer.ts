@@ -25,9 +25,10 @@ if(process.cwd()!==process.argv[1])process.exit(76)
 const name=process.argv[2],max=Number(process.argv[3])
 let fd
 try{
- fd=fs.openSync(name,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW)
+ fd=fs.openSync(name,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW|fs.constants.O_NONBLOCK)
  const before=fs.fstatSync(fd)
- if(!before.isFile()||before.size>max)process.exit(79)
+ if(!before.isFile())process.exit(81)
+ if(before.size>max)process.exit(79)
  const data=Buffer.alloc(before.size)
  let offset=0
  while(offset<data.length){const n=fs.readSync(fd,data,offset,data.length-offset,offset);if(!n)process.exit(80);offset+=n}

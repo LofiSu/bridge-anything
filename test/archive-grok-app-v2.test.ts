@@ -1,10 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,mkdirSync,realpathSync,readFileSync,renameSync,symlinkSync,writeFileSync} from 'node:fs'
+import {mkdtempSync,mkdirSync,realpathSync,readFileSync,renameSync,symlinkSync,unlinkSync,writeFileSync} from 'node:fs'
+import {execFileSync} from 'node:child_process'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {ExportService} from '../src/archive/export.ts'
 import {ExportV2Service} from '../src/archive/export-v2.ts'
+import {grokAppInventory} from '../src/archive/catalog-grok-app-producer.ts'
 
 function setup(){
  const base=realpathSync(mkdtempSync(join(tmpdir(),'bridge-grok-app-'))),archive=join(base,'archive'),history=join(base,'history')
@@ -70,4 +72,13 @@ test('overlong role is a journal failure and an ancestor link is rejected',async
  const parent=join(g.history,'sessions','a'),moved=join(g.history,'a-moved')
  renameSync(parent,moved);symlinkSync(moved,parent)
  await assert.rejects(g.v2.run('owner','demo','app'),/unsafe|link/i)
+})
+test('a FIFO journal is rejected without waiting for a writer', {skip:process.platform==='win32'},()=>{
+ const f=setup(),row=session(f.history,'pipe')
+ writeFileSync(join(f.history,'sessions_index.json'),JSON.stringify([row]))
+ const journal=join(f.history,'sessions','pipe','messages.json')
+ unlinkSync(journal);execFileSync('mkfifo',[journal])
+ const started=Date.now()
+ assert.throws(()=>grokAppInventory(f.history),/unsafe Grok App read/)
+ assert.ok(Date.now()-started<5000)
 })
