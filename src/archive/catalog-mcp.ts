@@ -30,6 +30,10 @@ export function registerCatalogTools(server: McpServer, service: ExportV2Service
     description:'Explicitly convert a configured, existing version 1 archive to version 2 without modifying the original. Parsed legacy raw has no original-byte provenance; conversion remains partial.',
     inputSchema:{...scope,limit:z.number().int().min(1).max(10).optional(),job:recordId.optional(),token:z.string().max(128).optional()},
   },async ({project,source,limit,job,token},extra)=>result(await service.convert(principal,project,source,limit,job,token,extra.signal)))
+  server.registerTool('archive_v2_project', {
+    description:'Write a bounded portable manifest, JSONL, Markdown, raw records and verified attachments for your current published version 2 job. The catalog remains authoritative.',
+    inputSchema:{...scope,job:recordId},
+  },async ({project,source,job},extra)=>{const value=await service.project(principal,project,source,job,extra.signal);return result({path:value.path,manifest:value.manifest,reused:value.reused})})
   server.registerTool('archive_v2_list', {description:'List published version 2 conversations offline.',annotations:readonly,inputSchema:{...scope,...page}},
     async ({project,source,...query})=>result(await service.query(principal,project,source,{type:'list',...bounded(query)})))
   server.registerTool('archive_v2_records', {description:'List bounded published message metadata, including content and raw references.',annotations:readonly,inputSchema:{...scope,conversation:recordId,...page}},
