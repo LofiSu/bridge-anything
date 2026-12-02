@@ -12,7 +12,8 @@ export interface LocalExportSource { project: string; kind: NativeKind|'cline-cl
 export interface GeminiExportSource { project: string; kind: 'gemini-cli'; root: string }
 export interface OmpExportSource { project: string; kind: 'omp'; root: string }
 export interface GrokAppExportSource { project: string; kind: 'grok-app-local'; root: string }
-export type ExportSource = LocalExportSource | GeminiExportSource | OmpExportSource | GrokAppExportSource | RemoteExportSource
+export interface GrokBuildExportSource { project: string; kind: 'grok-build'; root: string }
+export type ExportSource = LocalExportSource | GeminiExportSource | OmpExportSource | GrokAppExportSource | GrokBuildExportSource | RemoteExportSource
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 
 function pageOffset(binding: string, cursor?: string): number {
@@ -103,7 +104,7 @@ export class ExportService {
     if (source.kind === 'goose' || source.kind === 'hermes' || source.kind === 'opencode') throw new Error('source requires asynchronous export')
     if (source.kind === 'cline-classic' || source.kind === 'cline-sdk') throw new Error('source requires versioned export')
     if (source.kind === 'omp') throw new Error('OMP source requires version 2 export')
-    if (source.kind === 'grok-app-local') throw new Error('source requires versioned export')
+    if (source.kind === 'grok-app-local' || source.kind === 'grok-build') throw new Error('source requires versioned export')
     let files
     if (source.kind === 'gemini-cli') throw new Error('Gemini source requires version 2 export')
     try { files = nativeFiles(source.root, source.kind) } catch { throw new Error('source inventory unavailable or unsafe') }
