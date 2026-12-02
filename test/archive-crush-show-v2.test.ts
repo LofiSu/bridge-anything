@@ -52,6 +52,7 @@ test('Crush show deduplicates identical UUID snapshots and reports divergent one
   writeFileSync(join(f.history,'a.json'),JSON.stringify(show('same')))
   writeFileSync(join(f.history,'b.json'),JSON.stringify(show('same')))
   const changed=show('same');Object.assign(changed.messages[0]!.parts[0]!,{text:'changed'});writeFileSync(join(f.history,'c.json'),JSON.stringify(changed))
+  writeFileSync(join(f.history,'d.json'),JSON.stringify(changed))
   let page=await f.v2.run('owner','demo','crush',1)
   while(page.nextPosition!==null)page=await f.v2.run('owner','demo','crush',1,page.status.job,page.status.resume!)
   assert.equal((await f.v2.query('owner','demo','crush',{type:'list'})).items.length,2)

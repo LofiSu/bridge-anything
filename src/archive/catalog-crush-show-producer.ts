@@ -115,9 +115,9 @@ export async function* crushShowRecords(root:string,inventory:CrushShowInventory
  if(start===0)yield {type:'missing',capability:'history',code:'crush_show_json_is_lossy'}
  for(let i=start;i<end;i++){
   signal?.throwIfAborted();const file=inventory.files[i]!
-  const earlier=file.uuid===null?undefined:inventory.files.slice(0,i).find(other=>other.uuid===file.uuid)
-  if(earlier?.sha256===file.sha256){yield {type:'checkpoint',position:String(i+1),sourceFingerprint:inventory.fingerprint,inventoryComplete:i+1===inventory.files.length};continue}
-  if(earlier)yield {type:'failure',code:'conflicting_crush_show_snapshot',record:file.name}
+  const earlier=file.uuid===null?[]:inventory.files.slice(0,i).filter(other=>other.uuid===file.uuid)
+  if(earlier.some(other=>other.sha256===file.sha256)){yield {type:'checkpoint',position:String(i+1),sourceFingerprint:inventory.fingerprint,inventoryComplete:i+1===inventory.files.length};continue}
+  if(earlier.length)yield {type:'failure',code:'conflicting_crush_show_snapshot',record:file.name}
   let show:ReturnType<typeof parseShow>
   try{show=parseShow(bytes(inventory.root,file),file.name)}catch(error){if(error instanceof Error&&/source changed|unsafe Crush|reader frame/.test(error.message))throw error
    yield {type:'failure',code:'invalid_crush_show_json',record:file.name};yield {type:'checkpoint',position:String(i+1),sourceFingerprint:inventory.fingerprint,inventoryComplete:i+1===inventory.files.length};continue}
