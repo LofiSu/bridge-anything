@@ -4,7 +4,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {afterEach,it} from 'node:test'
 import assert from 'node:assert/strict'
-import {readVibeUnifiedGeneration} from '../src/archive/vibe-unified-snapshot.ts'
+import {readVibeUnifiedGeneration,readVibeUnifiedLog} from '../src/archive/vibe-unified-snapshot.ts'
 import {ExportService} from '../src/archive/export.ts'
 import {ExportV2Service} from '../src/archive/export-v2.ts'
 
@@ -165,7 +165,38 @@ it('reuses replay state across many small journal records',()=>{
  assert.deepEqual(readVibeUnifiedGeneration(session).entries.find(entry=>entry.id==='e-1999')?.content,[{type:'text',text:'revision 999'}])
 })
 
-function signedRecord(payload:unknown,sequence:number,previous:string|null){
- const body=JSON.stringify({payload,previous_record_sha256:previous,recovery_journal_record_version:1,sequence,type:'projection_delta'})
+function signedRecord(payload:unknown,sequence:number,previous:string|null,type='projection_delta'){
+ const body=JSON.stringify({payload,previous_record_sha256:previous,recovery_journal_record_version:1,sequence,type})
  return body.slice(0,-1)+',"record_sha256":"'+sha(body)+'"}'
 }
+
+function logFixture(){
+ const {root,session,record}=fixture(),documents=join(session,'documents'),logs=join(session,'logs')
+ mkdirSync(documents,{mode:0o700});mkdirSync(logs,{mode:0o700})
+ const projection=JSON.parse(readFileSync(join(session,'generations','0000000000000001','projection.json'),'utf8')) as Record<string,unknown>
+ projection.snapshot_sequence=2
+ const document=JSON.stringify(projection),digest=sha(document)
+ writeFileSync(join(documents,`${digest}.json`),document+'\n')
+ const header=signedRecord({log_id:'a'.repeat(32),session_id:'session-1',created_at:'2026-12-06T00:00:00Z'},1,null,'log_header')
+ const checkpoint=signedRecord({kind:'import',created_at:'2026-12-06T00:00:00Z',execution_state:'quiescent',projection_state:{path:`${digest}.json`,sha256:digest}},2,null,'checkpoint')
+ const changed=signedRecord((JSON.parse(record) as Record<string,unknown>).payload,3,null)
+ writeFileSync(join(logs,`0000000000000001-${'a'.repeat(32)}.jsonl`),[header,checkpoint,changed].join('\n')+'\n')
+ writeFileSync(join(session,'CURRENT'),JSON.stringify({store_format:'mistral.vibe.unified-session-store/v1',store_format_minor:12,session_id:'session-1',layout:'log'})+'\n')
+ return {root,session,logs}
+}
+
+it('reads a Vibe log checkpoint and replays its committed tail',()=>{
+ const {session}=logFixture()
+ assert.deepEqual(readVibeUnifiedLog(session).entries.map(entry=>entry.id),['m1','m2'])
+})
+
+it('exports Vibe log history through its separate source kind',async()=>{
+ const {root}=logFixture(),archive=mkdtempSync(join(tmpdir(),'vibe-log-archive-'));roots.push(archive)
+ const grants={owner:['demo']},legacy=new ExportService(archive,grants,{vibe:{project:'demo',kind:'vibe-unified-log',root}})
+ const service=new ExportV2Service(archive,legacy,grants)
+ assert.equal(service.sources('owner','demo').sources[0]?.kind,'vibe-unified-log')
+ const done=await service.run('owner','demo','vibe')
+ assert.equal(done.status.state,'published')
+ const records=await service.query('owner','demo','vibe',{type:'records',conversation:'session-1'})
+ assert.deepEqual(records.items.map(item=>item.role),['user','assistant'])
+})

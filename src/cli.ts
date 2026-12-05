@@ -35,6 +35,7 @@ const configSchema = z.object({
       z.object({ project: z.string().min(1).max(256), kind: z.literal('crush-show-json'), root: z.string().min(1) }),
       z.object({ project: z.string().min(1).max(256), kind: z.literal('vibe-legacy-folder'), root: z.string().min(1) }),
       z.object({ project: z.string().min(1).max(256), kind: z.literal('vibe-unified-generation'), root: z.string().min(1) }),
+      z.object({ project: z.string().min(1).max(256), kind: z.literal('vibe-unified-log'), root: z.string().min(1) }),
       z.object({ project: z.string().min(1).max(256), kind: z.literal('crush-sqlite-snapshot'), root: z.string().min(1) }),
       z.object({
         project: z.string().min(1).max(256), kind: z.enum(['grok-chat', 'grok-bot']),

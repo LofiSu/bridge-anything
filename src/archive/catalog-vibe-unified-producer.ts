@@ -5,7 +5,7 @@ import type {ArchiveChunkStore,ChunkScope} from './chunk-store.ts'
 import type {RecordInput} from './catalog-types.ts'
 import {parseJsonStream} from './json-stream.ts'
 import {clean} from './store.ts'
-import {readVibeUnifiedGeneration} from './vibe-unified-snapshot.ts'
+import {readVibeUnifiedGeneration,readVibeUnifiedLog,vibeUnifiedLayout} from './vibe-unified-snapshot.ts'
 
 const hash=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
 const privateDir=(path:string)=>{const stat=lstatSync(path);if(!stat.isDirectory()||stat.isSymbolicLink()||(stat.mode&0o077)!==0||typeof process.getuid==='function'&&stat.uid!==process.getuid())throw new Error('unsafe Vibe Unified directory')}
@@ -13,9 +13,12 @@ function rootPath(configured:string){const root=resolve(configured);let current=
  for(const part of root.slice(current.length).split(sep).filter(Boolean)){const stat=lstatSync(current);if((stat.mode&0o022)!==0&&!(stat.uid===0&&(stat.mode&0o1000)!==0))throw new Error('unsafe Vibe Unified ancestor');current=join(current,part);const child=lstatSync(current);if(!child.isDirectory()||child.isSymbolicLink())throw new Error('unsafe Vibe Unified ancestor')}
  privateDir(root);if(realpathSync(root)!==root)throw new Error('unsafe Vibe Unified root');return root}
 type Session={name:string;fingerprint:string}
-export type VibeUnifiedInventory={root:string;sessions:readonly Session[];children:readonly string[];fingerprint:string}
+export type VibeUnifiedInventory={root:string;layout:'generation'|'log';sessions:readonly Session[];children:readonly string[];fingerprint:string}
 export const vibeUnifiedAdapterVersion='vibe-0634fdb-unified-generation-1'
-export function vibeUnifiedInventory(configuredRoot:string):VibeUnifiedInventory{
+export const vibeUnifiedLogAdapterVersion='vibe-0634fdb-unified-log-1'
+export function vibeUnifiedInventory(configuredRoot:string):VibeUnifiedInventory{return inventory(configuredRoot,'generation')}
+export function vibeUnifiedLogInventory(configuredRoot:string):VibeUnifiedInventory{return inventory(configuredRoot,'log')}
+function inventory(configuredRoot:string,layout:'generation'|'log'):VibeUnifiedInventory{
  const root=rootPath(configuredRoot),sessions:Session[]=[],children:string[]=[];let seen=0
  for(const entry of readdirSync(root,{withFileTypes:true})){
   if(++seen>4096||entry.isSymbolicLink())throw new Error('unsafe Vibe Unified entry')
@@ -23,13 +26,14 @@ export function vibeUnifiedInventory(configuredRoot:string):VibeUnifiedInventory
   if(entry.name.startsWith('child-')){children.push(entry.name);continue}
   if(!/^[A-Za-z0-9_-]{1,256}$/.test(entry.name)||sessions.length>=256)throw new Error('unsafe Vibe Unified session')
   const directory=join(root,entry.name);privateDir(directory)
-  const snapshot=readVibeUnifiedGeneration(directory)
+  if(vibeUnifiedLayout(directory)!==layout)continue
+  const snapshot=layout==='generation'?readVibeUnifiedGeneration(directory):readVibeUnifiedLog(directory)
   if(snapshot.sessionId!==entry.name)throw new Error('Vibe Unified session identity mismatch')
   sessions.push({name:entry.name,fingerprint:snapshot.fingerprint})
  }
  sessions.sort((a,b)=>a.name.localeCompare(b.name))
  children.sort()
- return {root,sessions,children,fingerprint:hash([root,sessions.map(item=>[item.name,item.fingerprint]),children])}
+ return {root,layout,sessions,children,fingerprint:hash([root,layout,sessions.map(item=>[item.name,item.fingerprint]),children])}
 }
 function scrub(value:unknown):unknown{
  if(Array.isArray(value))return value.map(scrub)
@@ -62,7 +66,7 @@ function content(entry:Record<string,unknown>){const blocks=entry.content
 function timestamp(value:unknown):string|null{if(typeof value!=='number'||!Number.isSafeInteger(value)||value<0)return null;const date=new Date(value);return Number.isNaN(date.valueOf())?null:date.toISOString()}
 export async function* vibeUnifiedRecords(inventory:VibeUnifiedInventory,start:number,end:number,scope:ChunkScope,chunks:ArchiveChunkStore,signal?:AbortSignal):AsyncGenerator<RecordInput>{
  for(let i=start;i<end;i++){
-  signal?.throwIfAborted();const item=inventory.sessions[i]!,fresh=readVibeUnifiedGeneration(join(inventory.root,item.name))
+  signal?.throwIfAborted();const item=inventory.sessions[i]!,fresh=inventory.layout==='generation'?readVibeUnifiedGeneration(join(inventory.root,item.name)):readVibeUnifiedLog(join(inventory.root,item.name))
   if(fresh.fingerprint!==item.fingerprint)throw new Error('Vibe Unified source changed')
   const nativeIds=new Set<string>()
   if(fresh.entries.some(entry=>{if(typeof entry.id!=='string'||!entry.id||nativeIds.has(entry.id))return true;nativeIds.add(entry.id);return false})){
@@ -71,7 +75,7 @@ export async function* vibeUnifiedRecords(inventory:VibeUnifiedInventory,start:n
    continue
   }
   const conversation=fresh.sessionId,metadata=fresh.metadata,title=typeof metadata.title==='string'&&metadata.title?metadata.title:conversation
-  yield {type:'conversation',id:conversation,title,raw:await raw(chunks,scope,{format:'vibe-unified-generation',metadata},signal)}
+  yield {type:'conversation',id:conversation,title,raw:await raw(chunks,scope,{format:`vibe-unified-${inventory.layout}`,metadata},signal)}
   for(const entry of fresh.entries){
    const id=entry.id as string
    const body=content(entry)

@@ -87,17 +87,17 @@ uses the generation layout. Bridge must dispatch on `CURRENT`, preserve a
 consistent snapshot, and report unknown or inconsistent layouts as failures
 instead of guessing from files left on disk.
 
-**Implementation status:** Bridge has a first-pass `vibe-unified-generation`
-adapter for the generation layout's public projection, including journal
-projection replay. Its tests use synthetic files based on this pinned schema;
-no native producer capture has verified the adapter. The adapter reports
-attachments as missing and publishes a partial archive. It does not yet read
-the log layout or the app server's separate `tool-calls.jsonl` facts. The
-current catalog cannot give stable per-entry identity when Vibe emits duplicate
-native IDs, so the adapter reports a per-session failure and skips that
-ambiguous snapshot instead of merging distinct records. The existing
-`vibe-legacy-folder` kind covers only the legacy `session_*` folders
-described above. Neither kind establishes full Vibe coverage.
+**Implementation status:** Bridge has separate first-pass
+`vibe-unified-generation` and `vibe-unified-log` adapters for the two public
+projection layouts. The log adapter reads the newest plain log's newest
+checkpoint and replays the committed tail. Both adapters' tests use synthetic
+files based on this pinned schema; no native producer capture has verified
+either adapter. They report attachments as missing and publish partial
+archives. They do not yet export the app server's separate `tool-calls.jsonl`
+facts or child-session history. Duplicate native entry IDs cause a per-session
+failure because the catalog cannot give them stable distinct identities.
+The existing `vibe-legacy-folder` kind covers only the legacy `session_*`
+folders described above. These kinds do not yet establish full Vibe coverage.
 
 ## Confirmed model and attachment shapes
 
