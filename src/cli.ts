@@ -17,6 +17,7 @@ import { Bridge } from './core/bridge.ts'
 import { createOAuthResource } from './mcp/oauth.ts'
 import { startHttp } from './mcp/http.ts'
 import { createMcpServer } from './mcp/server.ts'
+import { SoftwareService, type SoftwareSpec, type BackendBinding } from './software/service.ts'
 import { recoverTasks, runNext } from './tasks/runner.ts'
 import { acquireWorkerLock } from './tasks/worker-lock.ts'
 
@@ -24,6 +25,27 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 const configSchema = z.object({
   database: z.string().min(1),
+  software: z.object({
+    outputRoot: z.string().optional(),
+    specs: z.array(z.object({
+      id: z.string(), revision: z.string(), title: z.string(),
+      operations: z.array(z.object({
+        id: z.string(), description: z.string(), effect: z.enum(['read', 'write']),
+        input: z.record(z.string(), z.discriminatedUnion('type', [
+          z.object({ type: z.literal('string'), maxBytes: z.number().int() }),
+          z.object({ type: z.literal('integer'), min: z.number().int(), max: z.number().int() }),
+          z.object({ type: z.literal('boolean') }),
+        ])),
+        args: z.array(z.union([z.object({ literal: z.string() }), z.object({ field: z.string() })])),
+        stdinField: z.string().optional(), output: z.enum(['text', 'base64']),
+      })),
+    })),
+    bindings: z.array(z.object({
+      id: z.string(), project: z.string(), software: z.string(), revision: z.string(),
+      command: z.string().refine(isAbsolute), cwd: z.string(), operations: z.array(z.string()),
+      timeoutMs: z.number().int(), outputBytes: z.number().int(), inheritEnv: z.array(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/)).default([]),
+    })),
+  }).optional(),
   archive: z.object({
     root: z.string().min(1),
     sources: z.record(z.string().min(1).max(256), z.union([
@@ -147,12 +169,25 @@ async function main(args: string[]): Promise<void> {
   const archiveV2 = archive && config.archive
     ? new ExportV2Service(resolve(base, config.archive.root), archive, config.grants)
     : undefined
+  const software = config.software && (isMcp || isTools || isCall || isHttp)
+    ? new SoftwareService(config.software.specs as SoftwareSpec[], config.software.bindings.map(entry => {
+      const env: Record<string, string> = Object.create(null)
+      for (const key of entry.inheritEnv) if (process.env[key] !== undefined) env[key] = process.env[key]!
+      return { ...entry, cwd: resolve(base, entry.cwd), env }
+    }) as BackendBinding[], config.grants, config.software.outputRoot && resolve(base, config.software.outputRoot))
+    : undefined
   const database = resolve(base, config.database)
   const bridge = new Bridge(database, config.grants, [...config.taskTargets, ...commands.keys()], config.routes)
   if (isTools || isCall) {
     const client = new Client({ name: 'bridge-anything-cli', version: '1' })
-    const server = createMcpServer(bridge, principal!, archive, archiveV2)
+    const server = createMcpServer(bridge, principal!, archive, archiveV2, software)
     const [local, remote] = InMemoryTransport.createLinkedPair()
+    const cancellation = new AbortController()
+    const stop = () => cancellation.abort()
+    if (isCall) {
+      process.once('SIGINT', stop)
+      process.once('SIGTERM', stop)
+    }
     try {
       await server.connect(remote)
       await client.connect(local)
@@ -165,16 +200,22 @@ async function main(args: string[]): Promise<void> {
       if (input === '-') {
         json = ''
         process.stdin.setEncoding('utf8')
-        for await (const chunk of process.stdin) json += chunk
+        const stopRead = () => process.stdin.destroy()
+        cancellation.signal.addEventListener('abort', stopRead, { once: true })
+        try { for await (const chunk of process.stdin) json += chunk }
+        finally { cancellation.signal.removeEventListener('abort', stopRead) }
+        if (cancellation.signal.aborted) throw new Error('Bridge call cancelled')
       }
       const args = z.record(z.string(), z.unknown()).parse(JSON.parse(json))
-      const result = CallToolResultSchema.parse(await client.callTool({ name, arguments: args }, CallToolResultSchema, { timeout: name === 'export_run' || name === 'export_v2_run' ? 86_400_000 : 60_000 }))
+      const result = CallToolResultSchema.parse(await client.callTool({ name, arguments: args }, CallToolResultSchema, { signal: cancellation.signal, timeout: name === 'export_run' || name === 'export_v2_run' ? 86_400_000 : name === 'software_run' ? 620_000 : 60_000 }))
       if (result.isError) {
         const detail = result.content.find(item => item.type === 'text')
         throw new Error(detail?.text ?? 'Bridge tool call failed')
       }
       console.log(JSON.stringify(result.structuredContent))
     } finally {
+      process.off('SIGINT', stop)
+      process.off('SIGTERM', stop)
       try {
         await Promise.allSettled([client.close(), server.close()])
       } finally {
@@ -298,7 +339,7 @@ async function main(args: string[]): Promise<void> {
         webhookSecrets.add(secret)
         return [name, { ...route, secret }] as const
       }))
-      const http = await startHttp(bridge, credentials, config.http.port, webhooks, oauth, archive, archiveV2)
+      const http = await startHttp(bridge, credentials, config.http.port, webhooks, oauth, archive, archiveV2, software)
       console.error(`Bridge Anything listening on http://127.0.0.1:${http.port}/mcp`)
       await new Promise<void>(resolve => {
         process.once('SIGINT', resolve)
@@ -310,7 +351,7 @@ async function main(args: string[]): Promise<void> {
     }
     return
   }
-  const server = createMcpServer(bridge, principal!, archive, archiveV2)
+  const server = createMcpServer(bridge, principal!, archive, archiveV2, software)
   server.server.onclose = () => bridge.close()
   await server.connect(new StdioServerTransport())
 }
