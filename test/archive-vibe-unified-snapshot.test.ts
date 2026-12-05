@@ -97,6 +97,18 @@ it('keeps native entry IDs stable when an earlier projection entry is removed',a
  assert.deepEqual(readVibeUnifiedGeneration(session).entries.map(item=>item.id),['m2'])
 })
 
+it('reports ambiguous duplicate native IDs instead of conflating snapshots',async()=>{
+ const {root}=fixture([{id:'m1',type:'message',role:'user',content:[{type:'text',text:'second copy'}],createdAt:1700000000000}])
+ const archive=mkdtempSync(join(tmpdir(),'vibe-unified-archive-'));roots.push(archive)
+ const grants={owner:['demo']},legacy=new ExportService(archive,grants,{vibe:{project:'demo',kind:'vibe-unified-generation',root}})
+ const service=new ExportV2Service(archive,legacy,grants),done=await service.run('owner','demo','vibe')
+ assert.equal(done.status.completeness,'partial')
+ const failures=await service.query('owner','demo','vibe',{type:'facts',job:done.status.job,kind:'failure'})
+ assert.equal(failures.items[0]?.code,'ambiguous_vibe_unified_entry_identity')
+ const listed=await service.query('owner','demo','vibe',{type:'list'})
+ assert.equal(listed.items.length,0)
+})
+
 it('reports subagent history that the generation adapter has not copied',async()=>{
  const {root}=fixture();mkdirSync(join(root,'child-abc123'),{mode:0o700})
  const archive=mkdtempSync(join(tmpdir(),'vibe-unified-archive-'));roots.push(archive)
@@ -139,6 +151,18 @@ it('replays replacements and removals in order across a large native history',()
  assert.equal(items.length,2001)
  assert.equal(items.some(item=>item.id==='e-0'),false)
  assert.deepEqual(items.find(item=>item.id==='e-1999')?.content,[{type:'text',text:'revision 4999'}])
+})
+
+it('reuses replay state across many small journal records',()=>{
+ const extra=Array.from({length:2000},(_,index)=>({id:`e-${index}`,type:'message',role:'assistant',content:[{type:'text',text:'before'}],createdAt:1700000000000}))
+ const {session,journal,record}=fixture(extra),records=[record]
+ let previous=(JSON.parse(record) as Record<string,string>).record_sha256
+ for(let index=0;index<1000;index++){
+  const next=signedRecord({watermark:index+3,delta:[{op:'replace_entry',id:'e-1999',entry:{id:'e-1999',type:'message',role:'assistant',content:[{type:'text',text:`revision ${index}`}]}}]},index+3,previous)
+  records.push(next);previous=(JSON.parse(next) as Record<string,string>).record_sha256
+ }
+ writeFileSync(join(journal,'0000000000000002.jsonl'),records.join('\n')+'\n')
+ assert.deepEqual(readVibeUnifiedGeneration(session).entries.find(entry=>entry.id==='e-1999')?.content,[{type:'text',text:'revision 999'}])
 })
 
 function signedRecord(payload:unknown,sequence:number,previous:string|null){

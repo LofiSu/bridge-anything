@@ -93,7 +93,10 @@ projection replay. Its tests use synthetic files based on this pinned schema;
 no native producer capture has verified the adapter. The adapter reports
 attachments as missing and publishes a partial archive. It does not yet read
 the log layout or the app server's separate `tool-calls.jsonl` facts. The
-existing `vibe-legacy-folder` kind covers only the legacy `session_*` folders
+current catalog cannot give stable per-entry identity when Vibe emits duplicate
+native IDs, so the adapter reports a per-session failure and skips that
+ambiguous snapshot instead of merging distinct records. The existing
+`vibe-legacy-folder` kind covers only the legacy `session_*` folders
 described above. Neither kind establishes full Vibe coverage.
 
 ## Confirmed model and attachment shapes

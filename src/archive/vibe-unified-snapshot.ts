@@ -37,9 +37,8 @@ function chunkBody(root:string,key:string):Buffer{
 }
 function entries(state:ObjectValue):ObjectValue[]{const history=plain(plain(state.snapshot).history),items=history.entries;if(!Array.isArray(items)||items.length>100000)throw new Error('invalid Vibe Unified history');return items.map(plain)}
 function setEntries(state:ObjectValue,items:ObjectValue[]):ObjectValue{return {...state,snapshot:{...plain(state.snapshot),history:{...plain(plain(state.snapshot).history),entries:items}}}}
-function applyDelta(state:ObjectValue,ops:unknown):ObjectValue{
- if(!Array.isArray(ops)||ops.length>100000)throw new Error('invalid Vibe Unified delta')
- let result=state
+function deltaReplay(initial:ObjectValue){
+ let result=initial
  type Slot={entry:ObjectValue;alive:boolean}
  let slots:Slot[]=[],positions=new Map<string,number[]>()
  const push=(key:string,index:number)=>{let heap=positions.get(key);if(!heap){heap=[];positions.set(key,heap)}heap.push(index);for(let at=heap.length-1;at>0;){const parent=(at-1)>>1;if(heap[parent]!<=heap[at]!)break;[heap[parent],heap[at]]=[heap[at]!,heap[parent]!];at=parent}}
@@ -47,8 +46,10 @@ function applyDelta(state:ObjectValue,ops:unknown):ObjectValue{
  const append=(entry:ObjectValue)=>{if(slots.length>=200000)throw new Error('invalid Vibe Unified delta size');const index=slots.length;slots.push({entry,alive:true});if(typeof entry.id==='string')push(entry.id,index)}
  const rebuild=(items:ObjectValue[])=>{slots=[];positions=new Map();for(const item of items)append(item)}
  const first=(key:string):number|undefined=>{const heap=positions.get(key);if(!heap)return undefined;while(heap.length){const index=heap[0]!,slot=slots[index]!;if(slot.alive&&slot.entry.id===key)return index;pop(heap)}return undefined}
- rebuild(entries(state))
- for(const value of ops){const op=plain(value)
+ rebuild(entries(initial))
+ const apply=(ops:unknown)=>{
+  if(!Array.isArray(ops)||ops.length>100000)throw new Error('invalid Vibe Unified delta')
+  for(const value of ops){const op=plain(value)
   switch(op.op){
    case 'append_entry':append(plain(op.entry));break
    case 'replace_entry':{const key=string(op.id),index=first(key);if(index===undefined)throw new Error('Vibe Unified delta replaces absent entry');const replacement=plain(op.entry);slots[index]!.entry=replacement;if(replacement.id!==key&&typeof replacement.id==='string')push(replacement.id,index);break}
@@ -57,8 +58,13 @@ function applyDelta(state:ObjectValue,ops:unknown):ObjectValue{
    case 'set_envelope':result={...result,snapshot:plain(op.state)};break
    default:throw new Error('unknown Vibe Unified delta operation')
   }
+  }
  }
- return setEntries(result,slots.filter(slot=>slot.alive).map(slot=>slot.entry))
+ return {
+  apply,
+  reset(snapshot:ObjectValue){result={...result,snapshot};rebuild(entries(result))},
+  value(){return setEntries(result,slots.filter(slot=>slot.alive).map(slot=>slot.entry))}
+ }
 }
 export interface VibeUnifiedSnapshot {sessionId:string;metadata:ObjectValue;entries:ObjectValue[];fingerprint:string}
 
@@ -100,6 +106,7 @@ export function readVibeUnifiedGeneration(sessionDir:string):VibeUnifiedSnapshot
  if(!/^journal\/[0-9]{16}\.jsonl$/.test(path)||sequence(journal.first_sequence)!==snapshotSequence+1)throw new Error('invalid Vibe Unified journal descriptor')
  const journalDir=join(sessionDir,'journal');privateDirectory(journalDir)
  const data=readFile(journalDir,path.slice('journal/'.length),64*1024*1024)
+ const replay=deltaReplay(projection)
  let expected=snapshotSequence+1,previous:string|null=null,watermark=sequence(projection.watermark??0)
  let offset=0
  for(;;){const newline=data.indexOf(10,offset);if(newline<0)break
@@ -110,10 +117,10 @@ export function readVibeUnifiedGeneration(sessionDir:string):VibeUnifiedSnapshot
   if(sequence(record.sequence)!==expected++||record.previous_record_sha256!==previous)throw new Error('Vibe Unified journal chain mismatch')
   if(record.recovery_journal_record_version!==1||!journalTypes.has(String(record.type)))throw new Error('unknown Vibe Unified journal record')
   previous=found
-  if(record.type==='projection_advanced'){const payload=plain(record.payload),next=sequence(payload.watermark);if(next<watermark)throw new Error('Vibe Unified projection watermark moved backwards');watermark=next;projection={...projection,snapshot:plain(payload.snapshot),watermark:next}}
-  else if(record.type==='projection_delta'||record.type==='session_relocated'){const payload=plain(record.payload),next=sequence(payload.watermark);if(next<watermark)throw new Error('Vibe Unified projection watermark moved backwards');if(!Array.isArray(payload.delta))throw new Error('invalid Vibe Unified delta');if(payload.delta.length){watermark=next;projection=applyDelta(projection,payload.delta)}}
+  if(record.type==='projection_advanced'){const payload=plain(record.payload),next=sequence(payload.watermark);if(next<watermark)throw new Error('Vibe Unified projection watermark moved backwards');watermark=next;replay.reset(plain(payload.snapshot))}
+  else if(record.type==='projection_delta'||record.type==='session_relocated'){const payload=plain(record.payload),next=sequence(payload.watermark);if(next<watermark)throw new Error('Vibe Unified projection watermark moved backwards');if(!Array.isArray(payload.delta))throw new Error('invalid Vibe Unified delta');if(payload.delta.length){watermark=next;replay.apply(payload.delta)}}
  }
  if(!readFile(sessionDir,'CURRENT').equals(currentBytes)||!readFile(sessionDir,'meta.json').equals(metadataBytes))throw new Error('Vibe Unified source changed')
  fingerprint.update(data)
- return {sessionId,metadata,entries:entries(projection),fingerprint:fingerprint.digest('hex')}
+ return {sessionId,metadata,entries:entries(replay.value()),fingerprint:fingerprint.digest('hex')}
 }

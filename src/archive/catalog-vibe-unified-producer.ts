@@ -64,12 +64,16 @@ export async function* vibeUnifiedRecords(inventory:VibeUnifiedInventory,start:n
  for(let i=start;i<end;i++){
   signal?.throwIfAborted();const item=inventory.sessions[i]!,fresh=readVibeUnifiedGeneration(join(inventory.root,item.name))
   if(fresh.fingerprint!==item.fingerprint)throw new Error('Vibe Unified source changed')
+  const nativeIds=new Set<string>()
+  if(fresh.entries.some(entry=>{if(typeof entry.id!=='string'||!entry.id||nativeIds.has(entry.id))return true;nativeIds.add(entry.id);return false})){
+   yield {type:'failure',code:'ambiguous_vibe_unified_entry_identity',record:item.name}
+   yield {type:'checkpoint',position:String(i+1),sourceFingerprint:inventory.fingerprint,inventoryComplete:i+1===inventory.sessions.length}
+   continue
+  }
   const conversation=fresh.sessionId,metadata=fresh.metadata,title=typeof metadata.title==='string'&&metadata.title?metadata.title:conversation
   yield {type:'conversation',id:conversation,title,raw:await raw(chunks,scope,{format:'vibe-unified-generation',metadata},signal)}
-  const used=new Set<string>()
-  for(const [index,entry] of fresh.entries.entries()){
-   const key=typeof entry.id==='string'&&entry.id?entry.id:`entry:${index}`
-   let id=key;if(used.has(id))id=`${key}#${index}`;while(used.has(id))id+=`#${index}`;used.add(id)
+  for(const entry of fresh.entries){
+   const id=entry.id as string
    const body=content(entry)
    const stored=await chunks.putText(scope,text(body),{signal})
    yield {type:'message',conversation,id,role:typeof entry.role==='string'?entry.role:typeof entry.type==='string'?entry.type:'event',timestamp:timestamp(entry.createdAt??entry.created_at),content:stored.id,raw:await raw(chunks,scope,entry,signal)}
