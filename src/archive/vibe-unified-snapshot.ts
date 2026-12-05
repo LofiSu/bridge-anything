@@ -57,10 +57,12 @@ export interface VibeUnifiedSnapshot {sessionId:string;metadata:ObjectValue;entr
 /** Read a generation layout only. Log layout is explicitly rejected until its replay is implemented. */
 export function readVibeUnifiedGeneration(sessionDir:string):VibeUnifiedSnapshot{
  privateDirectory(sessionDir)
- const metadata=plain(JSON.parse(decode(readFile(sessionDir,'meta.json'))))
+ const metadataBytes=readFile(sessionDir,'meta.json'),metadata=plain(JSON.parse(decode(metadataBytes)))
  const sessionId=string(metadata.session_id)
  const currentBytes=readFile(sessionDir,'CURRENT'),current=jsonDocument(currentBytes)
  if(current.layout==='log')throw new Error('Vibe Unified log layout requires a separate reader')
+ const minor=current.store_format_minor??1
+ if(current.layout!==undefined||!Number.isSafeInteger(minor)||(minor as number)>12||(minor as number)<1)throw new Error('unsupported Vibe Unified store layout or version')
  if(current.store_format!=='mistral.vibe.unified-session-store/v1'||current.session_id!==sessionId)throw new Error('invalid Vibe Unified pointer')
  const generation=fileName(current.generation),snapshotSequence=sequence(current.snapshot_sequence)
  const generationsDir=join(sessionDir,'generations');privateDirectory(generationsDir)
@@ -72,12 +74,13 @@ export function readVibeUnifiedGeneration(sessionDir:string):VibeUnifiedSnapshot
  const descriptor=plain(manifest.projection_state),documentBytes=readFile(generationDir,fileName(descriptor.path))
  if(sha(documentBytes.subarray(0,-1))!==digest(descriptor.sha256))throw new Error('Vibe Unified projection digest mismatch')
  let projection=jsonDocument(documentBytes)
- const pinned=[readFile(sessionDir,'meta.json'),currentBytes,manifestBytes,documentBytes]
+ const fingerprint=createHash('sha256');for(const part of [metadataBytes,currentBytes,manifestBytes,documentBytes])fingerprint.update(part)
+ let chunkBytes=0
  if(projection.session_id!==sessionId)throw new Error('Vibe Unified projection belongs to another session')
  if(descriptor.chunks!==undefined&&descriptor.chunks!==null){
   if(!Array.isArray(descriptor.chunks)||descriptor.chunks.length>10000)throw new Error('invalid Vibe Unified chunks')
   const items:ObjectValue[]=[]
-  for(const key of descriptor.chunks){const hash=digest(key),body=chunkBody(sessionDir,hash);pinned.push(body)
+  for(const key of descriptor.chunks){const hash=digest(key),body=chunkBody(sessionDir,hash);chunkBytes+=body.length;if(chunkBytes>128*1024*1024)throw new Error('Vibe Unified chunk budget exceeded');fingerprint.update(body)
    const chunk=JSON.parse(decode(body)) as unknown
    if(!Array.isArray(chunk)||items.length+chunk.length>100000)throw new Error('invalid Vibe Unified chunk')
    items.push(...chunk.map(plain))
@@ -88,7 +91,7 @@ export function readVibeUnifiedGeneration(sessionDir:string):VibeUnifiedSnapshot
  if(!/^journal\/[0-9]{16}\.jsonl$/.test(path)||sequence(journal.first_sequence)!==snapshotSequence+1)throw new Error('invalid Vibe Unified journal descriptor')
  const journalDir=join(sessionDir,'journal');privateDirectory(journalDir)
  const data=readFile(journalDir,path.slice('journal/'.length),64*1024*1024)
- let expected=snapshotSequence+1,previous:string|null=null
+ let expected=snapshotSequence+1,previous:string|null=null,watermark=sequence(projection.watermark??0)
  let offset=0
  for(;;){const newline=data.indexOf(10,offset);if(newline<0)break
   const bytes=data.subarray(offset,newline);offset=newline+1
@@ -98,9 +101,10 @@ export function readVibeUnifiedGeneration(sessionDir:string):VibeUnifiedSnapshot
   if(sequence(record.sequence)!==expected++||record.previous_record_sha256!==previous)throw new Error('Vibe Unified journal chain mismatch')
   if(record.recovery_journal_record_version!==1||!journalTypes.has(String(record.type)))throw new Error('unknown Vibe Unified journal record')
   previous=found
-  if(record.type==='projection_advanced'){const payload=plain(record.payload);projection={...projection,snapshot:plain(payload.snapshot),watermark:sequence(payload.watermark)}}
-  else if(record.type==='projection_delta'||record.type==='session_relocated'){const payload=plain(record.payload);projection=applyDelta(projection,payload.delta)}
+  if(record.type==='projection_advanced'){const payload=plain(record.payload),next=sequence(payload.watermark);if(next<watermark)throw new Error('Vibe Unified projection watermark moved backwards');watermark=next;projection={...projection,snapshot:plain(payload.snapshot),watermark:next}}
+  else if(record.type==='projection_delta'||record.type==='session_relocated'){const payload=plain(record.payload),next=sequence(payload.watermark);if(next<watermark)throw new Error('Vibe Unified projection watermark moved backwards');watermark=next;projection=applyDelta(projection,payload.delta)}
  }
- if(!readFile(sessionDir,'CURRENT').equals(currentBytes)||!readFile(sessionDir,'meta.json').equals(pinned[0]!))throw new Error('Vibe Unified source changed')
- return {sessionId,metadata,entries:entries(projection),fingerprint:sha(Buffer.concat([...pinned,data]))}
+ if(!readFile(sessionDir,'CURRENT').equals(currentBytes)||!readFile(sessionDir,'meta.json').equals(metadataBytes))throw new Error('Vibe Unified source changed')
+ fingerprint.update(data)
+ return {sessionId,metadata,entries:entries(projection),fingerprint:fingerprint.digest('hex')}
 }

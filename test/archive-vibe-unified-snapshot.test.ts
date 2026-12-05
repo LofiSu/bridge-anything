@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto'
-import {mkdtempSync,mkdirSync,writeFileSync,rmSync,realpathSync} from 'node:fs'
+import {mkdtempSync,mkdirSync,writeFileSync,rmSync,realpathSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {afterEach,it} from 'node:test'
@@ -11,20 +11,20 @@ import {ExportV2Service} from '../src/archive/export-v2.ts'
 const roots:string[]=[]
 afterEach(()=>{for(const root of roots.splice(0))rmSync(root,{recursive:true,force:true})})
 const sha=(data:string)=>createHash('sha256').update(data).digest('hex')
-function fixture(){
+function fixture(extraEntries:Record<string,unknown>[]=[]){
  const root=realpathSync(mkdtempSync(join(tmpdir(),'vibe-unified-')));roots.push(root)
  const session=join(root,'session-1');mkdirSync(session,{mode:0o700})
  const generations=join(session,'generations');mkdirSync(generations,{mode:0o700})
  const generation=join(generations,'0001');mkdirSync(generation,{mode:0o700})
  const journal=join(session,'journal');mkdirSync(journal,{mode:0o700})
  writeFileSync(join(session,'meta.json'),JSON.stringify({session_id:'session-1',title:'Test'}))
- const projection=JSON.stringify({session_id:'session-1',snapshot:{history:{entries:[{id:'m1',type:'message',role:'user',content:'before'}]}}})
+ const projection=JSON.stringify({session_id:'session-1',watermark:1,snapshot:{history:{entries:[{id:'m1',index:0,type:'message',role:'user',generation_status:'complete',created_at:1700000000000,updated_at:1700000000000,content:[{type:'text',text:'before'}]},...extraEntries]}}})
  writeFileSync(join(generation,'projection.json'),projection+'\n')
  const manifest=JSON.stringify({session_id:'session-1',generation:'0001',snapshot_sequence:1,
   projection_state:{path:'projection.json',sha256:sha(projection)},recovery_journal_segment:{path:'journal/0000000000000002.jsonl',first_sequence:2}})
  writeFileSync(join(generation,'manifest.json'),manifest+'\n')
  writeFileSync(join(session,'CURRENT'),JSON.stringify({store_format:'mistral.vibe.unified-session-store/v1',session_id:'session-1',generation:'0001',snapshot_sequence:1,manifest_sha256:sha(manifest)})+'\n')
- const recordBody='{"payload":{"watermark":2,"delta":[{"op":"append_entry","entry":{"id":"m2","type":"message","role":"assistant","content":"after"}}]},"previous_record_sha256":null,"recovery_journal_record_version":1,"sequence":2,"type":"projection_delta"}'
+ const recordBody='{"payload":{"watermark":2,"delta":[{"op":"append_entry","entry":{"id":"m2","index":1,"type":"message","role":"assistant","generation_status":"complete","created_at":1700000001000,"updated_at":1700000001000,"content":[{"type":"text","text":"after"}]}}]},"previous_record_sha256":null,"recovery_journal_record_version":1,"sequence":2,"type":"projection_delta"}'
  const record=recordBody.slice(0,-1)+',"record_sha256":"'+sha(recordBody)+'"}'
  writeFileSync(join(journal,'0000000000000002.jsonl'),record+'\n')
  return {root,session,journal,record}
@@ -33,7 +33,7 @@ function fixture(){
 it('replays committed projection changes after the generation snapshot',()=>{
  const {session}=fixture(),snapshot=readVibeUnifiedGeneration(session)
  assert.deepEqual(snapshot.entries.map(entry=>entry.id),['m1','m2'])
- assert.equal(snapshot.entries[1]?.content,'after')
+ assert.deepEqual(snapshot.entries[1]?.content,[{type:'text',text:'after'}])
 })
 
 it('rejects a journal record whose digest changed',()=>{
@@ -57,5 +57,40 @@ it('exports replayed history through the authorized catalog and offline query',a
  assert.deepEqual(records.items.map(item=>item.role),['user','assistant'])
  const text=await service.query('reader','demo','vibe',{type:'text',conversation:'session-1',message:'m2#1'})
  assert.equal(text.content,'after')
+ assert.equal(records.items[1]?.timestamp,'2023-11-14T22:13:21.000Z')
  await assert.rejects(service.query('outsider','demo','vibe',{type:'list'}),/forbidden/)
+})
+
+it('redacts JSON encoded tool arguments in archived raw history',async()=>{
+ const {root}=fixture([{id:'call-1',index:1,type:'tool_call',name:'read',arguments:'{"api_key":"secret-value"}',created_at:1700000000000}])
+ const archive=mkdtempSync(join(tmpdir(),'vibe-unified-archive-'));roots.push(archive)
+ const grants={owner:['demo']},legacy=new ExportService(archive,grants,{vibe:{project:'demo',kind:'vibe-unified-generation',root}})
+ const service=new ExportV2Service(archive,legacy,grants)
+ await service.run('owner','demo','vibe')
+ const raw=await service.query('owner','demo','vibe',{type:'raw',conversation:'session-1',message:'call-1#1'})
+ assert.doesNotMatch(Buffer.from(raw.data,'base64').toString(),/secret-value/)
+})
+
+it('reports subagent history that the generation adapter has not copied',async()=>{
+ const {root}=fixture();mkdirSync(join(root,'child-abc123'),{mode:0o700})
+ const archive=mkdtempSync(join(tmpdir(),'vibe-unified-archive-'));roots.push(archive)
+ const grants={owner:['demo']},legacy=new ExportService(archive,grants,{vibe:{project:'demo',kind:'vibe-unified-generation',root}})
+ const service=new ExportV2Service(archive,legacy,grants),done=await service.run('owner','demo','vibe')
+ assert.equal(done.status.completeness,'partial')
+ const missing=await service.query('owner','demo','vibe',{type:'facts',job:done.status.job,kind:'missing'})
+ assert.ok(missing.items.some(item=>item.code==='vibe_unified_subagent_history_not_copied'))
+})
+
+it('rejects a newer store format and a signed projection watermark rollback',()=>{
+ const {session,journal,record}=fixture()
+ const currentPath=join(session,'CURRENT')
+ const current=JSON.parse(readFileSync(currentPath,'utf8')) as Record<string,unknown>
+ writeFileSync(currentPath,JSON.stringify({...current,store_format_minor:99})+'\n')
+ assert.throws(()=>readVibeUnifiedGeneration(session),/unsupported.*version/)
+ writeFileSync(currentPath,JSON.stringify(current)+'\n')
+ const rollback=record.replace('"watermark":2','"watermark":0')
+ const prefix=rollback.slice(0,rollback.lastIndexOf(',"record_sha256":"'))+'}'
+ const signed=prefix.slice(0,-1)+',"record_sha256":"'+sha(prefix)+'"}'
+ writeFileSync(join(journal,'0000000000000002.jsonl'),signed+'\n')
+ assert.throws(()=>readVibeUnifiedGeneration(session),/watermark moved backwards/)
 })
