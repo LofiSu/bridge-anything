@@ -30,6 +30,66 @@ The current v3 Unified session store is a separate source under `unified/`;
 `vibe/app_server/_legacy_import.py` treats these folders as legacy input.
 Bridge's legacy-folder adapter does not cover Unified history.
 
+## Unified v3 source boundary
+
+The same pinned source defines a separate physical store. In
+`vibe/app_server/_unified_scheduled_loops.py`, `unified_session_dir` places a
+session at `<storage_root>/unified/<session_id>`. The target runtime writes
+`target/session.json` there (`_runtime_host_port.py` and
+`_target_session_store.py`). The app server separately owns `meta.json` and
+append-only `tool-calls.jsonl` (`_session_data_store.py`). Subagents can have
+their own `unified/child-<hex>/` directory without `meta.json`, according to
+`_storage_usage/attribution.py`; they must not silently become independent
+top-level conversations.
+
+The persisted public history is **not** `messages.jsonl`. The first-party
+resume characterization test (`tests/e2e/agent_loop_characterization/test_resume.py`)
+reads the latest `generations/<generation>/manifest.json`, then each
+`projection_state.chunks[]` value from `chunks/<hash>.json`. Those JSON arrays
+contain typed history entries, including `message` and `effect` records.
+The manifest also names runtime state, a checkpoint and a recovery journal;
+reading only projection chunks could omit committed records after the snapshot.
+The complete runtime schema is included in the same pinned Vibe checkout at
+`harness/runtimes/python/python/mistralai_vibe_local_harness/vibe/_storage.py`.
+`CurrentPointerV1` names the published generation, snapshot sequence and
+manifest SHA-256. `GenerationManifestV1` names the projection document and a
+recovery journal whose first sequence is exactly the snapshot sequence plus
+one. `StoredFileV1.chunks` is an ordered list of pooled transcript chunks;
+the document's path and digest describe its envelope. `ProjectionStateV1`
+contains the public snapshot and session API facts. Journal records can carry
+`projection_advanced` or `projection_delta`; delta operations append, replace
+or remove an entry, replace the envelope, or replace the full entry list.
+
+The runtime's `_read_journal` accepts only newline-terminated records,
+validates each record SHA-256, requires contiguous sequences and checks the
+generation layout's previous-record digest chain. It ignores an incomplete
+trailing line. A Bridge reader must match these rules and replay projection
+records before claiming a complete current conversation. The manifest and
+each referenced document also have SHA-256 checks; path values are confined
+to file names by the runtime schema. This source is available locally, so a
+first-party capture and focused fixture can verify an adapter without
+guessing at the journal format.
+
+`docs/adr/0022-session-store-as-an-append-only-log.md` defines another layout
+that `CURRENT` identifies with `layout: "log"` and format minor 12. It has
+`logs/<first-sequence>-<log-id>.jsonl`, checkpoint documents in `documents/`
+and history chunks in `chunks/`. The latest checkpoint plus subsequent valid
+journal records determines current history. Sequence and per-record digest
+validation are required; an incomplete final line is not a committed record.
+The pinned release accepts this layout as a reader, while its writer still
+uses the generation layout. Bridge must dispatch on `CURRENT`, preserve a
+consistent snapshot, and report unknown or inconsistent layouts as failures
+instead of guessing from files left on disk.
+
+**Implementation status:** Bridge has a first-pass `vibe-unified-generation`
+adapter for the generation layout's public projection, including journal
+projection replay. Its tests use synthetic files based on this pinned schema;
+no native producer capture has verified the adapter. The adapter reports
+attachments as missing and publishes a partial archive. It does not yet read
+the log layout or the app server's separate `tool-calls.jsonl` facts. The
+existing `vibe-legacy-folder` kind covers only the legacy `session_*` folders
+described above. Neither kind establishes full Vibe coverage.
+
 ## Confirmed model and attachment shapes
 
 `vibe/core/config/models.py` sets `session_prefix` to `session` and resolves
