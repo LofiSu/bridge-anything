@@ -65,6 +65,7 @@ export function readVibeUnifiedGeneration(sessionDir:string):VibeUnifiedSnapshot
  if(current.layout!==undefined||!Number.isSafeInteger(minor)||(minor as number)>12||(minor as number)<1)throw new Error('unsupported Vibe Unified store layout or version')
  if(current.store_format!=='mistral.vibe.unified-session-store/v1'||current.session_id!==sessionId)throw new Error('invalid Vibe Unified pointer')
  const generation=fileName(current.generation),snapshotSequence=sequence(current.snapshot_sequence)
+ if(!/^[0-9]{16}$/.test(generation))throw new Error('invalid Vibe Unified generation')
  const generationsDir=join(sessionDir,'generations');privateDirectory(generationsDir)
  const generationDir=join(generationsDir,generation);privateDirectory(generationDir)
  const manifestBytes=readFile(generationDir,'manifest.json')
@@ -102,7 +103,7 @@ export function readVibeUnifiedGeneration(sessionDir:string):VibeUnifiedSnapshot
   if(record.recovery_journal_record_version!==1||!journalTypes.has(String(record.type)))throw new Error('unknown Vibe Unified journal record')
   previous=found
   if(record.type==='projection_advanced'){const payload=plain(record.payload),next=sequence(payload.watermark);if(next<watermark)throw new Error('Vibe Unified projection watermark moved backwards');watermark=next;projection={...projection,snapshot:plain(payload.snapshot),watermark:next}}
-  else if(record.type==='projection_delta'||record.type==='session_relocated'){const payload=plain(record.payload),next=sequence(payload.watermark);if(next<watermark)throw new Error('Vibe Unified projection watermark moved backwards');watermark=next;projection=applyDelta(projection,payload.delta)}
+  else if(record.type==='projection_delta'||record.type==='session_relocated'){const payload=plain(record.payload),next=sequence(payload.watermark);if(next<watermark)throw new Error('Vibe Unified projection watermark moved backwards');if(!Array.isArray(payload.delta))throw new Error('invalid Vibe Unified delta');if(payload.delta.length){watermark=next;projection=applyDelta(projection,payload.delta)}}
  }
  if(!readFile(sessionDir,'CURRENT').equals(currentBytes)||!readFile(sessionDir,'meta.json').equals(metadataBytes))throw new Error('Vibe Unified source changed')
  fingerprint.update(data)

@@ -15,15 +15,15 @@ function fixture(extraEntries:Record<string,unknown>[]=[]){
  const root=realpathSync(mkdtempSync(join(tmpdir(),'vibe-unified-')));roots.push(root)
  const session=join(root,'session-1');mkdirSync(session,{mode:0o700})
  const generations=join(session,'generations');mkdirSync(generations,{mode:0o700})
- const generation=join(generations,'0001');mkdirSync(generation,{mode:0o700})
+ const generation=join(generations,'0000000000000001');mkdirSync(generation,{mode:0o700})
  const journal=join(session,'journal');mkdirSync(journal,{mode:0o700})
  writeFileSync(join(session,'meta.json'),JSON.stringify({session_id:'session-1',title:'Test'}))
  const projection=JSON.stringify({session_id:'session-1',watermark:1,snapshot:{history:{entries:[{id:'m1',index:0,type:'message',role:'user',generation_status:'complete',created_at:1700000000000,updated_at:1700000000000,content:[{type:'text',text:'before'}]},...extraEntries]}}})
  writeFileSync(join(generation,'projection.json'),projection+'\n')
- const manifest=JSON.stringify({session_id:'session-1',generation:'0001',snapshot_sequence:1,
+ const manifest=JSON.stringify({session_id:'session-1',generation:'0000000000000001',snapshot_sequence:1,
   projection_state:{path:'projection.json',sha256:sha(projection)},recovery_journal_segment:{path:'journal/0000000000000002.jsonl',first_sequence:2}})
  writeFileSync(join(generation,'manifest.json'),manifest+'\n')
- writeFileSync(join(session,'CURRENT'),JSON.stringify({store_format:'mistral.vibe.unified-session-store/v1',session_id:'session-1',generation:'0001',snapshot_sequence:1,manifest_sha256:sha(manifest)})+'\n')
+ writeFileSync(join(session,'CURRENT'),JSON.stringify({store_format:'mistral.vibe.unified-session-store/v1',session_id:'session-1',generation:'0000000000000001',snapshot_sequence:1,manifest_sha256:sha(manifest)})+'\n')
  const recordBody='{"payload":{"watermark":2,"delta":[{"op":"append_entry","entry":{"id":"m2","index":1,"type":"message","role":"assistant","generation_status":"complete","created_at":1700000001000,"updated_at":1700000001000,"content":[{"type":"text","text":"after"}]}}]},"previous_record_sha256":null,"recovery_journal_record_version":1,"sequence":2,"type":"projection_delta"}'
  const record=recordBody.slice(0,-1)+',"record_sha256":"'+sha(recordBody)+'"}'
  writeFileSync(join(journal,'0000000000000002.jsonl'),record+'\n')
@@ -62,13 +62,15 @@ it('exports replayed history through the authorized catalog and offline query',a
 })
 
 it('redacts JSON encoded tool arguments in archived raw history',async()=>{
- const {root}=fixture([{id:'call-1',index:1,type:'tool_call',name:'read',arguments:'{"api_key":"secret-value"}',created_at:1700000000000}])
+ const {root}=fixture([{id:'call-1',index:1,type:'tool_call',name:'read',arguments:'{"api_key":"secret-value"}',created_at:1700000000000},{id:'call-2',index:2,type:'tool_call',name:'read',arguments:'["sk-secret"]',created_at:1700000000000}])
  const archive=mkdtempSync(join(tmpdir(),'vibe-unified-archive-'));roots.push(archive)
  const grants={owner:['demo']},legacy=new ExportService(archive,grants,{vibe:{project:'demo',kind:'vibe-unified-generation',root}})
  const service=new ExportV2Service(archive,legacy,grants)
  await service.run('owner','demo','vibe')
  const raw=await service.query('owner','demo','vibe',{type:'raw',conversation:'session-1',message:'call-1#1'})
  assert.doesNotMatch(Buffer.from(raw.data,'base64').toString(),/secret-value/)
+ const array=await service.query('owner','demo','vibe',{type:'raw',conversation:'session-1',message:'call-2#2'})
+ assert.doesNotMatch(Buffer.from(array.data,'base64').toString(),/sk-secret/)
 })
 
 it('reports subagent history that the generation adapter has not copied',async()=>{
@@ -94,3 +96,16 @@ it('rejects a newer store format and a signed projection watermark rollback',()=
  writeFileSync(join(journal,'0000000000000002.jsonl'),signed+'\n')
  assert.throws(()=>readVibeUnifiedGeneration(session),/watermark moved backwards/)
 })
+
+it('accepts a facts-only high watermark followed by a lower committed projection',()=>{
+ const {session,journal,record}=fixture()
+ const facts=signedRecord({watermark:5,delta:[]},2,null)
+ const changed=signedRecord((JSON.parse(record) as Record<string,unknown>).payload,3,(JSON.parse(facts) as Record<string,string>).record_sha256)
+ writeFileSync(join(journal,'0000000000000002.jsonl'),facts+'\n'+changed+'\n')
+ assert.deepEqual(readVibeUnifiedGeneration(session).entries.map(entry=>entry.id),['m1','m2'])
+})
+
+function signedRecord(payload:unknown,sequence:number,previous:string|null){
+ const body=JSON.stringify({payload,previous_record_sha256:previous,recovery_journal_record_version:1,sequence,type:'projection_delta'})
+ return body.slice(0,-1)+',"record_sha256":"'+sha(body)+'"}'
+}
