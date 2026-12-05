@@ -177,17 +177,40 @@ function logFixture(){
  projection.snapshot_sequence=2
  const document=JSON.stringify(projection),digest=sha(document)
  writeFileSync(join(documents,`${digest}.json`),document+'\n')
+ const core=JSON.stringify({checkpoint_version:1,context:{messages:[]}}),coreDigest=sha(core)
+ const runtime=JSON.stringify({runtime_state_version:1}),runtimeDigest=sha(runtime)
+ writeFileSync(join(documents,`${coreDigest}.json`),core+'\n')
+ writeFileSync(join(documents,`${runtimeDigest}.json`),runtime+'\n')
  const header=signedRecord({log_id:'a'.repeat(32),session_id:'session-1',created_at:'2026-12-06T00:00:00Z'},1,null,'log_header')
- const checkpoint=signedRecord({kind:'import',created_at:'2026-12-06T00:00:00Z',execution_state:'quiescent',projection_state:{path:`${digest}.json`,sha256:digest}},2,null,'checkpoint')
+ const checkpoint=signedRecord({kind:'import',created_at:'2026-12-06T00:00:00Z',execution_state:'quiescent',checkpoint:{path:`${coreDigest}.json`,sha256:coreDigest,checkpoint_version:1},runtime_state:{path:`${runtimeDigest}.json`,sha256:runtimeDigest},projection_state:{path:`${digest}.json`,sha256:digest}},2,null,'checkpoint')
  const changed=signedRecord((JSON.parse(record) as Record<string,unknown>).payload,3,null)
  writeFileSync(join(logs,`0000000000000001-${'a'.repeat(32)}.jsonl`),[header,checkpoint,changed].join('\n')+'\n')
  writeFileSync(join(session,'CURRENT'),JSON.stringify({store_format:'mistral.vibe.unified-session-store/v1',store_format_minor:12,session_id:'session-1',layout:'log'})+'\n')
- return {root,session,logs}
+ return {root,session,logs,documents,coreDigest}
 }
 
 it('reads a Vibe log checkpoint and replays its committed tail',()=>{
  const {session}=logFixture()
  assert.deepEqual(readVibeUnifiedLog(session).entries.map(entry=>entry.id),['m1','m2'])
+})
+
+it('rejects a log whose checkpoint document is missing',()=>{
+ const {session,documents,coreDigest}=logFixture()
+ rmSync(join(documents,`${coreDigest}.json`))
+ assert.throws(()=>readVibeUnifiedLog(session))
+})
+
+it('rejects a complete log line with a bad digest',()=>{
+ const {session,logs}=logFixture(),path=join(logs,`0000000000000001-${'a'.repeat(32)}.jsonl`)
+ const original=readFileSync(path,'utf8')
+ writeFileSync(path,original.replace('"watermark":2','"watermark":3'))
+ assert.throws(()=>readVibeUnifiedLog(session),/digest mismatch/)
+})
+
+it('bounds malformed log line scanning without retaining a line array',()=>{
+ const {session,logs}=logFixture(),path=join(logs,`0000000000000001-${'a'.repeat(32)}.jsonl`)
+ writeFileSync(path,'\n'.repeat(100000))
+ assert.throws(()=>readVibeUnifiedLog(session),/digest mismatch/)
 })
 
 it('exports Vibe log history through its separate source kind',async()=>{

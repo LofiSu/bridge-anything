@@ -155,10 +155,12 @@ export function readVibeUnifiedLog(sessionDir:string):VibeUnifiedSnapshot{
  const names=readdirSync(logsDir,{withFileTypes:true}).filter(item=>/^[0-9]{16}-[0-9a-f]{32}\.jsonl$/.test(item.name))
  if(!names.length||names.length>4096||names.some(item=>!item.isFile()||item.isSymbolicLink()))throw new Error('invalid Vibe Unified logs')
  const name=names.map(item=>item.name).sort().at(-1)!,logBytes=readFile(logsDir,name,64*1024*1024)
- const complete=logBytes.subarray(0,logBytes.lastIndexOf(10)+1),lines:Buffer[]=[],suffix:ObjectValue[]=[]
- for(let offset=0;offset<complete.length;){const end=complete.indexOf(10,offset);lines.push(complete.subarray(offset,end));offset=end+1}
+ const completeEnd=logBytes.lastIndexOf(10)+1,suffix:ObjectValue[]=[]
  let expected:number|null=null,checkpoint:ObjectValue|null=null
- for(let i=lines.length-1;i>=0;i--){const record=journalRecord(lines[i]!);if(record===null)continue
+ for(let end=completeEnd-1;end>=0;){const preceding=logBytes.lastIndexOf(10,end-1),begin=preceding+1
+  if(end-begin>16*1024*1024)throw new Error('Vibe Unified log line too large')
+  const record=journalRecord(logBytes.subarray(begin,end))
+  if(record===null)throw new Error('Vibe Unified log record digest mismatch')
   const number=sequence(record.sequence)
   if(expected!==null&&number!==expected-1)throw new Error('Vibe Unified log sequence gap')
   expected=number
@@ -166,15 +168,26 @@ export function readVibeUnifiedLog(sessionDir:string):VibeUnifiedSnapshot{
   if(record.type==='log_header')throw new Error('Vibe Unified log has no checkpoint')
   if(record.type==='checkpoint'){checkpoint=record;break}
   if(journalTypes.has(String(record.type)))suffix.push(record)
+  end=preceding
  }
  if(checkpoint===null)throw new Error('Vibe Unified log has no checkpoint')
  const payload=plain(checkpoint.payload),descriptor=plain(payload.projection_state)
+ if(typeof payload.kind!=='string'||!payload.kind||typeof payload.created_at!=='string'||!['quiescent','recoverable'].includes(String(payload.execution_state)))throw new Error('invalid Vibe Unified log checkpoint')
  const documentsDir=join(sessionDir,'documents');privateDirectory(documentsDir)
+ const fingerprint=createHash('sha256');for(const part of [metadataBytes,currentBytes,logBytes])fingerprint.update(part)
+ for(const field of ['checkpoint','runtime_state'] as const){
+  const reference=plain(payload[field]),path=fileName(reference.path),expected=digest(reference.sha256)
+  if(!/^[a-f0-9]{64}\.json$/.test(path)||path!==`${expected}.json`)throw new Error('invalid Vibe Unified log document descriptor')
+  const bytes=readFile(documentsDir,path)
+  if(bytes.at(-1)!==10||sha(bytes.subarray(0,-1))!==expected)throw new Error('Vibe Unified log document digest mismatch')
+  jsonDocument(bytes);fingerprint.update(bytes)
+ }
+ if(typeof descriptor.path!=='string'||!/^([a-f0-9]{64})\.json$/.test(descriptor.path)||descriptor.path!==`${digest(descriptor.sha256)}.json`)throw new Error('invalid Vibe Unified projection descriptor')
  const documentBytes=readFile(documentsDir,fileName(descriptor.path))
  if(sha(documentBytes.subarray(0,-1))!==digest(descriptor.sha256))throw new Error('Vibe Unified projection digest mismatch')
  let projection=jsonDocument(documentBytes)
  if(projection.session_id!==sessionId||sequence(projection.snapshot_sequence)!==sequence(checkpoint.sequence))throw new Error('Vibe Unified projection checkpoint mismatch')
- const fingerprint=createHash('sha256');for(const part of [metadataBytes,currentBytes,logBytes,documentBytes])fingerprint.update(part)
+ fingerprint.update(documentBytes)
  if(descriptor.chunks!==undefined&&descriptor.chunks!==null){
   if(!Array.isArray(descriptor.chunks)||descriptor.chunks.length>10000)throw new Error('invalid Vibe Unified chunks')
   const items:ObjectValue[]=[];let budget=0
