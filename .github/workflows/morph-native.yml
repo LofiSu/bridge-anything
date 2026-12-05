@@ -21,8 +21,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: |
-          asset=morph_0.3.151_linux_amd64.tar.gz
-          base=https://github.com/quailyquaily/mistermorph/releases/download/v0.3.151
+          asset=morph_0.3.171_linux_amd64.tar.gz
+          base=https://github.com/quailyquaily/mistermorph/releases/download/v0.3.171
           cd "$RUNNER_TEMP"
           curl -fsSLO "$base/$asset"
           curl -fsSLO "$base/checksums.txt"
