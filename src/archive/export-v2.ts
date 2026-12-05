@@ -15,6 +15,7 @@ import { CatalogProjection } from './catalog-projection.ts'
 import {ompInventory,ompRecords,ompAdapterVersion} from './catalog-omp-producer.ts'
 import {grokBuildInventory,grokBuildRecords,grokBuildAdapterVersion} from './catalog-grok-build-producer.ts'
 import {crushShowInventory,crushShowRecords,crushShowAdapterVersion} from './catalog-crush-show-producer.ts'
+import {crushSqliteInventory,crushSqliteRecords,crushSqliteAdapterVersion} from './catalog-crush-sqlite-producer.ts'
 import type { ExportService } from './export.ts'
 
 const adapterVersion = 'pi-jsonl-v2-normalized-1'
@@ -46,15 +47,15 @@ export class ExportV2Service {
   }
   private source(principal: string, project: string, id: string) {
     const resolved = this.configured(principal,project,id)
-    if (!('root' in resolved.source) || !['pi','gemini-cli','cline-classic','cline-sdk','goose','grok-app-local','omp','grok-build','crush-show-json'].includes(resolved.source.kind)) throw new Error('v2 source format unavailable')
+    if (!('root' in resolved.source) || !['pi','gemini-cli','cline-classic','cline-sdk','goose','grok-app-local','omp','grok-build','crush-show-json','crush-sqlite-snapshot'].includes(resolved.source.kind)) throw new Error('v2 source format unavailable')
     if(resolved.source.kind==='goose'&&!['session-json','legacy-jsonl'].includes(resolved.source.gooseFormat??''))throw new Error('Goose v2 requires explicit file format')
-    return { root: resolved.source.root, kind:resolved.source.kind as 'pi'|'gemini-cli'|'goose'|'grok-app-local'|'omp'|'grok-build'|'crush-show-json'|ClineKind, gooseFormat:resolved.source.kind==='goose'?resolved.source.gooseFormat:undefined, scope: resolved.scope }
+    return { root: resolved.source.root, kind:resolved.source.kind as 'pi'|'gemini-cli'|'goose'|'grok-app-local'|'omp'|'grok-build'|'crush-show-json'|'crush-sqlite-snapshot'|ClineKind, gooseFormat:resolved.source.kind==='goose'?resolved.source.gooseFormat:undefined, scope: resolved.scope }
   }
   sources(principal: string, project: string, limit = 20, cursor?: string) {
     if (this.grants[principal]?.includes(project) !== true) throw new Error('forbidden')
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new Error('invalid v2 source limit')
     const sources = this.legacy.sources(principal, project).filter(source => {
-      if(['pi','gemini-cli','cline-classic','cline-sdk','grok-app-local','omp','grok-build','crush-show-json'].includes(source.kind))return true
+      if(['pi','gemini-cli','cline-classic','cline-sdk','grok-app-local','omp','grok-build','crush-show-json','crush-sqlite-snapshot'].includes(source.kind))return true
       if(source.kind!=='goose')return false
       const configured=this.legacy.configuredSource(principal,project,source.id).source
       return 'root' in configured&&configured.kind==='goose'&&['session-json','legacy-jsonl'].includes(configured.gooseFormat??'')
@@ -73,6 +74,8 @@ export class ExportV2Service {
           history:true,raw:'physical-events-normalized-credential-filtered',attachments:false,maxFileBytes:8*1024*1024}):
         source.kind==='crush-show-json'?({id:source.id,kind:'crush-show-json',format:'session-show-json',verification:'pinned-first-party-schema-synthetic-fixture',
           history:true,raw:'lossy-json-projection-credential-filtered',attachments:false,maxFileBytes:8*1024*1024}):
+        source.kind==='crush-sqlite-snapshot'?({id:source.id,kind:'crush-sqlite-snapshot',format:'native-sessions-messages-parts',verification:'pinned-first-party-schema-synthetic-snapshot',
+          history:true,raw:'native-rows-normalized-credential-filtered',attachments:'embedded-binary-only',maxFileBytes:64*1024*1024}):
         ({id:source.id,kind:source.kind,format:source.kind==='cline-sdk'?'cline-sdk-v1':'cline-classic-json',verification:'native-format-fixture',
           history:true,raw:'normalized-credential-filtered',attachments:true,maxFileBytes:8*1024*1024}))
       .sort((a,b)=>a.id.localeCompare(b.id))
@@ -160,6 +163,7 @@ export class ExportV2Service {
     if(resolved.kind==='grok-app-local')return this.runGrokApp(resolved.root,resolved.scope,limit,job,token,signal)
     if(resolved.kind==='grok-build')return this.runGrokBuild(resolved.root,resolved.scope,limit,job,token,signal)
     if(resolved.kind==='crush-show-json')return this.runCrushShow(resolved.root,resolved.scope,limit,job,token,signal)
+    if(resolved.kind==='crush-sqlite-snapshot')return this.runCrushSqlite(resolved.root,resolved.scope,limit,job,token,signal)
     let inventory: PiInventory|GeminiInventory
     try { inventory = resolved.kind==='pi'?piInventory(resolved.root):geminiInventory(resolved.root) }
     catch { throw new Error('v2 source inventory unavailable or unsafe') }
@@ -316,6 +320,33 @@ export class ExportV2Service {
       return {status:receipt,nextPosition:null}
     }
     return {status:receipt,nextPosition:end}
+  }
+  private async runCrushSqlite(root:string,scope:ChunkScope,limit:number,job?:string,token?:string,signal?:AbortSignal):Promise<{status:Receipt;nextPosition:number|null}>{
+    const inventory=await crushSqliteInventory(root,signal)
+    try{
+      let receipt:Receipt,start=0
+      if(job!==undefined){
+        const resumed=await this.catalog.command(scope,{type:'resume',job,token:token!,sourceFingerprint:inventory.fingerprint,adapterVersion:crushSqliteAdapterVersion},{signal})
+        receipt=resumed.status;const position=resumed.checkpoint?.position
+        if(position==='done')start=inventory.ids.length
+        else if(position!==undefined&&/^\d+$/.test(position))start=Number(position)
+        else throw new Error('invalid Crush SQLite checkpoint')
+        if(!Number.isSafeInteger(start)||start<0||start>inventory.ids.length)throw new Error('invalid Crush SQLite checkpoint')
+      }else{
+        receipt=await this.catalog.command(scope,{type:'begin',sourceFingerprint:inventory.fingerprint,adapterVersion:crushSqliteAdapterVersion,startPosition:'0',manifest:{history:true,raw:true,attachments:true}},{signal})
+        if(receipt.state==='preparing')receipt=(await this.catalog.command(scope,{type:'resume',job:receipt.job,token:receipt.resume!,sourceFingerprint:inventory.fingerprint,adapterVersion:crushSqliteAdapterVersion},{signal})).status
+      }
+      const end=Math.min(inventory.ids.length,start+limit)
+      if(start<end||(!inventory.ids.length&&receipt.checkpoint===0))receipt=await this.catalog.stage(scope,receipt.job,crushSqliteRecords(inventory,start,end,scope,this.chunks,this.attachments,signal),{signal})
+      if(end===inventory.ids.length){
+        const fresh=await crushSqliteInventory(root,signal)
+        try{if(fresh.fingerprint!==inventory.fingerprint)throw new Error('Crush SQLite source changed during export')}finally{await fresh.close()}
+        if(!receipt.checkpoint)throw new Error('Crush SQLite inventory has no checkpoint')
+        receipt=await this.catalog.command(scope,{type:'publish',job:receipt.job,completeness:receipt.counts.failures||receipt.counts.missing?'partial':'complete',sourceFingerprint:inventory.fingerprint,inventoryComplete:true},{signal})
+        return {status:receipt,nextPosition:null}
+      }
+      return {status:receipt,nextPosition:end}
+    }finally{await inventory.close()}
   }
   private async runCline(root:string,kind:ClineKind,scope:ChunkScope,limit:number,job?:string,token?:string,signal?:AbortSignal):Promise<{status:Receipt;nextPosition:number|null}> {
     const inventory=clineInventory(root,kind),version=`${kind}-v1-bounded-1`
