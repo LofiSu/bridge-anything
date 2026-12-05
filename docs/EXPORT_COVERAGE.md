@@ -228,7 +228,7 @@ five rows are based on explicit schemas/fixtures; other rows remain pending.
 | `qwenpaw` | Pending source interface investigation | Not verified |
 | `openClaw` | Pending source interface investigation | Not verified |
 | `jcode` | Pending source interface investigation | Not verified |
-| `vibe` | Pending source interface investigation | Not verified |
+| `vibe` | Explicit legacy Vibe 2.x folder source (`vibe-legacy-folder`): `meta.json`, ordered `messages.jsonl`, filtered raw, inline and confined session image bytes | Pinned v3.2.1 legacy importer schema with synthetic fixtures; current Unified sessions, producer capture, artifacts/resources and live acceptance pending |
 | `bub` | Pending source interface investigation | Not verified |
 | `miniMax` | Pending source interface investigation | Not verified |
 | `droid` | Pending source interface investigation | Not verified |
@@ -539,6 +539,27 @@ not been verified. Attachment bytes, replayed current view after rewinds,
 other Grok Build versions, and historical envelope variants beyond tested
 rows remain pending. Raw records are parsed and credential-field filtered,
 not byte-exact source backups.
+
+## Vibe legacy physical sessions
+
+Configure `kind: "vibe-legacy-folder"` with an explicitly authorized private
+session-log root. The v2 reader scans only `session_*` directories containing
+`meta.json` and `messages.jsonl`, retaining physical line order including
+system rows, deterministic IDs for rows without a native ID, filtered raw
+records and supported inline or session-local image bytes. The shared
+CLI/MCP job and offline catalog provide pagination, resume and source-change
+rejection. External or escaping image references and resources are reported
+as missing, not fetched. The source root and session directories must be
+owner-controlled and private.
+
+The legacy importer schema is pinned to `mistralai/mistral-vibe` commit
+`0634fdb8368ad71b1f52597c2ad82339f5163d87` (v3.2.1). Synthetic
+fixtures exercise the adapter; no native producer capture or live client
+acceptance was performed. Current Unified sessions under `unified/`, artifacts,
+resource bytes, 1.x single-JSON sessions
+and other schema versions remain unverified. Raw free text can contain secrets
+and must be granted only to trusted readers. See
+[Vibe source investigation](inventory/vibe-native-history-source.md).
 
 ## Crush saved session JSON
 
