@@ -39,18 +39,26 @@ function entries(state:ObjectValue):ObjectValue[]{const history=plain(plain(stat
 function setEntries(state:ObjectValue,items:ObjectValue[]):ObjectValue{return {...state,snapshot:{...plain(state.snapshot),history:{...plain(plain(state.snapshot).history),entries:items}}}}
 function applyDelta(state:ObjectValue,ops:unknown):ObjectValue{
  if(!Array.isArray(ops)||ops.length>100000)throw new Error('invalid Vibe Unified delta')
- let result=state,items=entries(state)
+ let result=state
+ type Slot={entry:ObjectValue;alive:boolean}
+ let slots:Slot[]=[],positions=new Map<string,number[]>()
+ const push=(key:string,index:number)=>{let heap=positions.get(key);if(!heap){heap=[];positions.set(key,heap)}heap.push(index);for(let at=heap.length-1;at>0;){const parent=(at-1)>>1;if(heap[parent]!<=heap[at]!)break;[heap[parent],heap[at]]=[heap[at]!,heap[parent]!];at=parent}}
+ const pop=(heap:number[])=>{const first=heap[0]!,last=heap.pop()!;if(heap.length){heap[0]=last;for(let at=0;;){const left=at*2+1,right=left+1;if(left>=heap.length)break;const child=right<heap.length&&heap[right]!<heap[left]! ?right:left;if(heap[at]!<=heap[child]!)break;[heap[at],heap[child]]=[heap[child]!,heap[at]!];at=child}}return first}
+ const append=(entry:ObjectValue)=>{if(slots.length>=200000)throw new Error('invalid Vibe Unified delta size');const index=slots.length;slots.push({entry,alive:true});if(typeof entry.id==='string')push(entry.id,index)}
+ const rebuild=(items:ObjectValue[])=>{slots=[];positions=new Map();for(const item of items)append(item)}
+ const first=(key:string):number|undefined=>{const heap=positions.get(key);if(!heap)return undefined;while(heap.length){const index=heap[0]!,slot=slots[index]!;if(slot.alive&&slot.entry.id===key)return index;pop(heap)}return undefined}
+ rebuild(entries(state))
  for(const value of ops){const op=plain(value)
   switch(op.op){
-   case 'append_entry':items.push(plain(op.entry));break
-   case 'replace_entry':{const key=string(op.id),index=items.findIndex(item=>item.id===key);if(index<0)throw new Error('Vibe Unified delta replaces absent entry');items[index]=plain(op.entry);break}
-   case 'remove_entry':{const key=string(op.id),next=items.filter(item=>item.id!==key);if(next.length===items.length)throw new Error('Vibe Unified delta removes absent entry');items=next;break}
-   case 'set_history_entries':if(!Array.isArray(op.entries)||op.entries.length>100000)throw new Error('invalid Vibe Unified delta');items=op.entries.map(plain);break
+   case 'append_entry':append(plain(op.entry));break
+   case 'replace_entry':{const key=string(op.id),index=first(key);if(index===undefined)throw new Error('Vibe Unified delta replaces absent entry');const replacement=plain(op.entry);slots[index]!.entry=replacement;if(replacement.id!==key&&typeof replacement.id==='string')push(replacement.id,index);break}
+   case 'remove_entry':{const key=string(op.id);if(first(key)===undefined)throw new Error('Vibe Unified delta removes absent entry');while(first(key)!==undefined){const heap=positions.get(key)!,index=pop(heap);slots[index]!.alive=false}break}
+   case 'set_history_entries':if(!Array.isArray(op.entries)||op.entries.length>100000)throw new Error('invalid Vibe Unified delta');rebuild(op.entries.map(plain));break
    case 'set_envelope':result={...result,snapshot:plain(op.state)};break
    default:throw new Error('unknown Vibe Unified delta operation')
   }
  }
- return setEntries(result,items)
+ return setEntries(result,slots.filter(slot=>slot.alive).map(slot=>slot.entry))
 }
 export interface VibeUnifiedSnapshot {sessionId:string;metadata:ObjectValue;entries:ObjectValue[];fingerprint:string}
 

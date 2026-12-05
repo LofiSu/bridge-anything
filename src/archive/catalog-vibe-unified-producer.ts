@@ -52,6 +52,11 @@ function content(entry:Record<string,unknown>){const blocks=entry.content
  const parts=fields.map(key=>entry[key]).filter((value):value is string=>typeof value==='string'&&value.length>0)
  if(entry.type==='plan'&&Array.isArray(entry.items))for(const item of entry.items){if(item&&typeof item==='object'&&typeof (item as Record<string,unknown>).text==='string')parts.push((item as Record<string,string>).text)}
  if(entry.type==='tool_result'&&entry.result!==undefined&&entry.result!==null)parts.push(typeof entry.result==='string'?entry.result:JSON.stringify(clean(entry.result)))
+ if(entry.type==='effect'&&entry.state&&typeof entry.state==='object'){
+  const state=entry.state as Record<string,unknown>,output=state.output
+  if(typeof state.outputText==='string')parts.push(state.outputText)
+  else if(output&&typeof output==='object'&&Array.isArray((output as Record<string,unknown>).content))for(const block of (output as {content:unknown[]}).content){if(block&&typeof block==='object'&&(block as Record<string,unknown>).type==='text'&&typeof (block as Record<string,unknown>).text==='string')parts.push((block as Record<string,string>).text)}
+ }
  if(entry.type==='error'&&entry.error&&typeof entry.error==='object'){const message=(entry.error as Record<string,unknown>).message;if(typeof message==='string')parts.push(message)}
  return parts.join('\n')}
 function timestamp(value:unknown):string|null{if(typeof value!=='number'||!Number.isSafeInteger(value)||value<0)return null;const date=new Date(value);return Number.isNaN(date.valueOf())?null:date.toISOString()}
@@ -61,11 +66,13 @@ export async function* vibeUnifiedRecords(inventory:VibeUnifiedInventory,start:n
   if(fresh.fingerprint!==item.fingerprint)throw new Error('Vibe Unified source changed')
   const conversation=fresh.sessionId,metadata=fresh.metadata,title=typeof metadata.title==='string'&&metadata.title?metadata.title:conversation
   yield {type:'conversation',id:conversation,title,raw:await raw(chunks,scope,{format:'vibe-unified-generation',metadata},signal)}
+  const used=new Set<string>()
   for(const [index,entry] of fresh.entries.entries()){
-   const id=typeof entry.id==='string'&&entry.id?`${entry.id}#${index}`:`entry:${index}`
+   const key=typeof entry.id==='string'&&entry.id?entry.id:`entry:${index}`
+   let id=key;if(used.has(id))id=`${key}#${index}`;while(used.has(id))id+=`#${index}`;used.add(id)
    const body=content(entry)
    const stored=await chunks.putText(scope,text(body),{signal})
-   yield {type:'message',conversation,id,role:typeof entry.role==='string'?entry.role:typeof entry.type==='string'?entry.type:'event',timestamp:timestamp(entry.created_at),content:stored.id,raw:await raw(chunks,scope,entry,signal)}
+   yield {type:'message',conversation,id,role:typeof entry.role==='string'?entry.role:typeof entry.type==='string'?entry.type:'event',timestamp:timestamp(entry.createdAt??entry.created_at),content:stored.id,raw:await raw(chunks,scope,entry,signal)}
   }
   if(inventory.children.length)yield {type:'missing',capability:'history',code:'vibe_unified_subagent_history_not_copied'}
   yield {type:'missing',capability:'attachments',code:'vibe_unified_external_artifacts_not_copied'}

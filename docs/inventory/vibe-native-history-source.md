@@ -59,6 +59,12 @@ the document's path and digest describe its envelope. `ProjectionStateV1`
 contains the public snapshot and session API facts. Journal records can carry
 `projection_advanced` or `projection_delta`; delta operations append, replace
 or remove an entry, replace the envelope, or replace the full entry list.
+The runtime's public projection (`_projection.py`) writes `createdAt` as Unix
+milliseconds and native tool activity as `effect` entries. Settled effects
+carry searchable text in `state.outputText`, or in text blocks of
+`state.output.content` when the direct field is absent. Entry IDs remain the
+identity across removals; archive IDs should not add physical position to a
+unique native ID.
 
 The runtime's `_read_journal` accepts only newline-terminated records,
 validates each record SHA-256, requires contiguous sequences and checks the
