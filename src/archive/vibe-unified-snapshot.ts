@@ -66,7 +66,7 @@ function deltaReplay(initial:ObjectValue){
   value(){return setEntries(result,slots.filter(slot=>slot.alive).map(slot=>slot.entry))}
  }
 }
-export interface VibeUnifiedSnapshot {sessionId:string;metadata:ObjectValue;entries:ObjectValue[];fingerprint:string}
+export interface VibeUnifiedSnapshot {sessionId:string;metadata:ObjectValue;entries:ObjectValue[];fingerprint:string;unreadableLogLines?:number}
 
 function journalRecord(bytes:Buffer):ObjectValue|null{
  const marker=Buffer.from(',"record_sha256":"'),start=bytes.lastIndexOf(marker),end=start+marker.length+64
@@ -156,11 +156,11 @@ export function readVibeUnifiedLog(sessionDir:string):VibeUnifiedSnapshot{
  if(!names.length||names.length>4096||names.some(item=>!item.isFile()||item.isSymbolicLink()))throw new Error('invalid Vibe Unified logs')
  const name=names.map(item=>item.name).sort().at(-1)!,logBytes=readFile(logsDir,name,64*1024*1024)
  const completeEnd=logBytes.lastIndexOf(10)+1,suffix:ObjectValue[]=[]
- let expected:number|null=null,checkpoint:ObjectValue|null=null
- for(let end=completeEnd-1;end>=0;){const preceding=logBytes.lastIndexOf(10,end-1),begin=preceding+1
+ let expected:number|null=null,checkpoint:ObjectValue|null=null,unreadableLogLines=0
+ for(let end=completeEnd-1;end>=0;){const preceding=end===0?-1:logBytes.lastIndexOf(10,end-1),begin=preceding+1
   if(end-begin>16*1024*1024)throw new Error('Vibe Unified log line too large')
   const record=journalRecord(logBytes.subarray(begin,end))
-  if(record===null)throw new Error('Vibe Unified log record digest mismatch')
+  if(record===null){unreadableLogLines++;end=preceding;continue}
   const number=sequence(record.sequence)
   if(expected!==null&&number!==expected-1)throw new Error('Vibe Unified log sequence gap')
   expected=number
@@ -199,7 +199,7 @@ export function readVibeUnifiedLog(sessionDir:string):VibeUnifiedSnapshot{
  let watermark=sequence(projection.watermark??0)
  for(const record of suffix.reverse())watermark=replayProjection(replay,record,watermark)
  if(!readFile(sessionDir,'CURRENT').equals(currentBytes)||!readFile(sessionDir,'meta.json').equals(metadataBytes)||!readFile(logsDir,name,64*1024*1024).equals(logBytes))throw new Error('Vibe Unified source changed')
- return {sessionId,metadata,entries:entries(replay.value()),fingerprint:fingerprint.digest('hex')}
+ return {sessionId,metadata,entries:entries(replay.value()),fingerprint:fingerprint.digest('hex'),unreadableLogLines}
 }
 
 export function vibeUnifiedLayout(sessionDir:string):'generation'|'log'{

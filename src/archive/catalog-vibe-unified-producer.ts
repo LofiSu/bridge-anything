@@ -68,6 +68,7 @@ export async function* vibeUnifiedRecords(inventory:VibeUnifiedInventory,start:n
  for(let i=start;i<end;i++){
   signal?.throwIfAborted();const item=inventory.sessions[i]!,fresh=inventory.layout==='generation'?readVibeUnifiedGeneration(join(inventory.root,item.name)):readVibeUnifiedLog(join(inventory.root,item.name))
   if(fresh.fingerprint!==item.fingerprint)throw new Error('Vibe Unified source changed')
+  if(fresh.unreadableLogLines)yield {type:'missing',capability:'history',code:'vibe_unified_unreadable_log_lines'}
   const nativeIds=new Set<string>()
   if(fresh.entries.some(entry=>{if(typeof entry.id!=='string'||!entry.id||nativeIds.has(entry.id))return true;nativeIds.add(entry.id);return false})){
    yield {type:'failure',code:'ambiguous_vibe_unified_entry_identity',record:item.name}

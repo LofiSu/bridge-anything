@@ -93,7 +93,9 @@ projection layouts. The log adapter reads the newest plain log's newest
 checkpoint and replays the committed tail. Both adapters' tests use synthetic
 files based on this pinned schema; no native producer capture has verified
 either adapter. They report attachments as missing and publish partial
-archives. They do not yet export the app server's separate `tool-calls.jsonl`
+archives. The log reader skips digest-invalid torn lines as the native reader
+does and reports them as missing history in the archive. They do not yet export
+the app server's separate `tool-calls.jsonl`
 facts or child-session history. Duplicate native entry IDs cause a per-session
 failure because the catalog cannot give them stable distinct identities.
 The existing `vibe-legacy-folder` kind covers only the legacy `session_*`

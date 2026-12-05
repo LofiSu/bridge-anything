@@ -200,21 +200,25 @@ it('rejects a log whose checkpoint document is missing',()=>{
  assert.throws(()=>readVibeUnifiedLog(session))
 })
 
-it('rejects a complete log line with a bad digest',()=>{
+it('reports a torn log line while preserving committed history',()=>{
  const {session,logs}=logFixture(),path=join(logs,`0000000000000001-${'a'.repeat(32)}.jsonl`)
  const original=readFileSync(path,'utf8')
- writeFileSync(path,original.replace('"watermark":2','"watermark":3'))
- assert.throws(()=>readVibeUnifiedLog(session),/digest mismatch/)
+ writeFileSync(path,original+'{"sequence":4,"type":"projection_delta"}\n')
+ const snapshot=readVibeUnifiedLog(session)
+ assert.deepEqual(snapshot.entries.map(entry=>entry.id),['m1','m2'])
+ assert.equal(snapshot.unreadableLogLines,1)
 })
 
 it('bounds malformed log line scanning without retaining a line array',()=>{
  const {session,logs}=logFixture(),path=join(logs,`0000000000000001-${'a'.repeat(32)}.jsonl`)
  writeFileSync(path,'\n'.repeat(100000))
- assert.throws(()=>readVibeUnifiedLog(session),/digest mismatch/)
+ assert.throws(()=>readVibeUnifiedLog(session),/has no checkpoint/)
 })
 
 it('exports Vibe log history through its separate source kind',async()=>{
- const {root}=logFixture(),archive=mkdtempSync(join(tmpdir(),'vibe-log-archive-'));roots.push(archive)
+ const {root,logs}=logFixture(),archive=mkdtempSync(join(tmpdir(),'vibe-log-archive-'));roots.push(archive)
+ const path=join(logs,`0000000000000001-${'a'.repeat(32)}.jsonl`)
+ writeFileSync(path,readFileSync(path,'utf8')+'{"sequence":4}\n')
  const grants={owner:['demo']},legacy=new ExportService(archive,grants,{vibe:{project:'demo',kind:'vibe-unified-log',root}})
  const service=new ExportV2Service(archive,legacy,grants)
  assert.equal(service.sources('owner','demo').sources[0]?.kind,'vibe-unified-log')
@@ -222,4 +226,6 @@ it('exports Vibe log history through its separate source kind',async()=>{
  assert.equal(done.status.state,'published')
  const records=await service.query('owner','demo','vibe',{type:'records',conversation:'session-1'})
  assert.deepEqual(records.items.map(item=>item.role),['user','assistant'])
+ const facts=await service.query('owner','demo','vibe',{type:'facts',job:done.status.job,kind:'missing'})
+ assert.equal(facts.items.some(item=>item.code==='vibe_unified_unreadable_log_lines'),true)
 })
