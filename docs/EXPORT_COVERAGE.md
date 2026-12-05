@@ -206,7 +206,7 @@ five rows are based on explicit schemas/fixtures; other rows remain pending.
 | `air` | Pending source interface investigation | Not verified |
 | `airIDE` | Pending source interface investigation | Not verified |
 | `copilot` | Pending source interface investigation | Not verified |
-| `crush` | Explicit saved `session show --json` v2 source (`crush-show-json`): session metadata, ordered messages, parsed raw and media references | Pinned first-party output schema with synthetic CLI/MCP tests; native SQLite history, attachment bytes and producer capture pending |
+| `crush` | Explicit saved `session show --json` source (`crush-show-json`) and authorized `crush.db` snapshot source (`crush-sqlite-snapshot`): sessions, messages, parts, filtered raw and embedded binary bytes | Pinned first-party schema with synthetic SQLite tests; native producer capture, live database consistency and external media bytes pending |
 | `dsh` | Pending source interface investigation | Not verified |
 | `dsbot` | Pending source interface investigation | Not verified |
 | `reasonix` | Pending source interface investigation | Not verified |
@@ -559,3 +559,27 @@ The schema follows `charmbracelet/crush` commit
 native producer output. Native `crush.db` and WAL history need a separate,
 consistent, operator-authorized SQLite snapshot reader; the saved JSON source
 does not establish complete Crush history coverage.
+
+## Crush SQLite physical snapshot
+
+Configure `kind: "crush-sqlite-snapshot"` with an explicitly authorized
+directory containing `crush.db`. Bridge copies the database and any WAL into a
+private temporary directory and reads only the copy. It does not invoke Crush
+or run database migrations. The export preserves session and message metadata,
+ordered part JSON, text and tool projections, filtered structured raw, and
+embedded `binary` part bytes. `tool_result.data` and external image URLs are
+recorded as missing media;
+Bridge does not fetch them. Invalid session rows are reported independently.
+Pagination checkpoints bind to a snapshot fingerprint and reject changed source
+bytes on resume. Equal-second message order uses SQLite rowid as a deterministic
+tie breaker; Crush's own query does not specify this tie order.
+
+The adapter follows `charmbracelet/crush` commit
+`9bf5585070072fd68c29a7935ee1df0a2598ed10` and has synthetic SQLite
+fixtures, not a captured producer database. A database and WAL copied during
+active writes may be inconsistent; the operator should provide a consistent,
+private snapshot in an owner-controlled private directory. Raw provider
+signatures and opaque non-JSON tool inputs are redacted; free-text content can
+still contain secrets and should only be granted to trusted readers. File
+history in Crush's separate `files` table, provider
+replay fidelity, producer captures, and other schema versions remain unverified.
