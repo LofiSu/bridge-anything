@@ -8,10 +8,10 @@ import {CatalogAttachmentStore} from './catalog-attachments.ts'
 import type {ExistingAttachment,RecordInput} from './catalog-types.ts'
 
 const hash=(value:Uint8Array|string)=>createHash('sha256').update(value).digest('hex')
-const maxFile=32*1024*1024,maxTotal=64*1024*1024,maxFiles=256,maxEntries=8192,maxLines=20000
+const maxFile=32*1024*1024,maxTotal=8*1024*1024*1024,maxFiles=4096,maxEntries=8192,maxLines=20000
 const maxMedia=8*1024*1024,maxMediaCount=128
 export const codexAdapterVersion='codex-rollout-jsonl-2'
-type Entry={relative:string;size:number;identity:string;digest:string}
+type Entry={relative:string;size:number;identity:string}
 export type CodexInventory={root:string;files:readonly Entry[];fingerprint:string}
 type Row=Record<string,unknown>
 const object=(value:unknown):Row=>{if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('invalid Codex record');return value as Row}
@@ -32,7 +32,7 @@ function rootPath(configured:string){const root=resolve(configured);let current=
 function validPath(relative:string){const parts=relative.split('/')
  return parts.length===4&&/^20\d\d$/.test(parts[0]!)&&/^(0[1-9]|1[0-2])$/.test(parts[1]!)&&/^(0[1-9]|[12]\d|3[01])$/.test(parts[2]!)&&/^rollout-[A-Za-z0-9T_:.+-]{1,160}\.jsonl$/.test(parts[3]!)
 }
-function read(root:string,file:Entry){if(!validPath(file.relative))throw new Error('invalid Codex path')
+function read(root:string,file:Entry){if(!validPath(file.relative)||file.size>maxFile)throw new Error('Codex source file limit')
  const parts=file.relative.split('/');let parent=root;const ancestors=[{path:root,id:directory(root)}]
  for(const part of parts.slice(0,-1)){parent=join(parent,part);ancestors.push({path:parent,id:directory(parent)})}
  const path=join(parent,parts.at(-1)!),before=lstatSync(path)
@@ -41,7 +41,7 @@ function read(root:string,file:Entry){if(!validPath(file.relative))throw new Err
  try{const opened=fstatSync(fd);if(identity(opened)!==identity(before))throw new Error('Codex source changed')
   const data=Buffer.alloc(opened.size)
   for(let at=0;at<data.length;){const n=readSync(fd,data,at,data.length-at,at);if(!n)throw new Error('Codex source changed');at+=n}
-  if(identity(fstatSync(fd))!==identity(opened)||identity(lstatSync(path))!==identity(opened)||ancestors.some(item=>directory(item.path)!==item.id)||file.digest!==''&&hash(data)!==file.digest)throw new Error('Codex source changed')
+  if(identity(fstatSync(fd))!==identity(opened)||identity(lstatSync(path))!==identity(opened)||ancestors.some(item=>directory(item.path)!==item.id))throw new Error('Codex source changed')
   return data
  }finally{closeSync(fd)}
 }
@@ -54,10 +54,8 @@ export function codexInventory(configured:string,signal?:AbortSignal):CodexInven
    if(item.isDirectory()){
     if(next.length===1&&/^20\d\d$/.test(item.name)||next.length===2&&/^(0[1-9]|1[0-2])$/.test(item.name)||next.length===3&&/^(0[1-9]|[12]\d|3[01])$/.test(item.name))scan(join(path,item.name),next)
    }else if(item.isFile()&&validPath(relative)){
-    const stat=lstatSync(join(path,item.name));if(files.length>=maxFiles||stat.size>maxFile||total+stat.size>maxTotal)throw new Error('Codex source inventory limit')
-    const entry={relative,size:stat.size,identity:identity(stat),digest:''};const data=read(root,entry)
-    // read() verifies the digest for resumed files; inventory hashes the current bytes.
-    entry.digest=hash(data);files.push(entry);total+=data.length
+    const stat=lstatSync(join(path,item.name));if(!stat.isFile()||stat.isSymbolicLink()||files.length>=maxFiles||total+stat.size>maxTotal)throw new Error('Codex source inventory limit')
+    files.push({relative,size:stat.size,identity:identity(stat)});total+=stat.size
    }
   }}finally{dir.closeSync()}
  }
@@ -134,6 +132,7 @@ async function* textBytes(value:string){for(let i=0;i<value.length;i+=16384)yiel
 async function raw(chunks:ArchiveChunkStore,scope:ChunkScope,value:unknown,signal?:AbortSignal){return (await chunks.putRaw(scope,parseJsonStream(bytes(Buffer.from(JSON.stringify(value))),{signal}),{signal})).id}
 export async function* codexRecords(inventory:CodexInventory,start:number,end:number,scope:ChunkScope,chunks:ArchiveChunkStore,attachments:CatalogAttachmentStore,signal?:AbortSignal):AsyncGenerator<RecordInput>{
  for(let i=start;i<end;i++){signal?.throwIfAborted();const file=inventory.files[i]!
+  if(file.size>maxFile){yield {type:'failure',code:'codex_file_too_large',record:file.relative};yield {type:'checkpoint',position:String(i+1),sourceFingerprint:inventory.fingerprint,inventoryComplete:i+1===inventory.files.length};continue}
   const data=read(inventory.root,file);let result:ReturnType<typeof parsed>
   try{result=parsed(data)}catch(error){if(signal?.aborted)throw error
    yield {type:'failure',code:'invalid_codex_rollout',record:file.relative};yield {type:'checkpoint',position:String(i+1),sourceFingerprint:inventory.fingerprint,inventoryComplete:i+1===inventory.files.length};continue}
