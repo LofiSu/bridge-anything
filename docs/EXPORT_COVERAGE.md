@@ -177,7 +177,7 @@ five rows are based on explicit schemas/fixtures; other rows remain pending.
 | `claude` | Explicit v2 physical JSONL source for main and nested subagent transcripts, normalized raw/text and supported inline base64 media | Pinned official SDK reader with synthetic fixtures; live capture, external media, active branch replay and SessionStore source pending |
 | `claudeDesktop` | Pending source interface investigation | Not verified |
 | `claudeScience` | Pending source interface investigation | Not verified |
-| `codex` | Explicit v2 dated rollout JSONL physical event catalog with normalized raw, text, inline image/audio data URL bytes, paged resume and file failures; v1 reader remains available | Pinned first-party schema and synthetic fixtures; live capture, compressed rollouts, active replay and external media pending |
+| `codex` | Explicit v2 dated rollout JSONL physical event catalog with normalized raw, text, inline image/audio data URL bytes, paged resume and per-file failures for oversized rollouts; v1 reader remains available | Pinned first-party schema, synthetic fixtures and metadata-only inventory of 1,064 real local rollouts; live content capture, compressed rollouts, active replay and external media pending |
 | `gemini` | Explicit Gemini CLI legacy JSON and JSONL v2 replay, raw event and inline media export | Pinned first-party fixture and synthetic replay; live installation pending |
 | `agy` | Pending source interface investigation | Not verified |
 | `dim` | Pending source interface investigation | Not verified |

@@ -2,10 +2,14 @@
 
 The explicit v2 `codex` producer expects a configured root at the Codex `sessions`
 directory. It admits `YYYY/MM/DD/rollout-*.jsonl` files only. The inventory is
-bounded to 8,192 directory entries, 256 files, 32 MiB per file and 64 MiB total.
-An inventory fingerprint binds resume and publication. Source changes reject
-resume or publication; malformed UTF-8/JSONL and invalid rollouts become file
-failure facts.
+bounded to 8,192 directory entries, 4,096 files and 8 GiB of source file sizes.
+Files over 32 MiB produce individual failure facts, allowing smaller sessions
+in the same inventory to publish. The inventory fingerprints file paths and
+device/inode/size/mtime/ctime metadata. Each selected file is read with
+`O_NOFOLLOW` and checked against its expected identity before and after reading.
+Metadata changes reject resume or publication; malformed UTF-8/JSONL and
+invalid rollouts become file failure facts. The fingerprint does not hash every
+source byte at inventory time.
 
 Physical `session_meta`, `response_item`, `event_msg` and other events are kept
 in order as normalized, credential-filtered raw records. Assistant and user
@@ -30,4 +34,8 @@ The schema basis is the pinned first-party recorder, history definitions and
 `6ee9844a1d889a4522ca820cd6e06d468a6e0306`. The other definitions are
 listed in `docs/EXPORT_COVERAGE.md`. Verification uses synthetic fixtures;
 there is no claim of a live Codex installation capture or compressed rollout
-support. V1 `export_run` remains separately available.
+support. A read-only scan of one real local Codex installation on 2026-12-07
+found 1,064 rollouts and eight files above 32 MiB; the revised inventory
+accepted all 1,064 paths, while content export from that installation was not
+run. Active rollouts changing between pages still invalidate resume. V1
+`export_run` remains separately available.

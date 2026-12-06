@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto'
-import {mkdtempSync,mkdirSync,readFileSync,realpathSync,rmSync,writeFileSync} from 'node:fs'
+import {mkdtempSync,mkdirSync,readFileSync,realpathSync,rmSync,truncateSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {afterEach,it} from 'node:test'
@@ -118,4 +118,16 @@ it('extracts media from JSON encoded structured tool output',async()=>{
  assert.equal(records.items[5]?.attachments[0]?.sha256,createHash('sha256').update(f.image).digest('hex'))
  const raw=await f.v2.query('owner','demo','codex',{type:'raw',conversation:listed.items[0]!.id,message:'line:6'})
  assert.doesNotMatch(Buffer.from(raw.data,'base64').toString(),/aW5saW5lIGltYWdlIGJ5dGVz/)
+})
+it('inventories hundreds of rollouts and reports oversized files without rejecting the source',async()=>{
+ const f=fixture(),oversized=join(f.day,'rollout-0000.jsonl')
+ writeFileSync(oversized,'');truncateSync(oversized,32*1024*1024+1)
+ for(let i=1;i<=300;i++)writeFileSync(join(f.day,`rollout-${String(i).padStart(4,'0')}.jsonl`),
+  JSON.stringify({type:'session_meta',payload:{id:`session-${i}`}})+'\n')
+ const inventory=codexInventory(f.root)
+ assert.equal(inventory.files.length,302)
+ const first=await f.v2.run('owner','demo','codex')
+ assert.equal(first.status.state,'paused')
+ const facts=await f.v2.query('owner','demo','codex',{type:'facts',job:first.status.job,kind:'failure'})
+ assert.equal(facts.items[0]?.code,'codex_file_too_large')
 })
