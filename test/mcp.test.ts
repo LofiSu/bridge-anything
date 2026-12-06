@@ -35,13 +35,23 @@ test('two MCP processes exchange messages using configured identities', async ()
     assert.ok(tools.some(tool => tool.name === 'send_message'))
     const readers = tools.filter(tool => tool.annotations?.readOnlyHint === true)
     assert.deepEqual(readers.map(tool => tool.name).sort(), [
-      'inbox_list', 'memory_get', 'memory_list', 'targets_list', 'task_get',
+      'harness_current', 'inbox_list', 'memory_get', 'memory_list', 'targets_list', 'task_get',
     ])
     assert.ok(readers.every(tool => tool.annotations?.openWorldHint === false))
     const discovery = await claude.callTool({ name: 'targets_list', arguments: { project: 'demo' } })
     assert.deepEqual(discovery.structuredContent, { targets: [
       { id: 'claude', canDelegate: false }, { id: 'codex', canDelegate: true },
     ] })
+    const route = await claude.callTool({ name: 'harness_current', arguments: { project: 'demo' } })
+    assert.equal((route.structuredContent as { route: { target: string } }).route.target, 'codex')
+    const switched = await claude.callTool({ name: 'harness_switch', arguments: {
+      project: 'demo', target: 'claude', expectedVersion: 0,
+    } })
+    assert.equal((switched.structuredContent as { route: { target: string; version: number } }).route.version, 1)
+    const restored = await claude.callTool({ name: 'harness_switch', arguments: {
+      project: 'demo', target: 'codex', expectedVersion: 1,
+    } })
+    assert.equal((restored.structuredContent as { route: { target: string } }).route.target, 'codex')
     const sent = (await claude.callTool({ name: 'send_message', arguments: {
       project: 'demo', body: 'Review', key: 'review',
     } })).structuredContent as { id: string; conversation: string }

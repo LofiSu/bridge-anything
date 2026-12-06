@@ -321,6 +321,16 @@ target to use a configured route. A route with the caller's `principal`
 takes precedence over a project-wide default. Both the caller and the
 resolved target must have a grant for the project.
 
+Use `harness_current` to read your identity's default target and route version.
+Call `harness_switch` with a project, an authorized target, and that version to
+change where subsequent `send_message` and `delegate_task` calls go when they
+omit a target. The choice persists across Bridge restarts and affects only your
+identity in that project. Concurrent stale versions fail. Pass `target: null`
+to restore the configured route. Existing messages and tasks stay with their
+original recipients. To carry context to the new harness, send a summary with
+`send_message` to the selected target; Bridge does not infer or copy private
+conversation history during a route change.
+
 ```json
 {
   "routes": [

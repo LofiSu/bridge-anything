@@ -45,6 +45,12 @@ export class Tasks {
     }
   }
 
+  retryTarget(requester: string, project: string, key: string): string | undefined {
+    const row = this.db.prepare('SELECT target FROM tasks WHERE requester = ? AND project = ? AND request_key = ?')
+      .get(requester, project, key)
+    return typeof row?.target === 'string' ? row.target : undefined
+  }
+
   enqueue(requester: string, project: string, target: string, prompt: string, key: string): Task {
     if (!prompt.trim() || Buffer.byteLength(prompt) > 65_536 || !key.trim() || Buffer.byteLength(key) > 256) {
       throw new Error('invalid task input')

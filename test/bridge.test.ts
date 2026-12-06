@@ -70,6 +70,41 @@ test('resolves project defaults while checking the caller and destination grants
   }
 })
 
+test('switches an identity’s default harness durably with version and grant checks', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'bridge-switch-'))
+  const database = join(directory, 'bridge.sqlite')
+  const access = { claude: ['demo'], codex: ['demo'], pi: ['demo'], outsider: ['other'] }
+  try {
+    const first = new Bridge(database, access, ['codex', 'pi'], [{ project: 'demo', target: 'codex' }])
+    assert.deepEqual(first.currentTarget('claude', 'demo'), {
+      project: 'demo', principal: 'claude', target: 'codex', version: 0, configured: 'codex',
+    })
+    assert.equal(first.selectTarget('claude', 'demo', 'pi', 0).version, 1)
+    const sentToPi = first.send('claude', 'demo', undefined, 'Hello Pi', 'switch-message')
+    const taskForPi = first.delegate('claude', 'demo', undefined, 'Task for Pi', 'switch-task')
+    assert.equal(sentToPi.recipient, 'pi')
+    assert.equal(taskForPi.target, 'pi')
+    assert.throws(() => first.selectTarget('claude', 'demo', 'codex', 0), /version conflict/)
+    assert.throws(() => first.selectTarget('claude', 'demo', 'outsider', 1), /forbidden/)
+    assert.throws(() => first.selectTarget('outsider', 'demo', 'pi', 0), /forbidden/)
+    first.close()
+
+    const next = new Bridge(database, access, ['codex', 'pi'], [{ project: 'demo', target: 'codex' }])
+    assert.equal(next.currentTarget('claude', 'demo').target, 'pi')
+    assert.equal(next.currentTarget('codex', 'demo').target, 'codex')
+    assert.equal(next.selectTarget('claude', 'demo', null, 1).target, 'codex')
+    assert.deepEqual(next.send('claude', 'demo', undefined, 'Hello Pi', 'switch-message'), sentToPi)
+    assert.deepEqual(next.delegate('claude', 'demo', undefined, 'Task for Pi', 'switch-task'), taskForPi)
+    assert.throws(() => next.send('claude', 'demo', undefined, 'Changed', 'switch-message'), /idempotency conflict/)
+    assert.throws(() => next.delegate('claude', 'demo', undefined, 'Changed', 'switch-task'), /idempotency conflict/)
+    assert.equal(next.send('claude', 'demo', undefined, 'Back to Codex', 'reset-message').recipient, 'codex')
+    assert.deepEqual(next.audit(20).filter(event => event.operation === 'route.set').map(event => event.outcome), ['selected', 'cleared'])
+    next.close()
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
 test('pages unread messages and shared memories within a project', () => {
   const bridge = new Bridge(':memory:', grants)
   try {
