@@ -174,7 +174,7 @@ five rows are based on explicit schemas/fixtures; other rows remain pending.
 
 | Registered agent | Native source reader | Verification |
 |---|---|---|
-| `claude` | Local Claude transcript JSONL text/raw reader | Native-schema fixture; live/attachments pending |
+| `claude` | Explicit v2 physical JSONL source for main and nested subagent transcripts, normalized raw/text and supported inline base64 media | Pinned official SDK reader with synthetic fixtures; live capture, external media, active branch replay and SessionStore source pending |
 | `claudeDesktop` | Pending source interface investigation | Not verified |
 | `claudeScience` | Pending source interface investigation | Not verified |
 | `codex` | Local uncompressed rollout JSONL text/raw reader | Native-schema fixture; live/attachments pending |
