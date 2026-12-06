@@ -195,7 +195,7 @@ five rows are based on explicit schemas/fixtures; other rows remain pending.
 | `primeAgent` | Pending source interface investigation | Not verified |
 | `mu` | Pending source interface investigation | Not verified |
 | `goose` | Explicit Session JSON and legacy JSONL v2 catalog; schema18 SQLite v1 history | Pinned first-party JSON/legacy fixtures, synthetic SQLite/WAL and v2 CLI/MCP; v2 SQLite/live/media copy pending |
-| `cursor` | Pending source interface investigation | Not verified |
+| `cursor` | Explicit project transcript JSONL v2 source (`cursor-editor-jsonl`): ordered physical rows, readable text, filtered raw | Pinned independent Magpie reader with synthetic fixture; CLI SQLite, editor state.vscdb, live producer and media bytes pending |
 | `cursorLocal` | Pending source interface investigation | Not verified |
 | `zed` | Pending source interface investigation | Not verified |
 | `vscode` | Pending source interface investigation | Not verified |
