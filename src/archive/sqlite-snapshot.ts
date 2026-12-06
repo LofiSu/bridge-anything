@@ -17,8 +17,8 @@ export interface DatabaseSnapshot {
   bytes: number
   dispose(): Promise<void>
 }
-class SnapshotError extends Error {}
-class SourceChanged extends SnapshotError {
+export class SnapshotError extends Error {}
+export class SourceChanged extends SnapshotError {
   constructor() { super('SQLite source changed during snapshot; retry when stable') }
 }
 interface FileState { path: string; identity: string; size: number }
