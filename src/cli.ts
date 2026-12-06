@@ -37,6 +37,7 @@ const configSchema = z.object({
       z.object({ project: z.string().min(1).max(256), kind: z.literal('vibe-unified-generation'), root: z.string().min(1) }),
       z.object({ project: z.string().min(1).max(256), kind: z.literal('vibe-unified-log'), root: z.string().min(1) }),
       z.object({ project: z.string().min(1).max(256), kind: z.literal('crush-sqlite-snapshot'), root: z.string().min(1) }),
+      z.object({ project: z.string().min(1).max(256), kind: z.literal('cursor-editor-jsonl'), root: z.string().min(1) }),
       z.object({
         project: z.string().min(1).max(256), kind: z.enum(['grok-chat', 'grok-bot']),
         account: z.string().min(1).max(256), cookieEnv: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/),
