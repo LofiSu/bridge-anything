@@ -211,7 +211,7 @@ it('reports a torn log line while preserving committed history',()=>{
 
 it('reports malformed JSON in a torn log line',()=>{
  const {session,logs}=logFixture(),path=join(logs,`0000000000000001-${'a'.repeat(32)}.jsonl`)
- writeFileSync(path,readFileSync(path,'utf8')+'{"sequence":4,}\n')
+ writeFileSync(path,readFileSync(path,'utf8')+signedRecord({},4,null).slice(0,-1)+'\n')
  const snapshot=readVibeUnifiedLog(session)
  assert.deepEqual(snapshot.entries.map(entry=>entry.id),['m1','m2'])
  assert.equal(snapshot.unreadableLogLines,1)
@@ -222,6 +222,31 @@ it('rejects an explicit unknown Unified layout',()=>{
  const pointer=JSON.parse(readFileSync(path,'utf8')) as Record<string,unknown>
  writeFileSync(path,JSON.stringify({...pointer,layout:'future'})+'\n')
  assert.throws(()=>vibeUnifiedLayout(session),/unsupported.*layout/)
+})
+
+it('reports an unknown session layout while exporting valid sessions in the same root',async()=>{
+ const {root}=logFixture(),unsupported=join(root,'session-2'),archive=mkdtempSync(join(tmpdir(),'vibe-log-archive-'));roots.push(archive)
+ mkdirSync(unsupported,{mode:0o700})
+ writeFileSync(join(unsupported,'CURRENT'),JSON.stringify({store_format:'mistral.vibe.unified-session-store/v1',layout:'future'})+'\n')
+ const grants={owner:['demo']},legacy=new ExportService(archive,grants,{vibe:{project:'demo',kind:'vibe-unified-log',root}})
+ const service=new ExportV2Service(archive,legacy,grants),done=await service.run('owner','demo','vibe',2)
+ assert.equal(done.status.state,'published')
+ const records=await service.query('owner','demo','vibe',{type:'records',conversation:'session-1'})
+ assert.deepEqual(records.items.map(item=>item.role),['user','assistant'])
+ const failures=await service.query('owner','demo','vibe',{type:'facts',job:done.status.job,kind:'failure'})
+ assert.equal(failures.items.some(item=>item.code==='unsupported_vibe_unified_layout'&&item.record==='session-2'),true)
+})
+
+it('rejects resume when an unsupported session pointer changes',async()=>{
+ const {root}=logFixture(),unsupported=join(root,'session-2'),archive=mkdtempSync(join(tmpdir(),'vibe-log-archive-'));roots.push(archive)
+ mkdirSync(unsupported,{mode:0o700})
+ const pointer=join(unsupported,'CURRENT')
+ writeFileSync(pointer,JSON.stringify({layout:'future'})+'\n')
+ const grants={owner:['demo']},legacy=new ExportService(archive,grants,{vibe:{project:'demo',kind:'vibe-unified-log',root}})
+ const service=new ExportV2Service(archive,legacy,grants),first=await service.run('owner','demo','vibe')
+ assert.equal(first.status.state,'paused')
+ writeFileSync(pointer,JSON.stringify({layout:'later'})+'\n')
+ await assert.rejects(service.run('owner','demo','vibe',1,first.status.job,first.status.resume!),/fingerprint|source/i)
 })
 
 it('bounds malformed log line scanning without retaining a line array',()=>{

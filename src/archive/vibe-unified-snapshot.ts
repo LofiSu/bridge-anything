@@ -210,3 +210,10 @@ export function vibeUnifiedLayout(sessionDir:string):'generation'|'log'{
  if(current.layout===undefined)return 'generation'
  throw new Error('unsupported Vibe Unified store layout')
 }
+
+export function vibeUnifiedUnsupportedLayoutFingerprint(sessionDir:string):string{
+ privateDirectory(sessionDir)
+ const bytes=readFile(sessionDir,'CURRENT'),current=jsonDocument(bytes)
+ if(current.layout===undefined||current.layout==='log')throw new Error('Vibe Unified source changed')
+ return sha(bytes)
+}
