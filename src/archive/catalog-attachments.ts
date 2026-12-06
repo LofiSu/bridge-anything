@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { constants, closeSync, fstatSync, fsyncSync, linkSync, lstatSync, openSync, readSync, unlinkSync, writeSync } from 'node:fs'
+import type { Stats } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { ChunkScope } from './chunk-store.ts'
 import type { ExistingAttachment } from './catalog-types.ts'
@@ -7,13 +8,14 @@ import { privateArchiveAncestors, privateArchiveDirectory, privateArchiveFile, s
 
 const digest = (s: string) => createHash('sha256').update(s).digest('hex')
 const maxBytes = 64 * 1024 * 1024
-const invalid = () => { throw new Error('unsafe converted attachment') }
+const invalid = ():never => { throw new Error('unsafe converted attachment') }
 const hex = /^[a-f0-9]{64}$/
 
 /** Immutable, content-addressed v2 files. A descriptor alone never authorizes a read. */
 export class CatalogAttachmentStore {
   private readonly root: string
   private readonly authorize: (scope: Readonly<ChunkScope>) => boolean
+  private readonly verified = new Map<string,{ino:bigint;dev:bigint;size:number;mtimeMs:number;ctimeMs:number}>()
   constructor(root: string, authorize: (scope: Readonly<ChunkScope>) => boolean) { this.root = resolve(root); this.authorize=authorize }
   private check(scope: ChunkScope) { if (!this.authorize(scope)) throw new Error('forbidden') }
   private location(scope: ChunkScope, create: boolean) {
@@ -35,29 +37,30 @@ export class CatalogAttachmentStore {
   private valid(a: ExistingAttachment) {
     if (!hex.test(a.sha256) || !Number.isSafeInteger(a.size) || a.size < 0 || a.size > maxBytes) invalid()
   }
-  verify(scope: ChunkScope, a: ExistingAttachment): boolean {
+  private verifiedStat(scope: ChunkScope, a: ExistingAttachment): Stats|null {
     try {
       this.valid(a)
       const loc=this.location(scope,false), path=join(loc.dir,`${a.sha256}.bin`)
       const named=privateArchiveFile(path,invalid)!
-      if (named.size !== a.size) return false
+      if (named.size !== a.size) return null
       const fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW)
       try {
         const before=fstatSync(fd)
-        if (!sameArchiveInode(named,before) || before.size !== a.size) return false
+        if (!sameArchiveInode(named,before) || before.size !== a.size) return null
         const hash=createHash('sha256'), buffer=Buffer.allocUnsafe(65536)
         let offset=0
         while (offset < a.size) {
           const count=readSync(fd,buffer,0,Math.min(buffer.length,a.size-offset),offset)
-          if (!count) return false
+          if (!count) return null
           hash.update(buffer.subarray(0,count)); offset+=count; loc.validate()
         }
         const after=fstatSync(fd), final=privateArchiveFile(path,invalid)!
         return hash.digest('hex')===a.sha256 && sameArchiveInode(before,after) && sameArchiveInode(after,final) &&
-          before.size===after.size && before.mtimeMs===after.mtimeMs
+          before.size===after.size && before.mtimeMs===after.mtimeMs && before.ctimeMs===after.ctimeMs ? after : null
       } finally { closeSync(fd) }
-    } catch { return false }
+    } catch { return null }
   }
+  verify(scope: ChunkScope, a: ExistingAttachment): boolean {return this.verifiedStat(scope,a)!==null}
   /** Stream an already published descriptor without exposing arbitrary store paths. */
   async *read(scope: ChunkScope, a: ExistingAttachment, signal?: AbortSignal): AsyncGenerator<Uint8Array> {
     this.valid(a)
@@ -81,6 +84,36 @@ export class CatalogAttachmentStore {
       if(hash.digest('hex')!==a.sha256||!sameArchiveInode(before,after)||!sameArchiveInode(after,final)||before.mtimeMs!==after.mtimeMs)invalid()
       loc.validate()
     } finally {closeSync(fd)}
+  }
+  /** Range reads reuse a full checksum only while the private immutable file's identity and timestamps match. */
+  readRange(scope:ChunkScope,a:ExistingAttachment,offset:number,length:number,signal?:AbortSignal):Buffer {
+    this.valid(a)
+    if(!Number.isSafeInteger(offset)||offset<0||offset>a.size||!Number.isSafeInteger(length)||length<0||length>65536||offset+length>a.size)invalid()
+    const loc=this.location(scope,false),path=join(loc.dir,`${a.sha256}.bin`)
+    const named=privateArchiveFile(path,invalid)!
+    if(named.size!==a.size)invalid()
+    const key=JSON.stringify([scope.principal,scope.project,scope.source,a.sha256,a.size])
+    const matches=(cached:NonNullable<ReturnType<typeof this.verified.get>>,stat:Stats)=>cached.ino===BigInt(stat.ino)&&cached.dev===BigInt(stat.dev)&&cached.size===stat.size&&cached.mtimeMs===stat.mtimeMs&&cached.ctimeMs===stat.ctimeMs
+    let cached=this.verified.get(key)
+    if(!cached||!matches(cached,named)){
+      const checked=this.verifiedStat(scope,a)
+      if(checked===null)throw new Error('unsafe converted attachment')
+      cached={ino:BigInt(checked.ino),dev:BigInt(checked.dev),size:checked.size,mtimeMs:checked.mtimeMs,ctimeMs:checked.ctimeMs}
+      if(this.verified.size>=128)this.verified.delete(this.verified.keys().next().value!)
+      this.verified.set(key,cached)
+    }
+    signal?.throwIfAborted()
+    const fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW)
+    try{
+      const before=fstatSync(fd)
+      if(!matches(cached,before)||!sameArchiveInode(before,named))invalid()
+      const data=Buffer.alloc(length);let read=0
+      while(read<length){signal?.throwIfAborted();const count=readSync(fd,data,read,length-read,offset+read);if(!count)invalid();read+=count}
+      const after=fstatSync(fd),final=privateArchiveFile(path,invalid)!
+      if(!matches(cached,after)||!matches(cached,final)||!sameArchiveInode(after,final))invalid()
+      loc.validate();this.check(scope)
+      return data
+    }finally{closeSync(fd)}
   }
   async put(scope: ChunkScope, a: ExistingAttachment, source: AsyncIterable<Uint8Array>, signal?: AbortSignal): Promise<void> {
     this.valid(a)

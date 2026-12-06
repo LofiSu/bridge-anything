@@ -616,6 +616,29 @@ export class ArchiveCatalog {
   }catch(e){return bounded(e)}
   finally{try{db?.close()}catch{}}
  }
+ /** Resolve only an attachment belonging to a message in the current published head. */
+ async publishedAttachment(input:ChunkScope,conversation:string,message:string,index:number):Promise<{revision:number;attachment:ExistingAttachment}> {
+  let db:DatabaseSync|undefined
+  try{
+   const scope=this.scope(input);this.check(scope);string(conversation,4096);string(message,4096)
+   inputInteger(index,0,127)
+   const storage=this.storage(scope),loc=storage.location(false)
+   if(!loc)fail('record_not_found')
+   db=storage.open(loc,false);if(!db)fail('record_not_found')
+   db.exec('BEGIN')
+   const head=this.head(db),revision=head.revision
+   if(revision===null)fail('record_not_found')
+   const cRow=statement(db,`SELECT ${convColumns} FROM conversations WHERE rev=? AND id=?`).get(revision,conversation)
+   if(!cRow||readConv(cRow).state!=='complete')fail('record_not_found')
+   const mRow=statement(db,`SELECT ${msgColumns} FROM messages WHERE rev=? AND conv=? AND id=?`).get(revision,conversation,message)
+   if(!mRow)fail('record_not_found')
+   const attachment=readMsg(mRow).attachments[index]
+   if(!attachment)fail('record_not_found')
+   this.check(scope);loc.validate()
+   db.exec('COMMIT')
+   return {revision,attachment}
+  }catch(e){return bounded(e)}finally{try{db?.close()}catch{}}
+ }
  async query<Q extends Query>(input:ChunkScope,query:Q):Promise<Replies[Q['type']]> {
   let db:DatabaseSync|undefined
   try{

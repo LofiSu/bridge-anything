@@ -120,6 +120,39 @@ export class ExportV2Service {
     const resolved = this.configured(principal, project, source)
     return this.catalog.query(resolved.scope, query)
   }
+  /** Read a verified page of bytes from an attachment in the current published head. */
+  async attachment(principal:string,project:string,source:string,conversation:string,message:string,index:number,cursor?:string,maxDataBytes=32768,signal?:AbortSignal){
+    if(!Number.isSafeInteger(maxDataBytes)||maxDataBytes<1||maxDataBytes>32768)throw new Error('invalid attachment page size')
+    const scope=this.configured(principal,project,source).scope
+    const current=await this.catalog.publishedAttachment(scope,conversation,message,index)
+    const identity=createHash('sha256').update(JSON.stringify([principal,project,scope.source,conversation,message,index])).digest('hex')
+    const descriptor=createHash('sha256').update(JSON.stringify(current.attachment)).digest('hex')
+    let offset=0
+    if(cursor!==undefined){
+      try{
+        if(cursor.length>4096)throw new Error()
+        const value=JSON.parse(Buffer.from(cursor,'base64url').toString('utf8')) as {identity:unknown;revision:unknown;descriptor:unknown;offset:unknown}
+        if(value.identity!==identity||!Number.isSafeInteger(value.offset)||(value.offset as number)<1||(value.offset as number)>=current.attachment.size||Buffer.from(JSON.stringify(value)).toString('base64url')!==cursor)throw new Error()
+        if(value.revision!==current.revision||value.descriptor!==descriptor)throw new Error('stale attachment cursor')
+        offset=value.offset as number
+      }catch(error){if((error as Error).message==='stale attachment cursor')throw error;throw new Error('invalid attachment cursor')}
+    }
+    const end=Math.min(current.attachment.size,offset+maxDataBytes)
+    const data=this.attachments.readRange(scope,current.attachment,offset,end-offset,signal)
+    const after=await this.catalog.publishedAttachment(scope,conversation,message,index)
+    if(after.revision!==current.revision||createHash('sha256').update(JSON.stringify(after.attachment)).digest('hex')!==descriptor)throw new Error('stale attachment cursor')
+    return {revision:current.revision,sha256:current.attachment.sha256,size:current.attachment.size,offset,data:data.toString('base64'),nextCursor:end<current.attachment.size?Buffer.from(JSON.stringify({identity,revision:current.revision,descriptor,offset:end})).toString('base64url'):null}
+  }
+  /** CLI full-file download: verify all bytes before returning anything to stdout. */
+  async attachmentBytes(principal:string,project:string,source:string,conversation:string,message:string,index:number,signal?:AbortSignal):Promise<Buffer>{
+    const scope=this.configured(principal,project,source).scope
+    const current=await this.catalog.publishedAttachment(scope,conversation,message,index)
+    const parts:Buffer[]=[]
+    for await(const part of this.attachments.read(scope,current.attachment,signal))parts.push(Buffer.from(part))
+    const after=await this.catalog.publishedAttachment(scope,conversation,message,index)
+    if(after.revision!==current.revision||JSON.stringify(after.attachment)!==JSON.stringify(current.attachment))throw new Error('stale attachment cursor')
+    return Buffer.concat(parts,current.attachment.size)
+  }
   async control(principal: string, project: string, source: string, type: 'cancel'|'resume-token', job: string) {
     const resolved = this.configured(principal, project, source)
     return this.catalog.command(resolved.scope, { type, job })

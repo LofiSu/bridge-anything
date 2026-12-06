@@ -1,15 +1,21 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { execFile } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { ExportService } from '../src/archive/export.ts'
 import { ExportV2Service } from '../src/archive/export-v2.ts'
 import { ArchiveStore } from '../src/archive/store.ts'
 import { ChunkStoreError } from '../src/archive/chunk-store.ts'
 
 const hash=(value:string|Uint8Array)=>createHash('sha256').update(value).digest('hex')
+const run=promisify(execFile),cli=fileURLToPath(new URL('../src/cli.ts',import.meta.url))
 function fixture(){
  const root=mkdtempSync(join(tmpdir(),'bridge-v1-conversion-')),archive=join(root,'archive'),history=join(root,'history')
  mkdirSync(archive,{mode:0o700});chmodSync(archive,0o700);mkdirSync(history)
@@ -51,6 +57,16 @@ test('explicit v1 conversion keeps original bytes, imports known and unknown mem
   assert.deepEqual(known.items.map(x=>[x.id,x.inLatestSource]),[['m2',true],['m1',false]])
   assert.equal(known.items[1]!.attachments[0]!.sha256,sha)
   assert.equal(reopened.attachments.verify({principal:'reader',project:'demo',source:f.source},known.items[1]!.attachments[0]!),true)
+  let next:string|undefined,download=Buffer.alloc(0)
+  do{
+   const part=await reopened.attachment('reader','demo','pi','c1','m1',0,next,5)
+   download=Buffer.concat([download,Buffer.from(part.data,'base64')]);next=part.nextCursor??undefined
+  }while(next)
+  assert.deepEqual(download,media)
+  await assert.rejects(reopened.attachment('reader','demo','pi','c1','m2',0),/record_not_found/)
+  await assert.rejects(reopened.attachment('reader','demo','pi','c2','m1',0),/record_not_found/)
+  await assert.rejects(reopened.attachment('outsider','demo','pi','c1','m1',0),/forbidden/)
+  await assert.rejects(reopened.attachment('reader','demo','pi','c1','m1',0,'bad'),/invalid attachment cursor/)
   rmSync(join(mediaDir,`${sha}.bin`))
   assert.equal(reopened.attachments.verify({principal:'reader',project:'demo',source:f.source},known.items[1]!.attachments[0]!),true)
   const unknown=await reopened.query('reader','demo','pi',{type:'records',conversation:'c2'})
@@ -79,6 +95,34 @@ test('missing legacy attachment becomes a partial fact and never a published des
   const facts=await f.v2.query('owner','demo','pi',{type:'facts',job:result.status.job,kind:'failure'})
   assert.equal(facts.items[0]!.code,'legacy_attachment_unavailable')
  }finally{f.close()}
+})
+
+test('published attachment pages are available through CLI and stdio MCP with owner authorization',async()=>{
+ const f=fixture(),client=new Client({name:'attachment-test',version:'1'})
+ try{
+  const bytes=Buffer.from('a published attachment'),sha=hash(bytes)
+  f.store.save('owner','demo',f.source,{id:'c',title:'media',messages:[{id:'m',role:'user',timestamp:null,content:'media',attachments:[{id:'a',fileName:'a'.repeat(4096),path:`attachments/${sha}.bin`,size:bytes.length,sha256:sha}]}]})
+  const mediaDir=join(f.archive,hash('demo'),hash(f.source),'attachments')
+  mkdirSync(mediaDir,{mode:0o700});writeFileSync(join(mediaDir,`${sha}.bin`),bytes,{mode:0o600})
+  await f.v2.convert('owner','demo','pi')
+  const config=join(f.root,'bridge.json')
+  writeFileSync(config,JSON.stringify({database:'bridge.sqlite',grants:f.grants,archive:{root:'archive',sources:{pi:{project:'demo',kind:'pi',root:'history'}}}}))
+  const args={project:'demo',source:'pi',conversation:'c',message:'m',index:0,maxDataBytes:5}
+  const first=JSON.parse((await run(process.execPath,[cli,'call',config,'owner','archive_v2_attachment',JSON.stringify(args)])).stdout) as {data:string;nextCursor:string}
+  assert.equal(Buffer.from(first.data,'base64').toString(),'a pub')
+  assert.ok(first.nextCursor.length<4096)
+  const full=await run(process.execPath,[cli,'attachment-download',config,'owner',JSON.stringify({project:'demo',source:'pi',conversation:'c',message:'m',index:0})],{encoding:'buffer'})
+  assert.deepEqual(full.stdout,bytes)
+  await assert.rejects(run(process.execPath,[cli,'attachment-download',config,'outsider',JSON.stringify({project:'demo',source:'pi',conversation:'c',message:'m',index:0})],{encoding:'buffer'}),/forbidden/)
+  await client.connect(new StdioClientTransport({command:process.execPath,args:[cli,'mcp',config,'owner'],stderr:'pipe'}))
+  const second=await client.callTool({name:'archive_v2_attachment',arguments:{...args,cursor:first.nextCursor}})
+  assert.equal(Buffer.from((second.structuredContent as {data:string}).data,'base64').toString(),'lishe')
+  await assert.rejects(run(process.execPath,[cli,'call',config,'outsider','archive_v2_attachment',JSON.stringify(args)]),/forbidden/)
+  assert.equal(Buffer.from((await f.v2.attachment('owner','demo','pi','c','m',0)).data,'base64').toString(),bytes.toString())
+  assert.equal(Buffer.from((await f.v2.attachment('owner','demo','pi','c','m',0)).data,'base64').toString(),bytes.toString())
+  writeFileSync(join(f.archive,hash('demo'),hash(f.source),'v2','attachments',`${sha}.bin`),'tampered',{mode:0o600})
+  await assert.rejects(f.v2.attachment('owner','demo','pi','c','m',0),/unsafe converted attachment/)
+ }finally{await client.close();f.close()}
 })
 
 test('conversion preserves explicit empty and sparse latest-source membership across finalization batches',async()=>{
