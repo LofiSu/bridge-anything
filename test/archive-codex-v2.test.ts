@@ -1,4 +1,5 @@
-import {mkdtempSync,mkdirSync,realpathSync,rmSync,writeFileSync} from 'node:fs'
+import {createHash} from 'node:crypto'
+import {mkdtempSync,mkdirSync,readFileSync,realpathSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {afterEach,it} from 'node:test'
@@ -13,18 +14,26 @@ function fixture(){
  const root=realpathSync(mkdtempSync(join(tmpdir(),'codex-v2-')));roots.push(root)
  const day=join(root,'2026','12','07');mkdirSync(day,{recursive:true,mode:0o700})
  const path=join(day,'rollout-2026-12-07T00:00:00-11111111-1111-4111-8111-111111111111.jsonl')
+ const image=Buffer.from('inline image bytes'),audio=Buffer.from('inline audio bytes')
  const rows=[
   {timestamp:'2026-12-07T00:00:00Z',type:'session_meta',payload:{id:'11111111-1111-4111-8111-111111111111',cwd:'/project'}},
   {timestamp:'2026-12-07T00:00:01Z',type:'event_msg',payload:{type:'user_message',message:'Question'}},
-  {timestamp:'2026-12-07T00:00:02Z',type:'response_item',payload:{type:'message',role:'assistant',content:[{type:'output_text',text:'Answer'}]}},
+  {timestamp:'2026-12-07T00:00:02Z',type:'response_item',payload:{type:'message',role:'assistant',content:[{type:'output_text',text:'Answer'},
+   {type:'input_image',image_url:`data:image/png;base64,${image.toString('base64')}`},
+   {type:'input_audio',audio_url:`data:audio/wav;base64,${audio.toString('base64')}`},
+   {type:'input_image',file_id:'external-image'}]}},
   {timestamp:'2026-12-07T00:00:03Z',type:'event_msg',payload:{type:'token_count',info:{total_token_usage:{total_tokens:12}}}},
   {timestamp:'2026-12-07T00:00:04Z',type:'response_item',payload:{type:'function_call',name:'shell',arguments:JSON.stringify({api_key:'must-not-archive',command:'pwd'})}},
+  {timestamp:'2026-12-07T00:00:05Z',type:'response_item',payload:{type:'function_call_output',output:[
+   {type:'input_image',image_url:`data:image/png;base64,${image.toString('base64')}`},{type:'input_audio',file_id:'external-audio'}]}},
+  {timestamp:'2026-12-07T00:00:06Z',type:'response_item',payload:{type:'custom_tool_call_output',output:[
+   {type:'input_audio',audio_url:`data:audio/wav;base64,${audio.toString('base64')}`},{type:'input_image',image_url:'https://example.invalid/signed-image'}]}},
  ]
  writeFileSync(path,rows.map(row=>JSON.stringify(row)).join('\n')+'\n')
  const archive=realpathSync(mkdtempSync(join(tmpdir(),'codex-v2-archive-')));roots.push(archive)
  const grants={owner:['demo'],reader:['demo'],outsider:[]}
  const legacy=new ExportService(archive,grants,{codex:{project:'demo',kind:'codex',root}})
- return {root,day,path,v2:new ExportV2Service(archive,legacy,grants)}
+ return {root,day,path,image,audio,legacy,v2:new ExportV2Service(archive,legacy,grants)}
 }
 it('publishes Codex physical rollout events and text through the v2 catalog',async()=>{
  const f=fixture();assert.equal(f.v2.sources('owner','demo').sources[0]?.kind,'codex')
@@ -32,11 +41,18 @@ it('publishes Codex physical rollout events and text through the v2 catalog',asy
  const listed=await f.v2.query('reader','demo','codex',{type:'list'});assert.equal(listed.items.length,1)
  const conversation=listed.items[0]!.id
  const records=await f.v2.query('reader','demo','codex',{type:'records',conversation})
- assert.deepEqual(records.items.map(item=>item.role),['session_meta','user','assistant','event_msg','response_item'])
+ assert.deepEqual(records.items.map(item=>item.role),['session_meta','user','assistant','event_msg','response_item','response_item','response_item'])
+ assert.deepEqual(records.items[2]?.attachments.map(item=>item.sha256),[f.image,f.audio].map(value=>createHash('sha256').update(value).digest('hex')))
+ const readerScope={principal:'reader',project:'demo',source:f.legacy.configuredSource('reader','demo','codex').key}
+ assert.ok(records.items[2]?.attachments.every(item=>f.v2.attachments.verify(readerScope,item)))
+ assert.equal(records.items[5]?.attachments[0]?.sha256,createHash('sha256').update(f.image).digest('hex'))
+ assert.equal(records.items[6]?.attachments[0]?.sha256,createHash('sha256').update(f.audio).digest('hex'))
  const content=await f.v2.query('reader','demo','codex',{type:'text',conversation,message:'line:3'});assert.equal(content.content,'Answer')
  const raw=await f.v2.query('reader','demo','codex',{type:'raw',conversation,message:'line:4'});assert.match(Buffer.from(raw.data,'base64').toString(),/total_tokens/)
+ const mediaRaw=await f.v2.query('reader','demo','codex',{type:'raw',conversation,message:'line:3'});assert.doesNotMatch(Buffer.from(mediaRaw.data,'base64').toString(),/aW5saW5lIGltYWdlIGJ5dGVz|aW5saW5lIGF1ZGlvIGJ5dGVz/)
+ const toolMediaRaw=await f.v2.query('reader','demo','codex',{type:'raw',conversation,message:'line:6'});assert.doesNotMatch(Buffer.from(toolMediaRaw.data,'base64').toString(),/aW5saW5lIGltYWdlIGJ5dGVz/)
  const toolRaw=await f.v2.query('reader','demo','codex',{type:'raw',conversation,message:'line:5'});assert.doesNotMatch(Buffer.from(toolRaw.data,'base64').toString(),/must-not-archive/)
- const facts=await f.v2.query('owner','demo','codex',{type:'facts',job:result.status.job,kind:'missing'});assert.equal(facts.items[0]?.code,'codex_rollout_media_not_copied')
+ const facts=await f.v2.query('owner','demo','codex',{type:'facts',job:result.status.job,kind:'missing'});assert.equal(facts.items[0]?.code,'codex_external_media_not_copied')
  await assert.rejects(f.v2.query('outsider','demo','codex',{type:'list'}),/forbidden/)
 })
 it('rejects a changed source during paged resume',async()=>{
@@ -64,4 +80,42 @@ it('reports malformed identifiers and text as file failures',async()=>{
  const next=await f.v2.run('owner','demo','codex')
  const later=await f.v2.query('owner','demo','codex',{type:'facts',job:next.status.job,kind:'failure'})
  assert.equal(later.items[0]?.code,'invalid_codex_rollout')
+})
+it('rejects malformed inline data before publishing any media',async()=>{
+ const f=fixture(),lines=readFileSync(f.path,'utf8').trimEnd().split('\n')
+ const row=JSON.parse(lines[2]!) as {payload:{content:Array<Record<string,unknown>>}}
+ row.payload.content[1]!.image_url='data:image/png;base64,not-valid!'
+ lines[2]=JSON.stringify(row);writeFileSync(f.path,lines.join('\n')+'\n')
+ const done=await f.v2.run('owner','demo','codex')
+ const facts=await f.v2.query('owner','demo','codex',{type:'facts',job:done.status.job,kind:'failure'})
+ assert.equal(facts.items[0]?.code,'invalid_codex_rollout')
+ const scope={principal:'owner',project:'demo',source:f.legacy.configuredSource('owner','demo','codex').key}
+ assert.equal(f.v2.attachments.verify(scope,{id:'line:3:media:0',fileName:'media-0.png',sha256:createHash('sha256').update(f.image).digest('hex'),size:f.image.length}),false)
+})
+it('scrubs nonstring media URLs and declines mismatched media types',async()=>{
+ const f=fixture(),lines=readFileSync(f.path,'utf8').trimEnd().split('\n')
+ const row=JSON.parse(lines[2]!) as {payload:{content:Array<Record<string,unknown>>}}
+ row.payload.content[1]!.image_url={url:'https://example.invalid/?token=must-not-archive'}
+ row.payload.content[2]!.audio_url=`data:image/png;base64,${f.image.toString('base64')}`
+ lines[2]=JSON.stringify(row);writeFileSync(f.path,lines.join('\n')+'\n')
+ const done=await f.v2.run('owner','demo','codex')
+ const listed=await f.v2.query('owner','demo','codex',{type:'list'})
+ const raw=await f.v2.query('owner','demo','codex',{type:'raw',conversation:listed.items[0]!.id,message:'line:3'})
+ assert.doesNotMatch(Buffer.from(raw.data,'base64').toString(),/must-not-archive/)
+ const records=await f.v2.query('owner','demo','codex',{type:'records',conversation:listed.items[0]!.id})
+ assert.equal(records.items[2]?.attachments.length,0)
+ const facts=await f.v2.query('owner','demo','codex',{type:'facts',job:done.status.job,kind:'missing'})
+ assert.equal(facts.items[0]?.code,'codex_external_media_not_copied')
+})
+it('extracts media from JSON encoded structured tool output',async()=>{
+ const f=fixture(),lines=readFileSync(f.path,'utf8').trimEnd().split('\n')
+ const row=JSON.parse(lines[5]!) as {payload:{output:unknown}}
+ row.payload.output=JSON.stringify([{type:'input_image',image_url:`data:image/png;base64,${f.image.toString('base64')}`}])
+ lines[5]=JSON.stringify(row);writeFileSync(f.path,lines.join('\n')+'\n')
+ await f.v2.run('owner','demo','codex')
+ const listed=await f.v2.query('owner','demo','codex',{type:'list'})
+ const records=await f.v2.query('owner','demo','codex',{type:'records',conversation:listed.items[0]!.id})
+ assert.equal(records.items[5]?.attachments[0]?.sha256,createHash('sha256').update(f.image).digest('hex'))
+ const raw=await f.v2.query('owner','demo','codex',{type:'raw',conversation:listed.items[0]!.id,message:'line:6'})
+ assert.doesNotMatch(Buffer.from(raw.data,'base64').toString(),/aW5saW5lIGltYWdlIGJ5dGVz/)
 })

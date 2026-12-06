@@ -98,7 +98,7 @@ export class ExportV2Service {
         source.kind==='claude'?({id:source.id,kind:'claude',format:'claude-code-physical-jsonl',verification:'pinned-official-sdk-schema-synthetic-fixture',
           history:true,raw:'physical-rows-normalized-credential-filtered',attachments:'inline-base64-only',maxFileBytes:32*1024*1024}):
         source.kind==='codex'?({id:source.id,kind:'codex',format:'codex-rollout-physical-jsonl',verification:'pinned-first-party-schema-synthetic-fixture',
-          history:true,raw:'physical-rows-normalized-credential-filtered',attachments:false,maxFileBytes:32*1024*1024}):
+          history:true,raw:'physical-rows-normalized-credential-filtered',attachments:'inline-data-url-only',maxFileBytes:32*1024*1024}):
         ({id:source.id,kind:source.kind,format:source.kind==='cline-sdk'?'cline-sdk-v1':'cline-classic-json',verification:'native-format-fixture',
           history:true,raw:'normalized-credential-filtered',attachments:true,maxFileBytes:8*1024*1024}))
       .sort((a,b)=>a.id.localeCompare(b.id))
@@ -562,11 +562,11 @@ export class ExportV2Service {
       else throw new Error('invalid Codex checkpoint')
       if(!Number.isSafeInteger(start)||start<0||start>inventory.files.length)throw new Error('invalid Codex checkpoint')
     }else{
-      receipt=await this.catalog.command(scope,{type:'begin',sourceFingerprint:inventory.fingerprint,adapterVersion:codexAdapterVersion,startPosition:'0',manifest:{history:true,raw:true,attachments:false}},{signal})
+      receipt=await this.catalog.command(scope,{type:'begin',sourceFingerprint:inventory.fingerprint,adapterVersion:codexAdapterVersion,startPosition:'0',manifest:{history:true,raw:true,attachments:true}},{signal})
       if(receipt.state==='preparing')receipt=(await this.catalog.command(scope,{type:'resume',job:receipt.job,token:receipt.resume!,sourceFingerprint:inventory.fingerprint,adapterVersion:codexAdapterVersion},{signal})).status
     }
     const end=Math.min(inventory.files.length,start+limit)
-    if(start<end||(!inventory.files.length&&receipt.checkpoint===0))receipt=await this.catalog.stage(scope,receipt.job,codexRecords(inventory,start,end,scope,this.chunks,signal),{signal})
+    if(start<end||(!inventory.files.length&&receipt.checkpoint===0))receipt=await this.catalog.stage(scope,receipt.job,codexRecords(inventory,start,end,scope,this.chunks,this.attachments,signal),{signal})
     if(end===inventory.files.length){
       if(codexInventory(root,signal).fingerprint!==inventory.fingerprint)throw new Error('Codex source changed during export')
       if(!receipt.checkpoint)throw new Error('Codex inventory has no checkpoint')
