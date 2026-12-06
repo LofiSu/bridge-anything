@@ -4,7 +4,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {afterEach,it} from 'node:test'
 import assert from 'node:assert/strict'
-import {readVibeUnifiedGeneration,readVibeUnifiedLog} from '../src/archive/vibe-unified-snapshot.ts'
+import {readVibeUnifiedGeneration,readVibeUnifiedLog,vibeUnifiedLayout} from '../src/archive/vibe-unified-snapshot.ts'
 import {ExportService} from '../src/archive/export.ts'
 import {ExportV2Service} from '../src/archive/export-v2.ts'
 
@@ -207,6 +207,21 @@ it('reports a torn log line while preserving committed history',()=>{
  const snapshot=readVibeUnifiedLog(session)
  assert.deepEqual(snapshot.entries.map(entry=>entry.id),['m1','m2'])
  assert.equal(snapshot.unreadableLogLines,1)
+})
+
+it('reports malformed JSON in a torn log line',()=>{
+ const {session,logs}=logFixture(),path=join(logs,`0000000000000001-${'a'.repeat(32)}.jsonl`)
+ writeFileSync(path,readFileSync(path,'utf8')+'{"sequence":4,}\n')
+ const snapshot=readVibeUnifiedLog(session)
+ assert.deepEqual(snapshot.entries.map(entry=>entry.id),['m1','m2'])
+ assert.equal(snapshot.unreadableLogLines,1)
+})
+
+it('rejects an explicit unknown Unified layout',()=>{
+ const {session}=fixture(),path=join(session,'CURRENT')
+ const pointer=JSON.parse(readFileSync(path,'utf8')) as Record<string,unknown>
+ writeFileSync(path,JSON.stringify({...pointer,layout:'future'})+'\n')
+ assert.throws(()=>vibeUnifiedLayout(session),/unsupported.*layout/)
 })
 
 it('bounds malformed log line scanning without retaining a line array',()=>{

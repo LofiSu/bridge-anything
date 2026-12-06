@@ -159,7 +159,8 @@ export function readVibeUnifiedLog(sessionDir:string):VibeUnifiedSnapshot{
  let expected:number|null=null,checkpoint:ObjectValue|null=null,unreadableLogLines=0
  for(let end=completeEnd-1;end>=0;){const preceding=end===0?-1:logBytes.lastIndexOf(10,end-1),begin=preceding+1
   if(end-begin>16*1024*1024)throw new Error('Vibe Unified log line too large')
-  const record=journalRecord(logBytes.subarray(begin,end))
+  let record:ObjectValue|null
+  try{record=journalRecord(logBytes.subarray(begin,end))}catch{record=null}
   if(record===null){unreadableLogLines++;end=preceding;continue}
   const number=sequence(record.sequence)
   if(expected!==null&&number!==expected-1)throw new Error('Vibe Unified log sequence gap')
@@ -205,5 +206,7 @@ export function readVibeUnifiedLog(sessionDir:string):VibeUnifiedSnapshot{
 export function vibeUnifiedLayout(sessionDir:string):'generation'|'log'{
  privateDirectory(sessionDir)
  const current=jsonDocument(readFile(sessionDir,'CURRENT'))
- return current.layout==='log'?'log':'generation'
+ if(current.layout==='log')return 'log'
+ if(current.layout===undefined)return 'generation'
+ throw new Error('unsupported Vibe Unified store layout')
 }
