@@ -4,11 +4,13 @@ import {join,parse,resolve,sep} from 'node:path'
 import {parseJsonStream} from './json-stream.ts'
 import {clean} from './store.ts'
 import {ChunkStoreError,type ArchiveChunkStore,type ChunkScope} from './chunk-store.ts'
-import type {RecordInput} from './catalog-types.ts'
+import {CatalogAttachmentStore} from './catalog-attachments.ts'
+import type {ExistingAttachment,RecordInput} from './catalog-types.ts'
 
 const hash=(value:Uint8Array|string)=>createHash('sha256').update(value).digest('hex')
 const maxFile=32*1024*1024,maxTotal=64*1024*1024,maxFiles=256,maxEntries=8192,maxLines=20000
-export const codexAdapterVersion='codex-rollout-jsonl-1'
+const maxMedia=8*1024*1024,maxMediaCount=128
+export const codexAdapterVersion='codex-rollout-jsonl-2'
 type Entry={relative:string;size:number;identity:string;digest:string}
 export type CodexInventory={root:string;files:readonly Entry[];fingerprint:string}
 type Row=Record<string,unknown>
@@ -68,6 +70,7 @@ function depth(value:unknown){const stack=[{value,level:0}];let nodes=0
 function scrub(value:unknown):unknown{
  if(Array.isArray(value))return value.map(scrub)
  if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([key,item])=>{
+  if(key==='image_url'&&(value as Row).type==='input_image'||key==='audio_url'&&(value as Row).type==='input_audio')return [key,'[MEDIA REFERENCE]']
   if(['input','arguments','args','output','result'].includes(key)&&typeof item==='string'){
    try{const parsed=JSON.parse(item) as unknown;depth(parsed);return [key,parsed&&typeof parsed==='object'?clean(scrub(parsed)):'[REDACTED OPAQUE TOOL VALUE]']}
    catch{return [key,'[REDACTED OPAQUE TOOL VALUE]']}
@@ -79,18 +82,49 @@ function scrub(value:unknown):unknown{
 function content(value:unknown):string{if(typeof value==='string')return value;if(!Array.isArray(value))return ''
  return value.map(item=>{const part=object(item);return ['input_text','output_text','text'].includes(String(part.type))&&typeof part.text==='string'?part.text:''}).filter(Boolean).join('\n')
 }
-type Parsed={line:number;role:string;text:string;timestamp:string|null;raw:unknown}
+type Media={id:string;fileName:string;data:Buffer}
+const imageTypes:Readonly<Record<string,string>>={'image/png':'png','image/jpeg':'jpg','image/webp':'webp','image/gif':'gif'}
+const audioTypes:Readonly<Record<string,string>>={'audio/wav':'wav','audio/x-wav':'wav','audio/mpeg':'mp3','audio/ogg':'ogg','audio/webm':'webm'}
+function media(value:unknown,line:number){const found:Media[]=[];let missing=false
+ if(typeof value==='string'){
+  try{const decoded=JSON.parse(value) as unknown;depth(decoded)
+   if(Array.isArray(decoded))return media(decoded,line)
+  }catch{/* Opaque tool output may contain a media reference. */}
+  return {found,missing:/image_url|audio_url|file_id|data:/i.test(value)}
+ }
+ if(!Array.isArray(value))return {found,missing}
+ for(const entry of value){const part=object(entry)
+  if(part.type!=='input_image'&&part.type!=='input_audio')continue
+  const url=part.type==='input_image'?part.image_url:part.audio_url
+  if(typeof url!=='string'){missing=true;continue}
+  const match=/^data:([a-z0-9.+-]+\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=]*)$/i.exec(url)
+  if(!match){if(url.startsWith('data:'))throw new Error('invalid Codex media');missing=true;continue}
+  const allowed=part.type==='input_image'?imageTypes:audioTypes,extension=allowed[match[1]!.toLowerCase()]
+  if(!extension){missing=true;continue}
+  const encoded=match[2]!
+  if(encoded.length>Math.ceil(maxMedia*4/3)+4||!/^([A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded))throw new Error('invalid Codex media')
+  const data=Buffer.from(encoded,'base64')
+  if(!data.length||data.length>maxMedia||data.toString('base64')!==encoded||found.length>=maxMediaCount)throw new Error('invalid Codex media')
+  found.push({id:`line:${line}:media:${found.length}`,fileName:`media-${found.length}.${extension}`,data})
+ }
+ return {found,missing}
+}
+type Parsed={line:number;role:string;text:string;timestamp:string|null;raw:unknown;media:Media[];missing:boolean}
 function parsed(data:Buffer){const text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(data),lines=text.split('\n')
  if(lines.length-1>maxLines||lines.at(-1)!=='')throw new Error('invalid Codex JSONL framing')
- const rows:Parsed[]=[];let sessionId:string|undefined
+ const rows:Parsed[]=[];let sessionId:string|undefined,mediaCount=0
  for(let i=0;i<lines.length-1;i++){const row=object(JSON.parse(lines[i]!) as unknown);depth(row)
   if(row.type==='session_meta'){const payload=object(row.payload);if(typeof payload.id!=='string'||!payload.id||payload.id.length>256||payload.id.includes('\0')||!validUtf8(payload.id)||sessionId&&sessionId!==payload.id)throw new Error('mixed Codex session IDs');sessionId=payload.id}
   const payload=row.payload&&typeof row.payload==='object'&&!Array.isArray(row.payload)?row.payload as Row:{}
   const role=row.type==='response_item'&&payload.type==='message'&&typeof payload.role==='string'?payload.role:row.type==='event_msg'&&payload.type==='user_message'?'user':String(row.type??'event')
   const body=row.type==='response_item'&&payload.type==='message'?content(payload.content):row.type==='event_msg'&&payload.type==='user_message'&&typeof payload.message==='string'?payload.message:''
+  const mediaInput=row.type==='response_item'&&payload.type==='message'?payload.content:
+   row.type==='response_item'&&['function_call_output','custom_tool_call_output'].includes(String(payload.type))?payload.output:undefined
+  const embedded=media(mediaInput,i+1)
+  mediaCount+=embedded.found.length;if(mediaCount>maxMediaCount)throw new Error('Codex media count limit')
   if(!role||role.length>256||role.includes('\0')||!validUtf8(role)||!validUtf8(body)||Buffer.byteLength(body)>1024*1024)throw new Error('invalid Codex projection')
   const ms=typeof row.timestamp==='string'?Date.parse(row.timestamp):NaN
-  rows.push({line:i+1,role,text:body,timestamp:Number.isFinite(ms)?new Date(ms).toISOString():null,raw:clean(scrub(row))})
+  rows.push({line:i+1,role,text:body,timestamp:Number.isFinite(ms)?new Date(ms).toISOString():null,raw:clean(scrub(row)),media:embedded.found,missing:embedded.missing})
  }
  if(!rows.length||!sessionId)throw new Error('Codex session metadata unavailable')
  return {rows,sessionId}
@@ -98,20 +132,23 @@ function parsed(data:Buffer){const text=new TextDecoder('utf-8',{fatal:true,igno
 async function* bytes(value:Uint8Array){for(let i=0;i<value.length;i+=65536)yield value.subarray(i,i+65536)}
 async function* textBytes(value:string){for(let i=0;i<value.length;i+=16384)yield value.slice(i,i+16384)}
 async function raw(chunks:ArchiveChunkStore,scope:ChunkScope,value:unknown,signal?:AbortSignal){return (await chunks.putRaw(scope,parseJsonStream(bytes(Buffer.from(JSON.stringify(value))),{signal}),{signal})).id}
-export async function* codexRecords(inventory:CodexInventory,start:number,end:number,scope:ChunkScope,chunks:ArchiveChunkStore,signal?:AbortSignal):AsyncGenerator<RecordInput>{
+export async function* codexRecords(inventory:CodexInventory,start:number,end:number,scope:ChunkScope,chunks:ArchiveChunkStore,attachments:CatalogAttachmentStore,signal?:AbortSignal):AsyncGenerator<RecordInput>{
  for(let i=start;i<end;i++){signal?.throwIfAborted();const file=inventory.files[i]!
   const data=read(inventory.root,file);let result:ReturnType<typeof parsed>
   try{result=parsed(data)}catch(error){if(signal?.aborted)throw error
    yield {type:'failure',code:'invalid_codex_rollout',record:file.relative};yield {type:'checkpoint',position:String(i+1),sourceFingerprint:inventory.fingerprint,inventoryComplete:i+1===inventory.files.length};continue}
   const conversation=hash(file.relative),title=result.rows.find(row=>row.role==='user'&&row.text.trim())?.text.trim().slice(0,256)??result.sessionId
-  let conversationRaw:string,sealed:{content:string;raw:string}[]
+  let conversationRaw:string,sealed:{content:string;raw:string;attachments:ExistingAttachment[]}[]
   try{conversationRaw=await raw(chunks,scope,clean({format:'codex-rollout-jsonl',source:file.relative,nativeSessionId:result.sessionId,originalBytesRetained:false}),signal);sealed=[]
-   for(const row of result.rows){signal?.throwIfAborted();sealed.push({content:(await chunks.putText(scope,textBytes(row.text),{signal})).id,raw:await raw(chunks,scope,row.raw,signal)})}
+   for(const row of result.rows){signal?.throwIfAborted();sealed.push({content:(await chunks.putText(scope,textBytes(row.text),{signal})).id,raw:await raw(chunks,scope,row.raw,signal),attachments:[]})}
+   for(const [index,row] of result.rows.entries())for(const item of row.media){signal?.throwIfAborted()
+    const descriptor={id:item.id,fileName:item.fileName,sha256:hash(item.data),size:item.data.length}
+    await attachments.put(scope,descriptor,bytes(item.data),signal);sealed[index]!.attachments.push(descriptor)}
   }catch(error){if(!(error instanceof ChunkStoreError)||!['invalid_json','invalid_input','budget_exceeded'].includes(error.code))throw error
    yield {type:'failure',code:'invalid_codex_raw',record:file.relative};yield {type:'checkpoint',position:String(i+1),sourceFingerprint:inventory.fingerprint,inventoryComplete:i+1===inventory.files.length};continue}
   yield {type:'conversation',id:conversation,title,raw:conversationRaw}
-  for(const [index,row] of result.rows.entries())yield {type:'message',conversation,id:`line:${row.line}`,role:row.role,timestamp:row.timestamp,content:sealed[index]!.content,raw:sealed[index]!.raw}
-  yield {type:'missing',capability:'attachments',code:'codex_rollout_media_not_copied'}
+  for(const [index,row] of result.rows.entries())yield {type:'message',conversation,id:`line:${row.line}`,role:row.role,timestamp:row.timestamp,content:sealed[index]!.content,raw:sealed[index]!.raw,attachments:sealed[index]!.attachments}
+  if(result.rows.some(row=>row.missing))yield {type:'missing',capability:'attachments',code:'codex_external_media_not_copied'}
   yield {type:'conversation-end',id:conversation,semantics:'snapshot-retain'}
   yield {type:'checkpoint',position:String(i+1),sourceFingerprint:inventory.fingerprint,inventoryComplete:i+1===inventory.files.length}
  }
