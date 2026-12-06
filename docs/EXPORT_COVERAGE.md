@@ -81,8 +81,17 @@ underlying v1 archive remains capped at 64 MiB. A synthetic 8,099,982-unit
 legacy archive converted and its nine message hashes were read over 252 pages
 under a 96 MiB V8 heap cap. This is validated legacy-file conversion, not proof
 that original source bytes or live native attachments were captured. The v2
-attachment bytes are stored offline; a bounded membership-based attachment
-download tool remains future work.
+attachment bytes are stored offline. `archive_v2_attachment` reads base64 pages
+of an attachment only after checking its conversation and message membership in
+the current published revision. The owner, source, revision, descriptor and
+offset are bound to a compact page cursor. The first page in a service process
+verifies the full SHA-256; subsequent pages read only the requested range while
+the private file's inode, size and timestamps remain unchanged. A new CLI
+process verifies again, so many separate CLI page calls still repeat disk I/O.
+For a complete CLI download, `attachment-download <config> <principal>
+<json-request> > file` verifies the whole published attachment before writing
+its raw bytes to stdout in one process. The request names project, source,
+conversation, message and attachment index; it cannot name an archive path.
 
 Default v2 cutover, larger streaming Pi files, original
 JSON byte provenance and the remaining platform sources remain work under the

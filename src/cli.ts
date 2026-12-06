@@ -110,12 +110,13 @@ const configSchema = z.object({
 async function main(args: string[]): Promise<void> {
   const [command, configPath, principal, ...rest] = args
   if (command === '--help' || command === undefined) {
-    console.log('Usage: bridge-anything mcp <config.json> <principal> | tools <config.json> <principal> | call <config.json> <principal> <tool> [json|-] | worker <config.json> [--once] | serve <config.json> | telegram <config.json> [--once] | audit <config.json> [after-sequence] | magpie-plan <config.json> <agent=principal>...')
+    console.log('Usage: bridge-anything mcp <config.json> <principal> | tools <config.json> <principal> | call <config.json> <principal> <tool> [json|-] | attachment-download <config.json> <principal> <json> > file | worker <config.json> [--once] | serve <config.json> | telegram <config.json> [--once] | audit <config.json> [after-sequence] | magpie-plan <config.json> <agent=principal>...')
     return
   }
   const isMcp = command === 'mcp' && !!principal
   const isTools = command === 'tools' && !!principal
   const isCall = command === 'call' && !!principal && rest.length >= 1 && rest.length <= 2
+  const isDownload = command === 'attachment-download' && !!principal && rest.length === 1
   const isWorker = command === 'worker' && (!principal || principal === '--once')
   const isHttp = command === 'serve' && principal === undefined
   const isTelegram = command === 'telegram' && (!principal || principal === '--once')
@@ -128,10 +129,10 @@ async function main(args: string[]): Promise<void> {
     console.log(JSON.stringify(plan, null, 2))
     return
   }
-  if ((!isMcp && !isTools && !isCall && !isWorker && !isHttp && !isTelegram && !isAudit) || !configPath || (!isCall && rest.length)) throw new Error('invalid arguments; use --help')
+  if ((!isMcp && !isTools && !isCall && !isDownload && !isWorker && !isHttp && !isTelegram && !isAudit) || !configPath || (!isCall && !isDownload && rest.length)) throw new Error('invalid arguments; use --help')
 
   const config = configSchema.parse(JSON.parse(readFileSync(configPath, 'utf8')))
-  if ((isMcp || isTools || isCall) && !Object.hasOwn(config.grants, principal)) throw new Error('unknown configured identity')
+  if ((isMcp || isTools || isCall || isDownload) && !Object.hasOwn(config.grants, principal)) throw new Error('unknown configured identity')
   const base = dirname(configPath)
   const commands = new Map(Object.entries(config.commands).map(([id, entry]) => {
     const env: Record<string, string> = Object.create(null)
@@ -145,7 +146,7 @@ async function main(args: string[]): Promise<void> {
     const promptFlag = preset?.promptFlag
     return [id, { ...entry, args, promptMode, promptFlag, cwd: resolve(base, entry.cwd), env }]
   }))
-  const archive = config.archive && (isMcp || isTools || isCall || isHttp)
+  const archive = config.archive && (isMcp || isTools || isCall || isDownload || isHttp)
     ? new ExportService(resolve(base, config.archive.root), config.grants,
       Object.fromEntries(Object.entries(config.archive.sources).map(([id, source]) => [id, 'root' in source ? { ...source, root: resolve(base, source.root) } : source])))
     : undefined
@@ -154,6 +155,15 @@ async function main(args: string[]): Promise<void> {
     : undefined
   const database = resolve(base, config.database)
   const bridge = new Bridge(database, config.grants, [...config.taskTargets, ...commands.keys()], config.routes)
+  if(isDownload){
+    try{
+      if(!archiveV2)throw new Error('archive is not configured')
+      const request=z.object({project:z.string().min(1).max(256),source:z.string().min(1).max(256),conversation:z.string().min(1).max(4096),message:z.string().min(1).max(4096),index:z.number().int().min(0).max(127)}).strict().parse(JSON.parse(rest[0]!))
+      const bytes=await archiveV2.attachmentBytes(principal!,request.project,request.source,request.conversation,request.message,request.index)
+      await new Promise<void>((resolve,reject)=>process.stdout.write(bytes,error=>error?reject(error):resolve()))
+    }finally{bridge.close()}
+    return
+  }
   if (isTools || isCall) {
     const client = new Client({ name: 'bridge-anything-cli', version: '1' })
     const server = createMcpServer(bridge, principal!, archive, archiveV2)

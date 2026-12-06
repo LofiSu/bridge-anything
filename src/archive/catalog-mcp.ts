@@ -44,6 +44,9 @@ export function registerCatalogTools(server: McpServer, service: ExportV2Service
   server.registerTool('archive_v2_raw', {description:'Read a published conversation or message raw JSON fragment as base64. Raw content is normalized and credential-filtered by the producer.',annotations:readonly,
     inputSchema:{...scope,conversation:recordId,message:recordId.optional(),cursor,maxDataBytes:z.number().int().min(1).max(65536).optional(),maxBytes:z.number().int().min(1).max(262144).optional()}},
     async ({project,source,...query})=>result(await service.query(principal,project,source,{type:'raw',...bounded(query)})))
+  server.registerTool('archive_v2_attachment', {description:'Read a verified base64 page of an attachment belonging to a published message.',annotations:readonly,
+    inputSchema:{...scope,conversation:recordId,message:recordId,index:z.number().int().min(0).max(127),cursor:z.string().max(4096).optional(),maxDataBytes:z.number().int().min(1).max(32768).optional()}},
+    async ({project,source,conversation,message,index,cursor,maxDataBytes},extra)=>result(await service.attachment(principal,project,source,conversation,message,index,cursor,maxDataBytes,extra.signal)))
   server.registerTool('archive_v2_search', {description:'Exact UTF-16 search over published and retained version 2 messages; zero-hit pages may advance.',annotations:readonly,
     inputSchema:{...scope,text:z.string().min(1).max(4096),...page,scanBudgetBytes:z.number().int().min(2).max(1048576).optional()}},
     async ({project,source,...query})=>result(await service.query(principal,project,source,{type:'search',...bounded(query)})))
