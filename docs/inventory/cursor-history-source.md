@@ -49,6 +49,23 @@ database. External media bytes are not copied, and the result is partial.
 The CLI adapter uses synthetic SQLite/protobuf fixtures derived from the
 pinned independent reader. No native producer capture or live installation
 has been verified. Configure a canonical owner-controlled `chats` root;
-the OS temporary-directory symlink alias is rejected. The editor
-`state.vscdb` source, cross-source overlap reconciliation and media extraction
-remain pending.
+the OS temporary-directory symlink alias is rejected. Cross-source overlap
+reconciliation and media extraction remain pending.
+
+`cursor-editor-sqlite` accepts an explicitly authorized private directory
+containing `state.vscdb`. A private copy of the database and WAL supplies a
+consistent, read-only view. The adapter lists `composerData:` rows by their
+indexed key range and reads each session's `bubbleId:` rows in
+`fullConversationHeadersOnly` order. Native composer/bubble IDs, names,
+bubble timestamps where present, parsed and credential-filtered raw records and readable text
+are published through the same v2 CLI/MCP catalog. A malformed or missing
+bubble makes that session fail without blocking later sessions. Source changes
+invalidate checkpoints. Source files are never opened for writing.
+
+The database snapshot is limited to 8 GiB, 4,096 composers, 10,000 bubbles per
+composer, 2 MiB per JSON cell and 32 MiB of JSON per composer. A large active
+editor store may be expensive to copy and may change between paged calls,
+invalidating resume. Synthetic fixtures follow the pinned Magpie reader; a
+native producer capture and live installation are not verified. Media bytes,
+cross-source overlap between editor SQLite and project JSONL, and other
+Cursor versions remain pending.

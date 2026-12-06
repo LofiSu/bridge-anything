@@ -18,7 +18,8 @@ export interface VibeExportSource { project: string; kind: 'vibe-legacy-folder'|
 export interface CrushSqliteExportSource { project: string; kind: 'crush-sqlite-snapshot'; root: string }
 export interface CursorTranscriptExportSource { project: string; kind: 'cursor-editor-jsonl'; root: string }
 export interface CursorCliExportSource { project: string; kind: 'cursor-cli-sqlite'; root: string }
-export type ExportSource = LocalExportSource | GeminiExportSource | OmpExportSource | GrokAppExportSource | GrokBuildExportSource | CrushShowExportSource | VibeExportSource | CrushSqliteExportSource | CursorTranscriptExportSource | CursorCliExportSource | RemoteExportSource
+export interface CursorEditorExportSource { project: string; kind: 'cursor-editor-sqlite'; root: string }
+export type ExportSource = LocalExportSource | GeminiExportSource | OmpExportSource | GrokAppExportSource | GrokBuildExportSource | CrushShowExportSource | VibeExportSource | CrushSqliteExportSource | CursorTranscriptExportSource | CursorCliExportSource | CursorEditorExportSource | RemoteExportSource
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 
 function pageOffset(binding: string, cursor?: string): number {
@@ -109,7 +110,7 @@ export class ExportService {
     if (source.kind === 'goose' || source.kind === 'hermes' || source.kind === 'opencode') throw new Error('source requires asynchronous export')
     if (source.kind === 'cline-classic' || source.kind === 'cline-sdk') throw new Error('source requires versioned export')
     if (source.kind === 'omp') throw new Error('OMP source requires version 2 export')
-    if (source.kind === 'grok-app-local' || source.kind === 'grok-build' || source.kind === 'crush-show-json' || source.kind === 'vibe-legacy-folder' || source.kind === 'vibe-unified-generation' || source.kind === 'vibe-unified-log' || source.kind === 'crush-sqlite-snapshot' || source.kind === 'cursor-editor-jsonl' || source.kind === 'cursor-cli-sqlite') throw new Error('source requires versioned export')
+    if (source.kind === 'grok-app-local' || source.kind === 'grok-build' || source.kind === 'crush-show-json' || source.kind === 'vibe-legacy-folder' || source.kind === 'vibe-unified-generation' || source.kind === 'vibe-unified-log' || source.kind === 'crush-sqlite-snapshot' || source.kind === 'cursor-editor-jsonl' || source.kind === 'cursor-cli-sqlite' || source.kind === 'cursor-editor-sqlite') throw new Error('source requires versioned export')
     let files
     if (source.kind === 'gemini-cli') throw new Error('Gemini source requires version 2 export')
     try { files = nativeFiles(source.root, source.kind) } catch { throw new Error('source inventory unavailable or unsafe') }
