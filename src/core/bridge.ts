@@ -71,12 +71,30 @@ export class Bridge {
           );
           PRAGMA user_version = 1;
         `)
-      } else if (version !== 1 && version !== 2 && version !== 3) {
+      } else if (version !== 1 && version !== 2 && version !== 3 && version !== 4) {
         throw new Error('unsupported database version')
       }
       this.tasks = new Tasks(this.db)
       if (version === 0 || version === 1) migrateAudit(this.db)
-      if (version !== 3) this.db.exec('PRAGMA user_version = 3')
+      if (version !== 4) {
+        this.db.exec(`
+          CREATE TABLE IF NOT EXISTS route_overrides (
+            project TEXT NOT NULL, principal TEXT NOT NULL, target TEXT,
+            version INTEGER NOT NULL, PRIMARY KEY(project, principal)
+          );
+          CREATE TRIGGER IF NOT EXISTS audit_route_insert AFTER INSERT ON route_overrides BEGIN
+            INSERT INTO audit(actor, project, operation, object_id, outcome)
+            VALUES (NEW.principal, NEW.project, 'route.set', NEW.principal,
+                    CASE WHEN NEW.target IS NULL THEN 'cleared' ELSE 'selected' END);
+          END;
+          CREATE TRIGGER IF NOT EXISTS audit_route_update AFTER UPDATE ON route_overrides BEGIN
+            INSERT INTO audit(actor, project, operation, object_id, outcome)
+            VALUES (NEW.principal, NEW.project, 'route.set', NEW.principal,
+                    CASE WHEN NEW.target IS NULL THEN 'cleared' ELSE 'selected' END);
+          END;
+          PRAGMA user_version = 4;
+        `)
+      }
       this.db.exec('COMMIT')
     } catch (error) {
       this.db.close()
@@ -104,18 +122,46 @@ export class Bridge {
       .map(([id]) => ({ id, canDelegate: this.taskTargets.has(id) }))
   }
 
+  currentTarget(principal: string, project: string) {
+    this.authorize(principal, project)
+    const row = this.db.prepare('SELECT target, version FROM route_overrides WHERE project = ? AND principal = ?')
+      .get(project, principal) as { target: string | null; version: number } | undefined
+    const configured = this.routes.get(JSON.stringify([project, principal]))
+      ?? this.routes.get(JSON.stringify([project, undefined])) ?? null
+    const target = row?.target ?? configured
+    return { project, principal, target, version: row?.version ?? 0, configured }
+  }
+
+  selectTarget(principal: string, project: string, target: string | null, expectedVersion: number) {
+    this.authorize(principal, project)
+    if (target !== null) this.authorize(target, project)
+    if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0) throw new Error('invalid route version')
+    const row = expectedVersion === 0
+      ? this.db.prepare(`
+          INSERT INTO route_overrides(project, principal, target, version) VALUES (?, ?, ?, 1)
+          ON CONFLICT(project, principal) DO NOTHING RETURNING version
+        `).get(project, principal, target)
+      : this.db.prepare(`
+          UPDATE route_overrides SET target = ?, version = version + 1
+          WHERE project = ? AND principal = ? AND version = ? RETURNING version
+        `).get(target, project, principal, expectedVersion)
+    if (!row) throw new Error('route version conflict')
+    return this.currentTarget(principal, project)
+  }
+
   private destination(principal: string, project: string, explicit: string | undefined): string {
     this.authorize(principal, project)
-    const target = explicit
-      ?? this.routes.get(JSON.stringify([project, principal]))
-      ?? this.routes.get(JSON.stringify([project, undefined]))
+    const target = explicit ?? this.currentTarget(principal, project).target
     if (!target) throw new Error('no target or default route')
     this.authorize(target, project)
     return target
   }
 
   delegate(principal: string, project: string, requested: string | undefined, prompt: string, key: string) {
-    const target = this.destination(principal, project, requested)
+    this.authorize(principal, project)
+    validateText(key, 256)
+    const prior = requested === undefined ? this.tasks.retryTarget(principal, project, key) : undefined
+    const target = this.destination(principal, project, requested ?? prior)
     if (!this.taskTargets.has(target)) throw new Error('target does not support delegation')
     return this.tasks.enqueue(principal, project, target, prompt, key)
   }
@@ -132,7 +178,12 @@ export class Bridge {
   }
 
   send(sender: string, project: string, requested: string | undefined, body: string, key: string): Message {
-    const recipient = this.destination(sender, project, requested)
+    this.authorize(sender, project)
+    validateText(key, 256)
+    const prior = requested === undefined ? this.db.prepare(`
+      SELECT recipient FROM messages WHERE sender = ? AND project = ? AND operation = 'send' AND request_key = ?
+    `).get(sender, project, key)?.recipient : undefined
+    const recipient = this.destination(sender, project, requested ?? (typeof prior === 'string' ? prior : undefined))
     return this.deliver({ sender, project, recipient, body }, 'send', key)
   }
 

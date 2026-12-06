@@ -28,6 +28,17 @@ export function createMcpServer(bridge: Bridge, principal: string, archive?: Exp
     inputSchema: { project: identifier },
   }, ({ project }) => result({ targets: bridge.targets(principal, project) }))
 
+  server.registerTool('harness_current', {
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    description: 'Read the current default destination for this identity in a project.',
+    inputSchema: { project: identifier },
+  }, ({ project }) => result({ route: bridge.currentTarget(principal, project) }))
+
+  server.registerTool('harness_switch', {
+    description: 'Select this identity’s default destination for messages and delegated tasks. Use null to restore the configured route; supply the version returned by harness_current.',
+    inputSchema: { project: identifier, target: identifier.nullable(), expectedVersion: z.number().int().nonnegative() },
+  }, ({ project, target, expectedVersion }) => result({ route: bridge.selectTarget(principal, project, target, expectedVersion) }))
+
   server.registerTool('send_message', {
     description: 'Place a message in an agent mailbox. Reuse the key to retry the same request.',
     inputSchema: { project: identifier, recipient: identifier.optional(), body: text, key: identifier },
