@@ -225,7 +225,7 @@ five rows are based on explicit schemas/fixtures; other rows remain pending.
 | `devin` | Pending source interface investigation | Not verified |
 | `hermes` | `hermes`: SQLite physical ALL history, selected metadata and raw rows | Pinned native-schema SQLite/WAL fixtures; live/media pending |
 | `morph` | Pending source interface investigation | Not verified |
-| `kimi` | Pending source interface investigation | Not verified |
+| `kimi` | Explicit `kimi-code` v2 wire 1.5 source: session index, state metadata, main/subagent physical events, normalized raw/text, confined `blobref` and inline media bytes | Pinned first-party storage/wire schema and synthetic CLI/MCP fixtures; live installation, legacy migrations, active branch replay, imported-session sidecars and external media pending |
 | `qwen` | Pending source interface investigation | Not verified |
 | `muse` | Pending source interface investigation | Not verified |
 | `empryo` | Pending source interface investigation | Not verified |
@@ -282,6 +282,33 @@ five rows are based on explicit schemas/fixtures; other rows remain pending.
 | `lody` | Pending source interface investigation | Not verified |
 
 A pending row is unfinished work, not evidence of an unavailable platform interface.
+
+## Kimi Code local wire source
+
+Configure `kind: "kimi-code"` with an explicitly authorized Kimi Code data root
+(`$KIMI_CODE_HOME`, normally `~/.kimi-code`). The v2 producer reads only
+`session_index.jsonl`, each session's `state.json`, and main/subagent
+`agents/<id>/wire.jsonl` plus that agent's `blobs/<sha256>` files. It does not
+invoke `kimi export`, inspect credentials or logs, or fetch external media.
+Physical wire 1.5 records are retained as normalized, credential-filtered raw;
+known user, text, tool-call and tool-result events get text projections. The
+catalog does not claim to reconstruct Kimi's active context after branch
+switches, clears, undo or compaction. Unknown wire versions produce a per-agent
+failure and partial publication. Missing external media produces a missing fact.
+All source files are fingerprinted before checkpoint/resume; changed input
+refuses a mixed publication. A wire file is capped at 32 MiB, a blob at 8 MiB,
+and one inventory's index/state/wire files at 128 MiB, 512 agents and 8,192
+directory entries. Unreferenced blobs are listed but not read; referenced
+blobs are verified by name digest and cached within a 32 MiB batch budget.
+An oversized referenced blob leaves its message text intact and emits a missing
+attachment fact. A batch stops after 512 MiB of uncached blob reads.
+
+The schema is pinned to first-party `MoonshotAI/kimi-code` commit
+`c2dcfe7280189f02561ee1f488958d3681ec792c`; details are in
+[inventory/kimi-code-native-history-sources.md](inventory/kimi-code-native-history-sources.md).
+Synthetic fixture tests cover main/subagent journals, metadata, owned blob
+bytes, CLI/stdio MCP offline reads, resume conflict and unsupported version.
+No live native producer capture or imported-session sidecar test was performed.
 
 ## Grok.com online sources (distinct from Grok Build/App registrations)
 
