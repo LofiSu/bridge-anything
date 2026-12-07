@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict'
+import {mkdtempSync,mkdirSync,realpathSync,rmSync,writeFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import test from 'node:test'
+import {ExportService} from '../src/archive/export.ts'
+import {ExportV2Service} from '../src/archive/export-v2.ts'
+
+test('Qwen export resumes and deduplicates inline bytes for offline reads',async()=>{
+ const root=realpathSync(mkdtempSync(join(tmpdir(),'bridge-qwen-')))
+ try{
+  const source=join(root,'qwen'),chats=join(source,'chats'),archive=join(root,'archive')
+  mkdirSync(chats,{recursive:true,mode:0o700})
+  mkdirSync(archive,{mode:0o700})
+  const bytes=Buffer.from([0,1,2,255])
+  const media={inlineData:{mimeType:'image/png',data:bytes.toString('base64')}}
+  for(const sessionId of ['a','b']){
+   const row={sessionId,uuid:'first',type:'user',message:{parts:[{text:'prompt'},media,media,{fileData:{fileUri:'file:///outside'}}]}}
+   writeFileSync(join(chats,sessionId+'.jsonl'),JSON.stringify(row)+'\n')
+  }
+  const grants={owner:['demo'],outsider:[]}
+  const legacy=new ExportService(archive,grants,{qwen:{project:'demo',kind:'qwen-code',root:source}})
+  const service=new ExportV2Service(archive,legacy,grants)
+  const first=await service.run('owner','demo','qwen',1)
+  assert.equal(first.status.state,'paused')
+  const final=await service.run('owner','demo','qwen',1,first.status.job,first.status.resume!)
+  assert.equal(final.status.state,'published')
+  assert.equal(final.status.counts.missing,2)
+  rmSync(source,{recursive:true})
+  const list=await service.query('owner','demo','qwen',{type:'list'})
+  const conversation=list.items[0]!.id
+  const records=await service.query('owner','demo','qwen',{type:'records',conversation})
+  const record=records.items[0]!
+  assert.equal(record.attachments.length,1)
+  assert.deepEqual(await service.attachmentBytes('owner','demo','qwen',conversation,record.id,0),bytes)
+  await assert.rejects(service.attachmentBytes('outsider','demo','qwen',conversation,record.id,0),/forbidden/)
+ }finally{rmSync(root,{recursive:true,force:true})}
+})

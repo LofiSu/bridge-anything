@@ -33,6 +33,7 @@ const configSchema = z.object({
       z.object({ project: z.string().min(1).max(256), kind: z.literal('grok-app-local'), root: z.string().min(1) }),
       z.object({ project: z.string().min(1).max(256), kind: z.literal('grok-build'), root: z.string().min(1) }),
       z.object({ project: z.string().min(1).max(256), kind: z.literal('kimi-code'), root: z.string().min(1) }),
+      z.object({ project: z.string().min(1).max(256), kind: z.literal('qwen-code'), root: z.string().min(1) }),
       z.object({ project: z.string().min(1).max(256), kind: z.literal('crush-show-json'), root: z.string().min(1) }),
       z.object({ project: z.string().min(1).max(256), kind: z.literal('vibe-legacy-folder'), root: z.string().min(1) }),
       z.object({ project: z.string().min(1).max(256), kind: z.literal('vibe-unified-generation'), root: z.string().min(1) }),
