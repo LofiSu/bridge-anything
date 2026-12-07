@@ -149,31 +149,43 @@ function partText(part:Row){
  return structured?JSON.stringify(clean(structured)):''
 }
 
-function latestTitle(lines:readonly string[],session:string,signal?:AbortSignal){
+async function latestTitle(lines:readonly string[],session:string,signal?:AbortSignal){
  // Native JSON.stringify emits the ASCII subtype literally.
- for(let i=lines.length-1;i>=0;i--){
+ if(!lines.some(line=>line.includes('"custom_title"')))return session
+ let title=session
+ const seen=new Set<string>()
+ for(const line of lines){
   signal?.throwIfAborted()
-  if(!lines[i]!.includes('"custom_title"'))continue
+  if(!line.trim())continue
   try{
-   const row=asObject(JSON.parse(lines[i]!))
-   if(row?.type!=='system'||row.subtype!=='custom_title'||row.sessionId!==session||
-      typeof row.uuid!=='string'||!recordId.test(row.uuid))continue
-   const title=asObject(row.systemPayload)?.customTitle
-   if(typeof title==='string'&&title.length<=4096&&!title.includes('\0')&&Buffer.from(title).toString()===title)return title
+   const row=object(JSON.parse(line))
+   if(managed(row))continue
+   const {id}=recordFields(row,session)
+   if(seen.has(id))continue
+   await validateRecord(Buffer.from(line),signal)
+   seen.add(id)
+   if(row.type!=='system'||row.subtype!=='custom_title')continue
+   const candidate=asObject(row.systemPayload)?.customTitle
+   if(typeof candidate==='string'&&candidate.length<=4096&&!candidate.includes('\0')&&Buffer.from(candidate).toString()===candidate)title=candidate
   }catch{ /* The record reader reports malformed JSON. */ }
  }
- return session
+ signal?.throwIfAborted()
+ return title
 }
 
-function parseRow(row:Row,session:string){
+function recordFields(row:Row,session:string){
  if(row.sessionId!==session||typeof row.uuid!=='string'||!recordId.test(row.uuid)||typeof row.type!=='string'||
     !['user','assistant','tool_result','system'].includes(row.type))throw new Error('invalid Qwen Code identity')
  const parts=row.message===undefined?[]:object(row.message).parts??[]
  if(!Array.isArray(parts))throw new Error('invalid Qwen Code parts')
  const blocks=parts.map(object)
  const time=typeof row.timestamp==='string'&&row.timestamp.length<=256&&Number.isFinite(Date.parse(row.timestamp))?row.timestamp:null
- return {id:row.uuid,role:row.type,time,blocks,
-  body:blocks.map(partText).filter(Boolean).join('\n'),
+ return {id:row.uuid,role:row.type,time,blocks}
+}
+function parseRow(row:Row,session:string){
+ const fields=recordFields(row,session)
+ return {...fields,
+  body:fields.blocks.map(partText).filter(Boolean).join('\n'),
   missing:hasMediaReferences(row)}
 }
 async function* bytes(data:Buffer){
@@ -238,7 +250,7 @@ export async function* qwenCodeRecords(inventory:Awaited<ReturnType<typeof qwenC
    yield checkpoint
    continue
   }
-  const title=latestTitle(lines,session,signal)
+  const title=await latestTitle(lines,session,signal)
   const version=typeof header.version==='string'&&header.version.length<=256?header.version:undefined
   const metadata=Buffer.from(JSON.stringify({sessionId:session,source:transcript.relative,title,version}))
   const conversationRaw=await chunks.putRaw(scope,parseJsonStream(bytes(metadata),{signal}),{signal})

@@ -112,6 +112,17 @@ test('Qwen tool arguments do not count as session attachment references',async t
  assert.equal(result.status.counts.missing,0)
 })
 
+test('a rejected repeated Qwen title record cannot replace the accepted title',async t=>{
+ const {service,write,workspace}=fixture(t)
+ const title=(customTitle:string)=>({uuid:'one-title',type:'system',cwd:workspace,
+  subtype:'custom_title',systemPayload:{customTitle}})
+ write('a',[title('Accepted title'),title('Conflicting title')])
+ const result=await service.run('owner','demo','qwen',1)
+ assert.equal(result.status.counts.failures,1)
+ const list=await service.query('owner','demo','qwen',{type:'list'})
+ assert.equal(list.items[0]!.title,'Accepted title')
+})
+
 test('Qwen does not expose pre-authorization filenames or accept duplicate header identifiers',async t=>{
  const {service,source,workspace}=fixture(t)
  const sessionId='a'.repeat(32),otherId='b'.repeat(32)
