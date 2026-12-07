@@ -13,14 +13,15 @@ export interface GeminiExportSource { project: string; kind: 'gemini-cli'; root:
 export interface OmpExportSource { project: string; kind: 'omp'; root: string }
 export interface GrokAppExportSource { project: string; kind: 'grok-app-local'; root: string }
 export interface GrokBuildExportSource { project: string; kind: 'grok-build'; root: string }
-export interface KimiCodeExportSource { project: string; kind: 'kimi-code' | 'qwen-code'; root: string }
+export interface KimiCodeExportSource { project: string; kind: 'kimi-code'; root: string }
+export interface QwenCodeExportSource { project: string; kind: 'qwen-code'; root: string; workspace: string }
 export interface CrushShowExportSource { project: string; kind: 'crush-show-json'; root: string }
 export interface VibeExportSource { project: string; kind: 'vibe-legacy-folder'|'vibe-unified-generation'|'vibe-unified-log'; root: string }
 export interface CrushSqliteExportSource { project: string; kind: 'crush-sqlite-snapshot'; root: string }
 export interface CursorTranscriptExportSource { project: string; kind: 'cursor-editor-jsonl'; root: string }
 export interface CursorCliExportSource { project: string; kind: 'cursor-cli-sqlite'; root: string }
 export interface CursorEditorExportSource { project: string; kind: 'cursor-editor-sqlite'; root: string }
-export type ExportSource = LocalExportSource | GeminiExportSource | OmpExportSource | GrokAppExportSource | GrokBuildExportSource | KimiCodeExportSource | CrushShowExportSource | VibeExportSource | CrushSqliteExportSource | CursorTranscriptExportSource | CursorCliExportSource | CursorEditorExportSource | RemoteExportSource
+export type ExportSource = LocalExportSource | GeminiExportSource | OmpExportSource | GrokAppExportSource | GrokBuildExportSource | KimiCodeExportSource | QwenCodeExportSource | CrushShowExportSource | VibeExportSource | CrushSqliteExportSource | CursorTranscriptExportSource | CursorCliExportSource | CursorEditorExportSource | RemoteExportSource
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 
 function pageOffset(binding: string, cursor?: string): number {

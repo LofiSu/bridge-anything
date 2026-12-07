@@ -1,18 +1,21 @@
 import {createHash} from 'node:crypto'
 import {constants,type Stats} from 'node:fs'
 import {lstat,open,opendir} from 'node:fs/promises'
-import {join,parse,resolve,sep} from 'node:path'
+import {isAbsolute,join,parse,resolve,sep} from 'node:path'
 import {parseJsonStream} from './json-stream.ts'
+import {clean} from './credential-fields.ts'
 import {type ArchiveChunkStore,type ChunkScope} from './chunk-store.ts'
 import {CatalogAttachmentStore} from './catalog-attachments.ts'
 import type {ExistingAttachment,RecordInput} from './catalog-types.ts'
 
 const digest=(data:Uint8Array|string)=>createHash('sha256').update(data).digest('hex')
 const maxWire=32*1024*1024,maxBlob=8*1024*1024,maxTotal=128*1024*1024,maxEntries=8192,maxLines=20000
-const name=/^[A-Za-z0-9_.-]{1,256}$/
+const maxHeader=16*1024
+const sessionFile=/^[0-9a-f-]{32,36}\.jsonl$/i
+const recordId=/^[A-Za-z0-9_-]{1,128}$/
 const identity=(stat:Stats)=>[stat.dev,stat.ino,stat.size,stat.mtimeMs,stat.ctimeMs].join(':')
-type File={relative:string;size:number;identity:string;sha256:string}
-export const qwenCodeAdapterVersion='qwen-code-local-ca374af-1'
+type File={relative:string;size:number;identity:string;failure?:{code:string;record:string}}
+export const qwenCodeAdapterVersion='qwen-code-local-ca374af-2'
 async function sourceRead<T>(read:()=>Promise<T>):Promise<T>{
  try{return await read()}catch(error){
   if(error instanceof Error&&'code' in error&&typeof error.code==='string'&&/^E[A-Z0-9]+$/.test(error.code))throw new Error('Qwen Code source unavailable')
@@ -32,85 +35,145 @@ async function rootPath(configured:string){const root=resolve(configured);let cu
  }
  await directory(root);return root
 }
-async function read(root:string,relative:string,limit:number,expected?:File,signal?:AbortSignal):Promise<Buffer>{
- const parts=relative.split('/');if(parts.some(part=>part==='.'||part==='..'||!name.test(part)))throw new Error('invalid Qwen Code path')
+async function read(root:string,file:File,limit:number,signal?:AbortSignal):Promise<Buffer>{
  await rootPath(root)
- let parent=root;const ancestors=[{path:root,id:await directory(root)}]
- for(const part of parts.slice(0,-1)){parent=join(parent,part);ancestors.push({path:parent,id:await directory(parent)})}
- const path=join(parent,parts.at(-1)!),before=await lstat(path)
- if(!before.isFile()||before.nlink!==1||typeof process.getuid==='function'&&before.uid!==process.getuid()||before.isSymbolicLink()||before.size>limit||expected&&identity(before)!==expected.identity)throw new Error('Qwen Code source changed or unsafe')
+ const parent=join(root,'chats'),rootId=await directory(root),parentId=await directory(parent)
+ const path=join(root,file.relative),before=await lstat(path)
+ if(!before.isFile()||before.nlink!==1||typeof process.getuid==='function'&&before.uid!==process.getuid()||identity(before)!==file.identity)throw new Error('Qwen Code source changed or unsafe')
  const fd=await open(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK)
  try{const opened=await fd.stat();if(identity(opened)!==identity(before))throw new Error('Qwen Code source changed')
-  const data=Buffer.alloc(opened.size)
+  const data=Buffer.alloc(Math.min(opened.size,limit))
   for(let at=0;at<data.length;){signal?.throwIfAborted();const {bytesRead:count}=await fd.read(data,at,Math.min(256*1024,data.length-at),at);if(!count)throw new Error('Qwen Code source changed');at+=count}
-  if(identity(await fd.stat())!==identity(opened)||identity(await lstat(path))!==identity(opened))throw new Error('Qwen Code source changed')
-  for(const entry of ancestors)if(await directory(entry.path)!==entry.id)throw new Error('Qwen Code source changed')
-  if(expected&&(data.length!==expected.size||digest(data)!==expected.sha256))throw new Error('Qwen Code source changed')
+  if(identity(await fd.stat())!==identity(opened)||identity(await lstat(path))!==identity(opened)||
+     await directory(parent)!==parentId||await directory(root)!==rootId)throw new Error('Qwen Code source changed')
   return data
  }finally{await fd.close()}
 }
-async function file(root:string,relative:string,limit:number,signal?:AbortSignal):Promise<File>{const path=join(root,...relative.split('/')),before=await lstat(path),data=await read(root,relative,limit,undefined,signal),after=await lstat(path)
- if(identity(before)!==identity(after))throw new Error('Qwen Code source changed')
- return {relative,size:data.length,identity:identity(after),sha256:digest(data)}
+
+function workspacePath(value:unknown){
+ return typeof value==='string'&&value.length<=4096&&!value.includes('\0')&&isAbsolute(value)?resolve(value):undefined
 }
-export function qwenCodeInventory(configured:string,signal?:AbortSignal){
- return sourceRead(()=>scanInventory(configured,signal))
+
+// The writer puts cwd before the potentially large message body. Verify the
+// full first record again before importing anything from this file.
+async function headerWorkspace(data:Buffer,signal?:AbortSignal){
+ const newline=data.indexOf(10)
+ const head=newline<0?data:data.subarray(0,newline)
+ let depth=0,key='',value=''
+ try{
+  for await(const token of parseJsonStream(bytes(head),{signal})){
+   if(token.kind==='object-start'||token.kind==='array-start')depth++
+   if(token.kind==='object-end'||token.kind==='array-end')depth--
+   if(depth!==1)continue
+   if(token.kind==='key')key=token.value
+   if(key!=='cwd')continue
+   if(token.kind==='string-chunk')value+=token.value
+   if(token.kind==='string-end')return workspacePath(value)
+  }
+ }catch{signal?.throwIfAborted()}
+ return undefined
 }
-async function scanInventory(configured:string,signal?:AbortSignal){
- const root=await rootPath(configured),files:(File & {failure?:string})[]=[]
+
+export function qwenCodeInventory(configured:string,configuredWorkspace:string,signal?:AbortSignal){
+ return sourceRead(()=>scanInventory(configured,configuredWorkspace,signal))
+}
+async function scanInventory(configured:string,configuredWorkspace:string,signal?:AbortSignal){
+ const workspace=workspacePath(configuredWorkspace)
+ if(!workspace)throw new Error('Qwen Code requires an absolute workspace path')
+ const root=await rootPath(configured),files:File[]=[]
  let total=0
- await directory(join(root,'chats'))
- const handle=await opendir(join(root,'chats'))
+ const chats=join(root,'chats'),directoryId=await directory(chats)
+ const handle=await opendir(chats)
  let visited=0
  try{
   for(let entry=await handle.read();entry;entry=await handle.read()){
    signal?.throwIfAborted()
    if(++visited>maxEntries)throw new Error('Qwen Code directory entry limit')
-   if(!name.test(entry.name)||!entry.name.endsWith('.jsonl'))continue
+   if(!sessionFile.test(entry.name))continue
    const relative='chats/'+entry.name,stat=await lstat(join(root,relative))
-   if(stat.isSymbolicLink())throw new Error('unsafe Qwen Code transcript')
-   if(!stat.isFile()||stat.size>maxWire){
-    files.push({relative,size:stat.size,identity:identity(stat),sha256:'',failure:stat.isFile()?'oversized_qwen_code_transcript':'invalid_qwen_code_transcript'})
+   if(!stat.isFile())throw new Error('unsafe Qwen Code transcript')
+   const file:File={relative,size:stat.size,identity:identity(stat)}
+   let nativeWorkspace:string|undefined
+   try{
+    nativeWorkspace=await headerWorkspace(await read(root,file,maxHeader,signal),signal)
+   }catch(error){
+    if(!error||typeof error!=='object'||!('code' in error)||!['EACCES','EPERM'].includes(String(error.code)))throw error
+    files.push({...file,failure:{code:'qwen_code_transcript_unreadable',record:''}})
+    continue
+   }
+   if(nativeWorkspace===undefined){
+    files.push({...file,failure:{code:'unbound_qwen_code_workspace',record:''}})
+    continue
+   }
+   if(nativeWorkspace!==workspace)continue
+   if(stat.size>maxWire){
+    files.push({...file,failure:{code:'oversized_qwen_code_transcript',record:relative}})
     continue
    }
    if(total+stat.size>maxTotal)throw new Error('Qwen Code inventory limit')
-   const transcript=await file(root,relative,maxWire,signal)
-   total+=transcript.size
-   if(total>maxTotal)throw new Error('Qwen Code inventory limit')
-   files.push(transcript)
+   total+=stat.size
+   files.push(file)
   }
  }finally{await handle.close()}
- files.sort((a,b)=>a.relative.localeCompare(b.relative,'en'))
- return {root,files,fingerprint:digest(JSON.stringify([root,files]))}
+ if(await directory(chats)!==directoryId)throw new Error('Qwen Code source changed')
+ files.sort((a,b)=>a.relative<b.relative?-1:a.relative>b.relative?1:0)
+ return {root,workspace,files,fingerprint:digest(JSON.stringify([root,workspace,files]))}
 }
 
 type Row=Record<string,unknown>
+function asObject(value:unknown):Row|undefined{
+ return value!==null&&typeof value==='object'&&!Array.isArray(value)?value as Row:undefined
+}
 function object(value:unknown):Row{
- if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('invalid Qwen Code object')
- return value as Row
+ const row=asObject(value)
+ if(!row)throw new Error('invalid Qwen Code object')
+ return row
 }
+
 function hasMediaReferences(row:Row){
- const pending:unknown[]=[row]
- while(pending.length){
-  const value=pending.pop()
-  if(!value||typeof value!=='object')continue
-  for(const [key,child] of Object.entries(value)){
-   if((key==='attachmentReferences'||key==='resourceLinks')&&Array.isArray(child)&&child.length)return true
-   if(child&&typeof child==='object')pending.push(child)
-  }
- }
- return false
+ const payload=asObject(row.systemPayload)
+ if(!payload)return false
+ if((row.type==='user'||row.subtype==='notification')&&[payload.attachmentReferences,payload.resourceLinks].some(value=>Array.isArray(value)&&value.length>0))return true
+ if(row.subtype==='session_artifact_snapshot')return Array.isArray(payload.artifacts)&&payload.artifacts.length>0
+ return row.subtype==='session_artifact_event'&&Array.isArray(payload.changes)&&payload.changes.some(change=>asObject(asObject(change)?.artifact))
 }
-function parseRow(line:string,session:string){
- const row=object(JSON.parse(line))
- if(row.sessionId!==session||typeof row.uuid!=='string'||!row.uuid||typeof row.type!=='string'||
+
+function managed(row:Row){
+ return row.type==='system'&&('managedSession' in row||row.subtype==='managed_session_header_v1'||
+  row.subtype==='session_execution_engine'&&asObject(row.systemPayload)?.engine==='managed')
+}
+
+function partText(part:Row){
+ if(typeof part.text==='string')return part.text
+ const structured=asObject(part.functionResponse)??asObject(part.functionCall)
+ return structured?JSON.stringify(clean(structured)):''
+}
+
+function latestTitle(lines:readonly string[],session:string,signal?:AbortSignal){
+ // Native JSON.stringify emits the ASCII subtype literally.
+ for(let i=lines.length-1;i>=0;i--){
+  signal?.throwIfAborted()
+  if(!lines[i]!.includes('"custom_title"'))continue
+  try{
+   const row=asObject(JSON.parse(lines[i]!))
+   if(row?.type!=='system'||row.subtype!=='custom_title'||row.sessionId!==session||
+      typeof row.uuid!=='string'||!recordId.test(row.uuid))continue
+   const title=asObject(row.systemPayload)?.customTitle
+   if(typeof title==='string'&&title.length<=4096&&!title.includes('\0')&&Buffer.from(title).toString()===title)return title
+  }catch{ /* The record reader reports malformed JSON. */ }
+ }
+ return session
+}
+
+function parseRow(row:Row,session:string){
+ if(row.sessionId!==session||typeof row.uuid!=='string'||!recordId.test(row.uuid)||typeof row.type!=='string'||
     !['user','assistant','tool_result','system'].includes(row.type))throw new Error('invalid Qwen Code identity')
  const parts=row.message===undefined?[]:object(row.message).parts??[]
  if(!Array.isArray(parts))throw new Error('invalid Qwen Code parts')
  const blocks=parts.map(object)
- const time=typeof row.timestamp==='string'?Date.parse(row.timestamp):NaN
- return {role:row.type,time:Number.isFinite(time)?new Date(time).toISOString():null,blocks,
-  body:blocks.flatMap(part=>typeof part.text==='string'?[part.text]:[]).join('\n'),
+ const time=typeof row.timestamp==='string'&&row.timestamp.length<=256&&Number.isFinite(Date.parse(row.timestamp))?row.timestamp:null
+ return {id:row.uuid,role:row.type,time,blocks,
+  body:blocks.map(partText).filter(Boolean).join('\n'),
   missing:hasMediaReferences(row)}
 }
 async function* bytes(data:Buffer){
@@ -135,37 +198,59 @@ export async function* qwenCodeRecords(inventory:Awaited<ReturnType<typeof qwenC
   const transcript=inventory.files[index]!,session=transcript.relative.slice(6,-6),conversation=digest(transcript.relative)
   const checkpoint:RecordInput={type:'checkpoint',position:String(index+1),sourceFingerprint:inventory.fingerprint,inventoryComplete:index+1===inventory.files.length}
   if(transcript.failure){
-   yield {type:'failure',code:transcript.failure,record:transcript.relative}
+   yield {type:'failure',...transcript.failure}
    yield checkpoint
    continue
   }
-  const data=await sourceRead(()=>read(inventory.root,transcript.relative,maxWire,transcript,signal))
-  let lines:string[]
+  const data=await sourceRead(()=>read(inventory.root,transcript,maxWire,signal))
+  let lines:string[],header:Row
   try{
    lines=new TextDecoder('utf-8',{fatal:true}).decode(data).split(/\r?\n/,maxLines+2)
-   if(lines.length>maxLines+1||!lines.some(line=>line.trim()))throw new Error('invalid transcript')
+   if(lines.length>maxLines+1||!lines[0])throw new Error('invalid transcript')
+   header=object(JSON.parse(lines[0]!))
   }catch{
    yield {type:'failure',code:'invalid_qwen_code_transcript',record:transcript.relative}
    yield checkpoint
    continue
   }
-  const metadata=Buffer.from(JSON.stringify({sessionId:session,source:transcript.relative}))
+  if(header.sessionId!==session||workspacePath(header.cwd)!==inventory.workspace){
+   yield {type:'failure',code:'unbound_qwen_code_workspace',record:''}
+   yield checkpoint
+   continue
+  }
+  if(managed(header)){
+   yield {type:'missing',capability:'history',code:'qwen_code_managed_history_unavailable'}
+   yield checkpoint
+   continue
+  }
+  const title=latestTitle(lines,session,signal)
+  const version=typeof header.version==='string'&&header.version.length<=256?header.version:undefined
+  const metadata=Buffer.from(JSON.stringify({sessionId:session,source:transcript.relative,title,version}))
   const conversationRaw=await chunks.putRaw(scope,parseJsonStream(bytes(metadata),{signal}),{signal})
-  yield {type:'conversation',id:conversation,title:session,raw:conversationRaw.id}
-  let missing=false
+  yield {type:'conversation',id:conversation,title,raw:conversationRaw.id}
+  let missing=false,managedSeen=false
+  const recordDigests=new Map<string,string>()
   for(const [lineIndex,line] of lines.entries()){
    signal?.throwIfAborted()
    if(!line.trim())continue
    const rawBytes=Buffer.from(line)
    let row:ReturnType<typeof parseRow>
    try{
-    row=parseRow(line,session)
+    const parsed=object(JSON.parse(line))
+    if(managed(parsed)){managedSeen=true;continue}
     for await(const _event of parseJsonStream(bytes(rawBytes),{signal})){ /* Validate before writing. */ }
+    row=parseRow(parsed,session)
    }catch{
     signal?.throwIfAborted()
     yield {type:'failure',code:'invalid_qwen_code_record',record:transcript.relative+':'+(lineIndex+1)}
     continue
    }
+   const recordDigest=digest(rawBytes),previous=recordDigests.get(row.id)
+   if(previous!==undefined){
+    if(previous!==recordDigest)yield {type:'failure',code:'conflicting_qwen_code_record',record:transcript.relative+':'+(lineIndex+1)}
+    continue
+   }
+   recordDigests.set(row.id,recordDigest)
    missing||=row.missing
    const attachments:ExistingAttachment[]=[],seen=new Set<string>()
    for(const part of row.blocks){
@@ -177,14 +262,15 @@ export async function* qwenCodeRecords(inventory:Awaited<ReturnType<typeof qwenC
     if(seen.has(sha256))continue
     if(attachments.length>=128){missing=true;continue}
     seen.add(sha256)
-    const descriptor={id:'line-'+(lineIndex+1)+'-'+sha256,fileName:'inline-'+attachments.length+'.bin',sha256,size:data.length}
+    const descriptor={id:row.id+'-'+sha256,fileName:'inline-'+attachments.length+'.bin',sha256,size:data.length}
     await store.put(scope,descriptor,bytes(data),signal)
     attachments.push(descriptor)
    }
    const raw=await chunks.putRaw(scope,parseJsonStream(bytes(rawBytes),{signal}),{signal})
    const content=await chunks.putText(scope,textBlocks(row.body),{signal})
-   yield {type:'message',conversation,id:'line:'+(lineIndex+1),role:row.role,timestamp:row.time,content:content.id,raw:raw.id,attachments}
+   yield {type:'message',conversation,id:row.id,role:row.role,timestamp:row.time,content:content.id,raw:raw.id,attachments}
   }
+  if(managedSeen)yield {type:'missing',capability:'history',code:'qwen_code_managed_history_unavailable'}
   if(missing)yield {type:'missing',capability:'attachments',code:'qwen_code_media_unavailable'}
   yield {type:'conversation-end',id:conversation,semantics:'snapshot-retain'}
   yield checkpoint

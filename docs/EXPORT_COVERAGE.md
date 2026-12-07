@@ -226,7 +226,7 @@ five rows are based on explicit schemas/fixtures; other rows remain pending.
 | `hermes` | `hermes`: SQLite physical ALL history, selected metadata and raw rows | Pinned native-schema SQLite/WAL fixtures; live/media pending |
 | `morph` | Pending source interface investigation | Not verified |
 | `kimi` | Explicit `kimi-code` v2 wire 1.5 source: session index, state metadata, main/subagent physical events, normalized raw/text, confined `blobref` and inline media bytes | Pinned first-party storage/wire schema and synthetic CLI/MCP fixtures; live installation, legacy migrations, active branch replay, imported-session sidecars and external media pending |
-| `qwen` | Explicit `qwen-code` v2 local project source with physical chat JSONL, filtered raw records and inline base64 attachments. [Source boundaries](inventory/qwen-code-native-history-sources.md) | Pinned first-party schema and synthetic offline fixture. Native installation, metadata sidecars and external attachment bytes pending |
+| `qwen` | Explicit `qwen-code` v2 workspace-scoped legacy physical JSONL, native UUIDs and titles, filtered raw records and inline base64 attachments. [Source boundaries](inventory/qwen-code-native-history-sources.md) | Pinned first-party schema and synthetic offline fixtures. Managed and hosted history, native installation, metadata sidecars and external attachment bytes pending |
 | `muse` | Pending source interface investigation | Not verified |
 | `empryo` | Pending source interface investigation | Not verified |
 | `nanobot` | Pending source interface investigation | Not verified |
