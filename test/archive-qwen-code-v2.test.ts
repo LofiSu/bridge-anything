@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {mkdtempSync,mkdirSync,realpathSync,rmSync,writeFileSync} from 'node:fs'
+import {mkdtempSync,mkdirSync,realpathSync,rmSync,truncateSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import test from 'node:test'
@@ -18,14 +18,18 @@ test('Qwen export resumes and deduplicates inline bytes for offline reads',async
    const row={sessionId,uuid:'first',type:'user',message:{parts:[{text:'prompt'},media,media,{fileData:{fileUri:'file:///outside'}}]}}
    writeFileSync(join(chats,sessionId+'.jsonl'),JSON.stringify(row)+'\n')
   }
+  const oversized=join(chats,'z.jsonl')
+  writeFileSync(oversized,'')
+  truncateSync(oversized,32*1024*1024+1)
   const grants={owner:['demo'],outsider:[]}
   const legacy=new ExportService(archive,grants,{qwen:{project:'demo',kind:'qwen-code',root:source}})
   const service=new ExportV2Service(archive,legacy,grants)
   const first=await service.run('owner','demo','qwen',1)
   assert.equal(first.status.state,'paused')
-  const final=await service.run('owner','demo','qwen',1,first.status.job,first.status.resume!)
+  const final=await service.run('owner','demo','qwen',2,first.status.job,first.status.resume!)
   assert.equal(final.status.state,'published')
   assert.equal(final.status.counts.missing,2)
+  assert.equal(final.status.counts.failures,1)
   rmSync(source,{recursive:true})
   const list=await service.query('owner','demo','qwen',{type:'list'})
   const conversation=list.items[0]!.id

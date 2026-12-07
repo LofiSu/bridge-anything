@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto'
-import {constants,closeSync,fstatSync,lstatSync,openSync,readdirSync,readSync,type Stats} from 'node:fs'
+import {constants,closeSync,fstatSync,lstatSync,openSync,opendirSync,readSync,type Stats} from 'node:fs'
 import {join,parse,resolve,sep} from 'node:path'
 import {parseJsonStream} from './json-stream.ts'
 import {type ArchiveChunkStore,type ChunkScope} from './chunk-store.ts'
@@ -13,6 +13,12 @@ const blobName=/^[a-f0-9]{64}$/
 const identity=(stat:Stats)=>[stat.dev,stat.ino,stat.size,stat.mtimeMs,stat.ctimeMs].join(':')
 type File={relative:string;size:number;identity:string;sha256:string}
 export const qwenCodeAdapterVersion='qwen-code-local-ca374af-1'
+function sourceRead<T>(read:()=>T):T{
+ try{return read()}catch(error){
+  if(error instanceof Error&&'code' in error&&typeof error.code==='string'&&/^E[A-Z0-9]+$/.test(error.code))throw new Error('Qwen Code source unavailable')
+  throw error
+ }
+}
 function directory(path:string){const stat=lstatSync(path)
  if(!stat.isDirectory()||stat.isSymbolicLink()||(stat.mode&0o022)!==0||typeof process.getuid==='function'&&stat.uid!==process.getuid())throw new Error('unsafe Qwen Code directory')
  return identity(stat)
@@ -45,20 +51,32 @@ function file(root:string,relative:string,limit:number):File{const path=join(roo
  return {relative,size:data.length,identity:identity(after),sha256:digest(data)}
 }
 export function qwenCodeInventory(configured:string,signal?:AbortSignal){
- const root=rootPath(configured),files:File[]=[]
+ return sourceRead(()=>scanInventory(configured,signal))
+}
+function scanInventory(configured:string,signal?:AbortSignal){
+ const root=rootPath(configured),files:(File & {failure?:string})[]=[]
  let total=0
  directory(join(root,'chats'))
- const entries=readdirSync(join(root,'chats'),{withFileTypes:true})
- if(entries.length>maxEntries)throw new Error('Qwen Code directory entry limit')
- for(const entry of entries){
-  signal?.throwIfAborted()
-  if(!name.test(entry.name)||!entry.name.endsWith('.jsonl'))continue
-  if(!entry.isFile())throw new Error('unsafe Qwen Code transcript')
-  const transcript=file(root,'chats/'+entry.name,maxWire)
-  total+=transcript.size
-  if(total>maxTotal)throw new Error('Qwen Code inventory limit')
-  files.push(transcript)
- }
+ const handle=opendirSync(join(root,'chats'))
+ let visited=0
+ try{
+  for(let entry=handle.readSync();entry;entry=handle.readSync()){
+   signal?.throwIfAborted()
+   if(++visited>maxEntries)throw new Error('Qwen Code directory entry limit')
+   if(!name.test(entry.name)||!entry.name.endsWith('.jsonl'))continue
+   const relative='chats/'+entry.name,stat=lstatSync(join(root,relative))
+   if(stat.isSymbolicLink())throw new Error('unsafe Qwen Code transcript')
+   if(!stat.isFile()||stat.size>maxWire){
+    files.push({relative,size:stat.size,identity:identity(stat),sha256:'',failure:stat.isFile()?'oversized_qwen_code_transcript':'invalid_qwen_code_transcript'})
+    continue
+   }
+   if(total+stat.size>maxTotal)throw new Error('Qwen Code inventory limit')
+   const transcript=file(root,relative,maxWire)
+   total+=transcript.size
+   if(total>maxTotal)throw new Error('Qwen Code inventory limit')
+   files.push(transcript)
+  }
+ }finally{handle.closeSync()}
  files.sort((a,b)=>a.relative.localeCompare(b.relative,'en'))
  return {root,files,fingerprint:digest(JSON.stringify([root,files]))}
 }
@@ -67,6 +85,18 @@ type Row=Record<string,unknown>
 function object(value:unknown):Row{
  if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('invalid Qwen Code object')
  return value as Row
+}
+function hasMediaReferences(row:Row){
+ const pending:unknown[]=[row]
+ while(pending.length){
+  const value=pending.pop()
+  if(!value||typeof value!=='object')continue
+  for(const [key,child] of Object.entries(value)){
+   if((key==='attachmentReferences'||key==='resourceLinks')&&Array.isArray(child)&&child.length)return true
+   if(child&&typeof child==='object')pending.push(child)
+  }
+ }
+ return false
 }
 function parseRow(line:string,session:string){
  const row=object(JSON.parse(line))
@@ -78,7 +108,7 @@ function parseRow(line:string,session:string){
  const time=typeof row.timestamp==='string'?Date.parse(row.timestamp):NaN
  return {role:row.type,time:Number.isFinite(time)?new Date(time).toISOString():null,blocks,
   body:blocks.flatMap(part=>typeof part.text==='string'?[part.text]:[]).join('\n'),
-  missing:line.includes('"attachmentReferences"')||line.includes('"resourceLinks"')}
+  missing:hasMediaReferences(row)}
 }
 async function* bytes(data:Buffer){
  for(let at=0;at<data.length;at+=65536)yield data.subarray(at,at+65536)
@@ -100,8 +130,13 @@ export async function* qwenCodeRecords(inventory:ReturnType<typeof qwenCodeInven
  for(let index=start;index<end;index++){
   signal?.throwIfAborted()
   const transcript=inventory.files[index]!,session=transcript.relative.slice(6,-6),conversation=digest(transcript.relative)
-  const data=read(inventory.root,transcript.relative,maxWire,transcript)
   const checkpoint:RecordInput={type:'checkpoint',position:String(index+1),sourceFingerprint:inventory.fingerprint,inventoryComplete:index+1===inventory.files.length}
+  if(transcript.failure){
+   yield {type:'failure',code:transcript.failure,record:transcript.relative}
+   yield checkpoint
+   continue
+  }
+  const data=sourceRead(()=>read(inventory.root,transcript.relative,maxWire,transcript))
   let lines:string[]
   try{
    lines=new TextDecoder('utf-8',{fatal:true}).decode(data).split(/\r?\n/)
