@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto'
-import {constants,closeSync,fstatSync,lstatSync,openSync,opendirSync,readSync,type Stats} from 'node:fs'
+import {constants,type Stats} from 'node:fs'
+import {lstat,open,opendir} from 'node:fs/promises'
 import {join,parse,resolve,sep} from 'node:path'
 import {parseJsonStream} from './json-stream.ts'
 import {type ArchiveChunkStore,type ChunkScope} from './chunk-store.ts'
@@ -9,74 +10,76 @@ import type {ExistingAttachment,RecordInput} from './catalog-types.ts'
 const digest=(data:Uint8Array|string)=>createHash('sha256').update(data).digest('hex')
 const maxWire=32*1024*1024,maxBlob=8*1024*1024,maxTotal=128*1024*1024,maxEntries=8192,maxLines=20000
 const name=/^[A-Za-z0-9_.-]{1,256}$/
-const blobName=/^[a-f0-9]{64}$/
 const identity=(stat:Stats)=>[stat.dev,stat.ino,stat.size,stat.mtimeMs,stat.ctimeMs].join(':')
 type File={relative:string;size:number;identity:string;sha256:string}
 export const qwenCodeAdapterVersion='qwen-code-local-ca374af-1'
-function sourceRead<T>(read:()=>T):T{
- try{return read()}catch(error){
+async function sourceRead<T>(read:()=>Promise<T>):Promise<T>{
+ try{return await read()}catch(error){
   if(error instanceof Error&&'code' in error&&typeof error.code==='string'&&/^E[A-Z0-9]+$/.test(error.code))throw new Error('Qwen Code source unavailable')
   throw error
  }
 }
-function directory(path:string){const stat=lstatSync(path)
+async function directory(path:string){const stat=await lstat(path)
  if(!stat.isDirectory()||stat.isSymbolicLink()||(stat.mode&0o022)!==0||typeof process.getuid==='function'&&stat.uid!==process.getuid())throw new Error('unsafe Qwen Code directory')
  return identity(stat)
 }
-function rootPath(configured:string){const root=resolve(configured);let current=parse(root).root
- for(const part of root.slice(current.length).split(sep).filter(Boolean)){const parent=lstatSync(current)
+async function rootPath(configured:string){const root=resolve(configured);let current=parse(root).root
+ for(const part of root.slice(current.length).split(sep).filter(Boolean)){const parent=await lstat(current)
+  if(typeof process.getuid==='function'&&parent.uid!==0&&parent.uid!==process.getuid())throw new Error('unsafe Qwen Code ancestor owner')
   if((parent.mode&0o022)!==0&&!(parent.uid===0&&(parent.mode&0o1000)!==0))throw new Error('unsafe Qwen Code ancestor')
-  current=join(current,part);const child=lstatSync(current)
+  current=join(current,part);const child=await lstat(current)
   if(!child.isDirectory()||child.isSymbolicLink())throw new Error('unsafe Qwen Code ancestor')
  }
- directory(root);return root
+ await directory(root);return root
 }
-function read(root:string,relative:string,limit:number,expected?:File):Buffer{
- const parts=relative.split('/');if(parts.some(part=>!name.test(part)&&!blobName.test(part)))throw new Error('invalid Qwen Code path')
- let parent=root;const ancestors=[{path:root,id:directory(root)}]
- for(const part of parts.slice(0,-1)){parent=join(parent,part);ancestors.push({path:parent,id:directory(parent)})}
- const path=join(parent,parts.at(-1)!),before=lstatSync(path)
- if(!before.isFile()||before.isSymbolicLink()||before.size>limit||expected&&identity(before)!==expected.identity)throw new Error('Qwen Code source changed or unsafe')
- const fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK)
- try{const opened=fstatSync(fd);if(identity(opened)!==identity(before))throw new Error('Qwen Code source changed')
+async function read(root:string,relative:string,limit:number,expected?:File,signal?:AbortSignal):Promise<Buffer>{
+ const parts=relative.split('/');if(parts.some(part=>part==='.'||part==='..'||!name.test(part)))throw new Error('invalid Qwen Code path')
+ await rootPath(root)
+ let parent=root;const ancestors=[{path:root,id:await directory(root)}]
+ for(const part of parts.slice(0,-1)){parent=join(parent,part);ancestors.push({path:parent,id:await directory(parent)})}
+ const path=join(parent,parts.at(-1)!),before=await lstat(path)
+ if(!before.isFile()||before.nlink!==1||typeof process.getuid==='function'&&before.uid!==process.getuid()||before.isSymbolicLink()||before.size>limit||expected&&identity(before)!==expected.identity)throw new Error('Qwen Code source changed or unsafe')
+ const fd=await open(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK)
+ try{const opened=await fd.stat();if(identity(opened)!==identity(before))throw new Error('Qwen Code source changed')
   const data=Buffer.alloc(opened.size)
-  for(let at=0;at<data.length;){const count=readSync(fd,data,at,data.length-at,at);if(!count)throw new Error('Qwen Code source changed');at+=count}
-  if(identity(fstatSync(fd))!==identity(opened)||identity(lstatSync(path))!==identity(opened)||ancestors.some(entry=>directory(entry.path)!==entry.id))throw new Error('Qwen Code source changed')
+  for(let at=0;at<data.length;){signal?.throwIfAborted();const {bytesRead:count}=await fd.read(data,at,Math.min(256*1024,data.length-at),at);if(!count)throw new Error('Qwen Code source changed');at+=count}
+  if(identity(await fd.stat())!==identity(opened)||identity(await lstat(path))!==identity(opened))throw new Error('Qwen Code source changed')
+  for(const entry of ancestors)if(await directory(entry.path)!==entry.id)throw new Error('Qwen Code source changed')
   if(expected&&(data.length!==expected.size||digest(data)!==expected.sha256))throw new Error('Qwen Code source changed')
   return data
- }finally{closeSync(fd)}
+ }finally{await fd.close()}
 }
-function file(root:string,relative:string,limit:number):File{const path=join(root,...relative.split('/')),before=lstatSync(path),data=read(root,relative,limit),after=lstatSync(path)
+async function file(root:string,relative:string,limit:number,signal?:AbortSignal):Promise<File>{const path=join(root,...relative.split('/')),before=await lstat(path),data=await read(root,relative,limit,undefined,signal),after=await lstat(path)
  if(identity(before)!==identity(after))throw new Error('Qwen Code source changed')
  return {relative,size:data.length,identity:identity(after),sha256:digest(data)}
 }
 export function qwenCodeInventory(configured:string,signal?:AbortSignal){
  return sourceRead(()=>scanInventory(configured,signal))
 }
-function scanInventory(configured:string,signal?:AbortSignal){
- const root=rootPath(configured),files:(File & {failure?:string})[]=[]
+async function scanInventory(configured:string,signal?:AbortSignal){
+ const root=await rootPath(configured),files:(File & {failure?:string})[]=[]
  let total=0
- directory(join(root,'chats'))
- const handle=opendirSync(join(root,'chats'))
+ await directory(join(root,'chats'))
+ const handle=await opendir(join(root,'chats'))
  let visited=0
  try{
-  for(let entry=handle.readSync();entry;entry=handle.readSync()){
+  for(let entry=await handle.read();entry;entry=await handle.read()){
    signal?.throwIfAborted()
    if(++visited>maxEntries)throw new Error('Qwen Code directory entry limit')
    if(!name.test(entry.name)||!entry.name.endsWith('.jsonl'))continue
-   const relative='chats/'+entry.name,stat=lstatSync(join(root,relative))
+   const relative='chats/'+entry.name,stat=await lstat(join(root,relative))
    if(stat.isSymbolicLink())throw new Error('unsafe Qwen Code transcript')
    if(!stat.isFile()||stat.size>maxWire){
     files.push({relative,size:stat.size,identity:identity(stat),sha256:'',failure:stat.isFile()?'oversized_qwen_code_transcript':'invalid_qwen_code_transcript'})
     continue
    }
    if(total+stat.size>maxTotal)throw new Error('Qwen Code inventory limit')
-   const transcript=file(root,relative,maxWire)
+   const transcript=await file(root,relative,maxWire,signal)
    total+=transcript.size
    if(total>maxTotal)throw new Error('Qwen Code inventory limit')
    files.push(transcript)
   }
- }finally{handle.closeSync()}
+ }finally{await handle.close()}
  files.sort((a,b)=>a.relative.localeCompare(b.relative,'en'))
  return {root,files,fingerprint:digest(JSON.stringify([root,files]))}
 }
@@ -125,7 +128,7 @@ function inline(value:unknown){
  if(decoded.length<=maxBlob&&decoded.toString('base64')===data)return decoded
 }
 
-export async function* qwenCodeRecords(inventory:ReturnType<typeof qwenCodeInventory>,start:number,end:number,
+export async function* qwenCodeRecords(inventory:Awaited<ReturnType<typeof qwenCodeInventory>>,start:number,end:number,
  scope:ChunkScope,chunks:ArchiveChunkStore,store:CatalogAttachmentStore,signal?:AbortSignal):AsyncGenerator<RecordInput>{
  for(let index=start;index<end;index++){
   signal?.throwIfAborted()
@@ -136,7 +139,7 @@ export async function* qwenCodeRecords(inventory:ReturnType<typeof qwenCodeInven
    yield checkpoint
    continue
   }
-  const data=sourceRead(()=>read(inventory.root,transcript.relative,maxWire,transcript))
+  const data=await sourceRead(()=>read(inventory.root,transcript.relative,maxWire,transcript,signal))
   let lines:string[]
   try{
    lines=new TextDecoder('utf-8',{fatal:true}).decode(data).split(/\r?\n/)
