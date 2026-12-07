@@ -107,7 +107,7 @@ async function scanInventory(configured:string,configuredWorkspace:string,signal
    }
    if(nativeWorkspace!==workspace)continue
    if(stat.size>maxWire){
-    files.push({...file,failure:{code:'oversized_qwen_code_transcript',record:relative}})
+    files.push({...file,failure:{code:'oversized_qwen_code_transcript',record:''}})
     continue
    }
    if(total+stat.size>maxTotal)throw new Error('Qwen Code inventory limit')
@@ -179,6 +179,19 @@ function parseRow(row:Row,session:string){
 async function* bytes(data:Buffer){
  for(let at=0;at<data.length;at+=65536)yield data.subarray(at,at+65536)
 }
+async function validateRecord(data:Buffer,signal:AbortSignal|undefined,header=false){
+ let depth=0
+ const identifiers=new Set<string>()
+ for await(const token of parseJsonStream(bytes(data),{signal})){
+  if(!header)continue
+  if(token.kind==='object-start'||token.kind==='array-start')depth++
+  if(token.kind==='object-end'||token.kind==='array-end')depth--
+  if(depth===1&&token.kind==='key'&&(token.value==='cwd'||token.value==='sessionId')){
+   if(identifiers.has(token.value))throw new Error('ambiguous Qwen Code binding')
+   identifiers.add(token.value)
+  }
+ }
+}
 async function* textBlocks(text:string){
  for(let at=0;at<text.length;at+=16384)yield text.slice(at,at+16384)
 }
@@ -207,9 +220,11 @@ export async function* qwenCodeRecords(inventory:Awaited<ReturnType<typeof qwenC
   try{
    lines=new TextDecoder('utf-8',{fatal:true}).decode(data).split(/\r?\n/,maxLines+2)
    if(lines.length>maxLines+1||!lines[0])throw new Error('invalid transcript')
+   await validateRecord(Buffer.from(lines[0]!),signal,true)
    header=object(JSON.parse(lines[0]!))
   }catch{
-   yield {type:'failure',code:'invalid_qwen_code_transcript',record:transcript.relative}
+   signal?.throwIfAborted()
+   yield {type:'failure',code:'invalid_qwen_code_transcript',record:''}
    yield checkpoint
    continue
   }
@@ -238,7 +253,7 @@ export async function* qwenCodeRecords(inventory:Awaited<ReturnType<typeof qwenC
    try{
     const parsed=object(JSON.parse(line))
     if(managed(parsed)){managedSeen=true;continue}
-    for await(const _event of parseJsonStream(bytes(rawBytes),{signal})){ /* Validate before writing. */ }
+    if(lineIndex!==0)await validateRecord(rawBytes,signal)
     row=parseRow(parsed,session)
    }catch{
     signal?.throwIfAborted()

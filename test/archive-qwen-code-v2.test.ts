@@ -112,6 +112,22 @@ test('Qwen tool arguments do not count as session attachment references',async t
  assert.equal(result.status.counts.missing,0)
 })
 
+test('Qwen does not expose pre-authorization filenames or accept duplicate header identifiers',async t=>{
+ const {service,source,workspace}=fixture(t)
+ const sessionId='a'.repeat(32),otherId='b'.repeat(32)
+ const path=join(source,'chats',sessionId+'.jsonl')
+ const head=(id:string)=>JSON.stringify({sessionId:id,uuid:'one',cwd:workspace,type:'user'})
+ writeFileSync(path,head(sessionId)+'\n')
+ truncateSync(path,32*1024*1024+1)
+ writeFileSync(join(source,'chats',otherId+'.jsonl'),head(otherId).slice(0,-1)+',"cwd":'+JSON.stringify(workspace)+'}\n')
+ const result=await service.run('owner','demo','qwen',10)
+ const list=await service.query('owner','demo','qwen',{type:'list'})
+ assert.deepEqual(list.items,[])
+ const failures=await service.query('owner','demo','qwen',{type:'facts',job:result.status.job,kind:'failure'})
+ assert.equal(failures.items.length,2)
+ assert.ok(failures.items.every(fact=>fact.record===''))
+})
+
 test('Qwen workspace config exports via CLI and serves offline through stdio MCP',async t=>{
  const {root,source,archive,write,workspace}=fixture(t)
  write('a',[{uuid:'cli',type:'user',cwd:workspace,message:{parts:[{text:'offline Qwen fixture'}]}}])
