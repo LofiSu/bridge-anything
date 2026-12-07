@@ -616,29 +616,35 @@ export class ExportV2Service {
     }
     return {status:receipt,nextPosition:end}
   }
+  private qwenExportActive=false
   private async runQwenCode(root:string,scope:ChunkScope,limit:number,job?:string,token?:string,signal?:AbortSignal):Promise<{status:Receipt;nextPosition:number|null}>{
-    const inventory=await qwenCodeInventory(root,signal)
-    let receipt:Receipt,start=0
-    if(job!==undefined){
-      const resumed=await this.catalog.command(scope,{type:'resume',job,token:token!,sourceFingerprint:inventory.fingerprint,adapterVersion:qwenCodeAdapterVersion},{signal})
-      receipt=resumed.status;const position=resumed.checkpoint?.position
-      if(position==='done')start=inventory.files.length
-      else if(position!==undefined&&/^\d+$/.test(position))start=Number(position)
-      else throw new Error('invalid Qwen Code checkpoint')
-      if(!Number.isSafeInteger(start)||start<0||start>inventory.files.length)throw new Error('invalid Qwen Code checkpoint')
-    }else{
-      receipt=await this.catalog.command(scope,{type:'begin',sourceFingerprint:inventory.fingerprint,adapterVersion:qwenCodeAdapterVersion,startPosition:'0',manifest:{history:true,raw:true,attachments:true}},{signal})
-      if(receipt.state==='preparing')receipt=(await this.catalog.command(scope,{type:'resume',job:receipt.job,token:receipt.resume!,sourceFingerprint:inventory.fingerprint,adapterVersion:qwenCodeAdapterVersion},{signal})).status
-    }
-    const end=Math.min(inventory.files.length,start+limit)
-    if(start<end||(!inventory.files.length&&receipt.checkpoint===0))receipt=await this.catalog.stage(scope,receipt.job,qwenCodeRecords(inventory,start,end,scope,this.chunks,this.attachments,signal),{signal})
-    if(end===inventory.files.length){
-      if((await qwenCodeInventory(root,signal)).fingerprint!==inventory.fingerprint)throw new Error('Qwen Code source changed during export')
-      if(!receipt.checkpoint)throw new Error('Qwen Code inventory has no checkpoint')
-      receipt=await this.catalog.command(scope,{type:'publish',job:receipt.job,completeness:receipt.counts.failures||receipt.counts.missing?'partial':'complete',sourceFingerprint:inventory.fingerprint,inventoryComplete:true},{signal})
-      return {status:receipt,nextPosition:null}
-    }
-    return {status:receipt,nextPosition:end}
+    if(job!==undefined)this.catalog.checkResumeToken(scope,job,token!,signal)
+    if(this.qwenExportActive)throw new Error('Qwen Code export already running')
+    this.qwenExportActive=true
+    try{
+      const inventory=await qwenCodeInventory(root,signal)
+      let receipt:Receipt,start=0
+      if(job!==undefined){
+        const resumed=await this.catalog.command(scope,{type:'resume',job,token:token!,sourceFingerprint:inventory.fingerprint,adapterVersion:qwenCodeAdapterVersion},{signal})
+        receipt=resumed.status;const position=resumed.checkpoint?.position
+        if(position==='done')start=inventory.files.length
+        else if(position!==undefined&&/^\d+$/.test(position))start=Number(position)
+        else throw new Error('invalid Qwen Code checkpoint')
+        if(!Number.isSafeInteger(start)||start<0||start>inventory.files.length)throw new Error('invalid Qwen Code checkpoint')
+      }else{
+        receipt=await this.catalog.command(scope,{type:'begin',sourceFingerprint:inventory.fingerprint,adapterVersion:qwenCodeAdapterVersion,startPosition:'0',manifest:{history:true,raw:true,attachments:true}},{signal})
+        if(receipt.state==='preparing')receipt=(await this.catalog.command(scope,{type:'resume',job:receipt.job,token:receipt.resume!,sourceFingerprint:inventory.fingerprint,adapterVersion:qwenCodeAdapterVersion},{signal})).status
+      }
+      const end=Math.min(inventory.files.length,start+limit)
+      if(start<end||(!inventory.files.length&&receipt.checkpoint===0))receipt=await this.catalog.stage(scope,receipt.job,qwenCodeRecords(inventory,start,end,scope,this.chunks,this.attachments,signal),{signal})
+      if(end===inventory.files.length){
+        if((await qwenCodeInventory(root,signal)).fingerprint!==inventory.fingerprint)throw new Error('Qwen Code source changed during export')
+        if(!receipt.checkpoint)throw new Error('Qwen Code inventory has no checkpoint')
+        receipt=await this.catalog.command(scope,{type:'publish',job:receipt.job,completeness:receipt.counts.failures||receipt.counts.missing?'partial':'complete',sourceFingerprint:inventory.fingerprint,inventoryComplete:true},{signal})
+        return {status:receipt,nextPosition:null}
+      }
+      return {status:receipt,nextPosition:end}
+    }finally{this.qwenExportActive=false}
   }
   private async runCodex(root:string,scope:ChunkScope,limit:number,job?:string,token?:string,signal?:AbortSignal):Promise<{status:Receipt;nextPosition:number|null}>{
     const inventory=codexInventory(root,signal)

@@ -142,7 +142,7 @@ export async function* qwenCodeRecords(inventory:Awaited<ReturnType<typeof qwenC
   const data=await sourceRead(()=>read(inventory.root,transcript.relative,maxWire,transcript,signal))
   let lines:string[]
   try{
-   lines=new TextDecoder('utf-8',{fatal:true}).decode(data).split(/\r?\n/)
+   lines=new TextDecoder('utf-8',{fatal:true}).decode(data).split(/\r?\n/,maxLines+2)
    if(lines.length>maxLines+1||!lines.some(line=>line.trim()))throw new Error('invalid transcript')
   }catch{
    yield {type:'failure',code:'invalid_qwen_code_transcript',record:transcript.relative}

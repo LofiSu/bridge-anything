@@ -599,6 +599,20 @@ export class ArchiveCatalog {
    return r.position
   }catch(e){if(e instanceof CatalogError&&e.code==='stale_cursor')throw e;fail('invalid_cursor')}
  }
+ /** Check the resume grant before a producer reads its source. Resume checks it again under the lease. */
+ checkResumeToken(input:ChunkScope,job:string,supplied:string,signal?:AbortSignal):void {
+  let db:DatabaseSync|undefined
+  try{
+   const scope=this.scope(input);this.check(scope,signal)
+   const storage=this.storage(scope),loc=storage.location(false)
+   if(!loc)fail('job_not_found')
+   db=storage.open(loc,false);if(!db)fail('job_not_found')
+   const current=this.job({scope,storage,loc,db},job)
+   if(!/^[A-Za-z0-9_-]{43}$/.test(supplied)||!constant(current.resume_hash,digest(supplied)))fail('invalid_token')
+   loc.validate();this.check(scope,signal)
+  }catch(error){bounded(error)}
+  finally{try{db?.close()}catch{}}
+ }
  /** Owner-only idempotent receipt for a publication bound to the same source snapshot. */
  publishedReceipt(input:ChunkScope,job:string,sourceFingerprint:string,adapterVersion:string):Receipt|null {
   let db:DatabaseSync|undefined
