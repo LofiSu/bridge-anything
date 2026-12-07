@@ -15,7 +15,7 @@ const sessionFile=/^[0-9a-f-]{32,36}\.jsonl$/i
 const recordId=/^[A-Za-z0-9_-]{1,128}$/
 const identity=(stat:Stats)=>[stat.dev,stat.ino,stat.size,stat.mtimeMs,stat.ctimeMs].join(':')
 type File={relative:string;size:number;identity:string;failure?:{code:string;record:string}}
-export const qwenCodeAdapterVersion='qwen-code-local-ca374af-2'
+export const qwenCodeAdapterVersion='qwen-code-local-ca374af-3'
 async function sourceRead<T>(read:()=>Promise<T>):Promise<T>{
  try{return await read()}catch(error){
   if(error instanceof Error&&'code' in error&&typeof error.code==='string'&&/^E[A-Z0-9]+$/.test(error.code))throw new Error('Qwen Code source unavailable')
@@ -81,7 +81,6 @@ async function scanInventory(configured:string,configuredWorkspace:string,signal
  const workspace=workspacePath(configuredWorkspace)
  if(!workspace)throw new Error('Qwen Code requires an absolute workspace path')
  const root=await rootPath(configured),files:File[]=[]
- let total=0
  const chats=join(root,'chats'),directoryId=await directory(chats)
  const handle=await opendir(chats)
  let visited=0
@@ -92,32 +91,59 @@ async function scanInventory(configured:string,configuredWorkspace:string,signal
    if(!sessionFile.test(entry.name))continue
    const relative='chats/'+entry.name,stat=await lstat(join(root,relative))
    if(!stat.isFile())throw new Error('unsafe Qwen Code transcript')
-   const file:File={relative,size:stat.size,identity:identity(stat)}
-   let nativeWorkspace:string|undefined
-   try{
-    nativeWorkspace=await headerWorkspace(await read(root,file,maxHeader,signal),signal)
-   }catch(error){
-    if(!error||typeof error!=='object'||!('code' in error)||!['EACCES','EPERM'].includes(String(error.code)))throw error
-    files.push({...file,failure:{code:'qwen_code_transcript_unreadable',record:''}})
-    continue
-   }
-   if(nativeWorkspace===undefined){
-    files.push({...file,failure:{code:'unbound_qwen_code_workspace',record:''}})
-    continue
-   }
-   if(nativeWorkspace!==workspace)continue
-   if(stat.size>maxWire){
-    files.push({...file,failure:{code:'oversized_qwen_code_transcript',record:''}})
-    continue
-   }
-   if(total+stat.size>maxTotal)throw new Error('Qwen Code inventory limit')
-   total+=stat.size
-   files.push(file)
+   files.push({relative,size:stat.size,identity:identity(stat)})
   }
  }finally{await handle.close()}
  if(await directory(chats)!==directoryId)throw new Error('Qwen Code source changed')
  files.sort((a,b)=>a.relative<b.relative?-1:a.relative>b.relative?1:0)
  return {root,workspace,files,fingerprint:digest(JSON.stringify([root,workspace,files]))}
+}
+
+type DiskInventory=Awaited<ReturnType<typeof qwenCodeInventory>>
+async function selectWorkspaces(inventory:DiskInventory,signal?:AbortSignal){
+ let selection=''
+ for(const file of inventory.files){
+  signal?.throwIfAborted()
+  try{
+   const workspace=await headerWorkspace(await read(inventory.root,file,maxHeader,signal),signal)
+   selection+=workspace===undefined?'U':workspace===inventory.workspace?'W':'F'
+  }catch(error){
+   if(!error||typeof error!=='object'||!('code' in error)||!['EACCES','EPERM'].includes(String(error.code)))throw error
+   selection+='R'
+  }
+ }
+ return selection
+}
+
+// Keep the private workspace selection in the checkpoint. Metadata alone
+// identifies an unchanged inventory on later CLI or MCP calls.
+export async function qwenCodePage(inventory:DiskInventory,checkpoint?:string,signal?:AbortSignal){
+ let selection:string,start=0
+ if(checkpoint===undefined){
+  selection=await sourceRead(()=>selectWorkspaces(inventory,signal))
+ }else{
+  const fields=/^(\d+):([UFWR]*)$/.exec(checkpoint)
+  if(!fields||fields[2]!.length!==inventory.files.length)throw new Error('invalid Qwen Code checkpoint')
+  start=Number(fields[1])
+  selection=fields[2]!
+ }
+ const files:File[]=[]
+ let total=0
+ for(const [index,file] of inventory.files.entries()){
+  if(selection[index]==='F')continue
+  const code=selection[index]==='U'?'unbound_qwen_code_workspace':
+   selection[index]==='R'?'qwen_code_transcript_unreadable':
+   file.size>maxWire?'oversized_qwen_code_transcript':undefined
+  if(code){
+   files.push({...file,failure:{code,record:''}})
+  }else{
+   total+=file.size
+   if(total>maxTotal)throw new Error('Qwen Code inventory limit')
+   files.push(file)
+  }
+ }
+ if(!Number.isSafeInteger(start)||start<0||start>files.length)throw new Error('invalid Qwen Code checkpoint')
+ return {...inventory,files,start,position:(offset:number)=>`${offset}:${selection}`}
 }
 
 type Row=Record<string,unknown>
@@ -131,6 +157,9 @@ function object(value:unknown):Row{
 }
 
 function hasMediaReferences(row:Row){
+ const toolResult=asObject(row.toolCallResult)
+ if(row.type==='tool_result'&&[toolResult?.artifacts,asObject(toolResult?.policyArtifacts)?.artifacts]
+  .some(value=>Array.isArray(value)&&value.length>0))return true
  const payload=asObject(row.systemPayload)
  if(!payload)return false
  if((row.type==='user'||row.subtype==='notification')&&[payload.attachmentReferences,payload.resourceLinks].some(value=>Array.isArray(value)&&value.length>0))return true
@@ -216,12 +245,12 @@ function inline(value:unknown){
  if(decoded.length<=maxBlob&&decoded.toString('base64')===data)return decoded
 }
 
-export async function* qwenCodeRecords(inventory:Awaited<ReturnType<typeof qwenCodeInventory>>,start:number,end:number,
+export async function* qwenCodeRecords(inventory:Awaited<ReturnType<typeof qwenCodePage>>,start:number,end:number,
  scope:ChunkScope,chunks:ArchiveChunkStore,store:CatalogAttachmentStore,signal?:AbortSignal):AsyncGenerator<RecordInput>{
  for(let index=start;index<end;index++){
   signal?.throwIfAborted()
   const transcript=inventory.files[index]!,session=transcript.relative.slice(6,-6),conversation=digest(transcript.relative)
-  const checkpoint:RecordInput={type:'checkpoint',position:String(index+1),sourceFingerprint:inventory.fingerprint,inventoryComplete:index+1===inventory.files.length}
+  const checkpoint:RecordInput={type:'checkpoint',position:inventory.position(index+1),sourceFingerprint:inventory.fingerprint,inventoryComplete:index+1===inventory.files.length}
   if(transcript.failure){
    yield {type:'failure',...transcript.failure}
    yield checkpoint
@@ -302,5 +331,5 @@ export async function* qwenCodeRecords(inventory:Awaited<ReturnType<typeof qwenC
   yield {type:'conversation-end',id:conversation,semantics:'snapshot-retain'}
   yield checkpoint
  }
- if(!inventory.files.length)yield {type:'checkpoint',position:'done',sourceFingerprint:inventory.fingerprint,inventoryComplete:true}
+ if(!inventory.files.length)yield {type:'checkpoint',position:inventory.position(0),sourceFingerprint:inventory.fingerprint,inventoryComplete:true}
 }

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import {execFile} from 'node:child_process'
 import {mkdtempSync,mkdirSync,realpathSync,rmSync,truncateSync,writeFileSync} from 'node:fs'
+import fsPromises from 'node:fs/promises'
+import {syncBuiltinESMExports} from 'node:module'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import test from 'node:test'
@@ -73,6 +75,30 @@ test('Qwen refresh preserves native message IDs after a transcript rewrite',asyn
  assert.equal(updated[0]!.timestamp,timestamp)
 })
 
+test('Qwen resumes selected pages without reopening checkpointed or foreign transcripts',async t=>{
+ const {service,write,workspace,source}=fixture(t)
+ for(const letter of ['a','b','c']){
+  write(letter,[{uuid:'first',type:'user',cwd:letter==='c'?workspace+'-other':workspace}])
+ }
+ const first=await service.run('owner','demo','qwen',1)
+ assert.equal(first.status.state,'paused')
+ const opened:string[]=[]
+ const original=fsPromises.open
+ fsPromises.open=async (...args:Parameters<typeof original>)=>{
+  if(typeof args[0]==='string'&&args[0].startsWith(join(source,'chats')+'/'))opened.push(args[0])
+  return original(...args)
+ }
+ syncBuiltinESMExports()
+ try{
+  const resumed=await service.run('owner','demo','qwen',1,first.status.job,first.status.resume!)
+  assert.equal(resumed.status.state,'published')
+  assert.deepEqual(opened,[join(source,'chats','b'.repeat(32)+'.jsonl')])
+ }finally{
+  fsPromises.open=original
+  syncBuiltinESMExports()
+ }
+})
+
 test('Qwen isolates two workspaces sharing a native directory and reports managed journals',async t=>{
  const {service,write,workspace}=fixture(t)
  write('a',[{uuid:'local',type:'user',cwd:workspace,message:{parts:[{text:'intended workspace'}]}}])
@@ -110,6 +136,15 @@ test('Qwen tool arguments do not count as session attachment references',async t
  write('a',[{uuid:'tool',type:'assistant',cwd:workspace,message:{parts:[{functionCall:{name:'test',args:{resourceLinks:['ordinary input']}}}]}}])
  const result=await service.run('owner','demo','qwen',1)
  assert.equal(result.status.counts.missing,0)
+})
+
+test('Qwen reports artifact references retained in native tool results',async t=>{
+ const {service,write,workspace}=fixture(t)
+ write('a',[{uuid:'tool',type:'tool_result',cwd:workspace,
+  toolCallResult:{artifacts:[{kind:'image',workspacePath:'tool-output.png'}]}}])
+ const result=await service.run('owner','demo','qwen',1)
+ assert.equal(result.status.completeness,'partial')
+ assert.equal(result.status.counts.missing,1)
 })
 
 test('a rejected repeated Qwen title record cannot replace the accepted title',async t=>{

@@ -24,7 +24,7 @@ import {cursorEditorInventory,cursorEditorRecords,cursorEditorAdapterVersion} fr
 import {claudeInventory,claudeRecords,claudeAdapterVersion} from './catalog-claude-producer.ts'
 import {codexInventory,codexRecords,codexAdapterVersion} from './catalog-codex-producer.ts'
 import {kimiCodeInventory,kimiCodeRecords,kimiCodeAdapterVersion} from './catalog-kimi-code-producer.ts'
-import {qwenCodeInventory,qwenCodeRecords,qwenCodeAdapterVersion} from './catalog-qwen-code-producer.ts'
+import {qwenCodeInventory,qwenCodePage,qwenCodeRecords,qwenCodeAdapterVersion} from './catalog-qwen-code-producer.ts'
 import type { ExportService } from './export.ts'
 
 const adapterVersion = 'pi-jsonl-v2-normalized-1'
@@ -624,19 +624,18 @@ export class ExportV2Service {
     if(this.qwenExports.has(activeKey))throw new Error('Qwen Code export already running')
     this.qwenExports.add(activeKey)
     try{
-      const inventory=await qwenCodeInventory(root,workspace,signal)
-      let receipt:Receipt,start=0
+      const scan=await qwenCodeInventory(root,workspace,signal)
+      let receipt:Receipt,inventory:Awaited<ReturnType<typeof qwenCodePage>>
       if(job!==undefined){
-        const resumed=await this.catalog.command(scope,{type:'resume',job,token:token!,sourceFingerprint:inventory.fingerprint,adapterVersion:qwenCodeAdapterVersion},{signal})
-        receipt=resumed.status;const position=resumed.checkpoint?.position
-        if(position==='done')start=inventory.files.length
-        else if(position!==undefined&&/^\d+$/.test(position))start=Number(position)
-        else throw new Error('invalid Qwen Code checkpoint')
-        if(!Number.isSafeInteger(start)||start<0||start>inventory.files.length)throw new Error('invalid Qwen Code checkpoint')
+        const resumed=await this.catalog.command(scope,{type:'resume',job,token:token!,sourceFingerprint:scan.fingerprint,adapterVersion:qwenCodeAdapterVersion},{signal})
+        receipt=resumed.status
+        inventory=await qwenCodePage(scan,resumed.checkpoint?.position,signal)
       }else{
-        receipt=await this.catalog.command(scope,{type:'begin',sourceFingerprint:inventory.fingerprint,adapterVersion:qwenCodeAdapterVersion,startPosition:'0',manifest:{history:true,raw:true,attachments:true}},{signal})
+        inventory=await qwenCodePage(scan,undefined,signal)
+        receipt=await this.catalog.command(scope,{type:'begin',sourceFingerprint:inventory.fingerprint,adapterVersion:qwenCodeAdapterVersion,startPosition:inventory.position(0),manifest:{history:true,raw:true,attachments:true}},{signal})
         if(receipt.state==='preparing')receipt=(await this.catalog.command(scope,{type:'resume',job:receipt.job,token:receipt.resume!,sourceFingerprint:inventory.fingerprint,adapterVersion:qwenCodeAdapterVersion},{signal})).status
       }
+      const start=inventory.start
       const end=Math.min(inventory.files.length,start+limit)
       if(start<end||(!inventory.files.length&&receipt.checkpoint===0))receipt=await this.catalog.stage(scope,receipt.job,qwenCodeRecords(inventory,start,end,scope,this.chunks,this.attachments,signal),{signal})
       if(end===inventory.files.length){
