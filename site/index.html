@@ -33,6 +33,7 @@
     </a>
   </div>
 </header>
+<nav class="side-toc" id="sideToc" aria-label="文章目录"></nav>
 
 <main id="top">
 <!-- ================= HERO ================= -->
@@ -49,34 +50,6 @@
   <div class="meta">基于 v0.15.0 · commit a57e479 · Apache-2.0 · TypeScript / Node.js ≥ 22.18</div>
   <div class="hero-art" id="heroArt" aria-hidden="true"></div>
 </section>
-
-<section class="numbers reveal">
-  <p>整个服务约 <b>11,000</b> 行 TypeScript，只依赖 <b>4</b> 个运行时包。它对外暴露 <b>32</b> 个 MCP 工具，内置 <b>40</b> 个 CLI 执行预设；<b>96</b> 个 Magpie Agent 已经进入覆盖清单，仓库里有 <b>78</b> 个离线测试文件。消息、任务、记忆和审计都存在<b>一个</b> SQLite 文件里。</p>
-  <span class="src">数据来源：src/ 行数统计、package.json、src/mcp/server.ts、src/adapters/cli-presets.ts、docs/inventory/magpie-agents.json、test/</span>
-</section>
-
-<nav class="contents reveal" aria-label="目录">
-  <h2>本文结构</h2>
-  <ol>
-    <li><a href="#why"><span>01</span>问题与目标</a></li>
-    <li><a href="#stack"><span>02</span>技术选型</a></li>
-    <li><a href="#architecture"><span>03</span>总体架构</a></li>
-    <li><a href="#entry"><span>04</span>入口与身份</a></li>
-    <li><a href="#routing"><span>05</span>路由与授权</a></li>
-    <li><a href="#consistency"><span>06</span>幂等与并发控制</a></li>
-    <li><a href="#tasks"><span>07</span>任务生命周期</a></li>
-    <li><a href="#exec"><span>08</span>执行适配器</a></li>
-    <li><a href="#schema"><span>09</span>数据模型</a></li>
-    <li><a href="#tools"><span>10</span>MCP 工具面</a></li>
-    <li><a href="#archive"><span>11</span>导出与归档</a></li>
-    <li><a href="#catalog"><span>12</span>Catalog 作业</a></li>
-    <li><a href="#storage"><span>13</span>流式存储管线</a></li>
-    <li><a href="#security"><span>14</span>安全边界</a></li>
-    <li><a href="#deploy"><span>15</span>进程与部署</a></li>
-    <li><a href="#roadmap"><span>16</span>交付路线与现状</a></li>
-    <li><a href="#tradeoffs"><span>17</span>设计取舍</a></li>
-  </ol>
-</nav>
 
 <!-- ================= 01 WHY ================= -->
 <section class="chapter" id="why">
