@@ -27,7 +27,7 @@ The Grok reference covers Bot transcripts and attachments plus regular chat
 history; its existing MCP tools query Bot archives only. Bridge's requirement
 generalizes export and archive access across supported agents. Adapters must
 use operator-authorized sources and must not create new chats during export or
-include credentials in archives. See the [export design](docs/TECHNICAL_DESIGN.md#6-统一-agent-导出与归档规划).
+include credentials in archives. See the [export design](docs/TECHNICAL_DESIGN.md#11-历史导出与归档).
 
 ## Export local agent history (source checkout)
 
