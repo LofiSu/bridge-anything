@@ -1,0 +1,80 @@
+/* Technical design page — long-form document layout, shares tokens with styles.css. */
+.design-layout {
+  max-width: 1240px; margin: 0 auto; padding: 108px 32px 120px;
+  display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 64px; align-items: start;
+}
+.design-toc {
+  position: sticky; top: 92px; max-height: calc(100vh - 120px); overflow-y: auto;
+  display: flex; flex-direction: column; gap: 2px; font-size: 14px; padding-right: 8px;
+}
+.design-toc .toc-title { font: 600 12px var(--mono); letter-spacing: .12em; color: var(--ink-3); margin-bottom: 10px; }
+.design-toc a { text-decoration: none; color: var(--ink-3); padding: 4px 0 4px 12px; border-left: 2px solid var(--line); line-height: 1.5; }
+.design-toc a:hover { color: var(--ink); }
+.design-toc a.active { color: var(--ink); border-left-color: var(--accent); font-weight: 600; }
+.design-toc .toc-src { margin-top: 18px; border-left: 0; padding-left: 0; font-size: 13px; color: var(--accent); }
+
+.design-doc { max-width: 820px; min-width: 0; }
+.design-doc h1 { font: 700 clamp(34px, 4.2vw, 50px)/1.2 var(--serif); letter-spacing: -.015em; margin: 0 0 22px; }
+.design-doc h2 {
+  font: 700 clamp(26px, 2.8vw, 34px)/1.3 var(--serif); letter-spacing: -.01em;
+  margin: 84px 0 18px; padding-top: 24px; border-top: 1px solid var(--line);
+}
+.design-doc h3 { font: 700 21px/1.45 var(--serif); margin: 46px 0 12px; }
+.design-doc h4 { font: 650 16px/1.5 var(--sans); margin: 28px 0 8px; }
+.design-doc h1, .design-doc h2, .design-doc h3 { position: relative; }
+.design-doc .anchor {
+  position: absolute; left: -26px; top: auto; text-decoration: none; color: var(--ink-3);
+  opacity: 0; font: 400 .8em var(--sans); padding-right: 8px; transition: opacity .15s;
+}
+.design-doc h2 .anchor { top: 28px; }
+.design-doc h1:hover .anchor, .design-doc h2:hover .anchor, .design-doc h3:hover .anchor { opacity: 1; }
+.design-doc p, .design-doc li { color: var(--ink-2); }
+.design-doc p { margin: 0 0 1.1em; }
+.design-doc strong { color: var(--ink); }
+.design-doc ul, .design-doc ol { padding-left: 1.3em; margin: 0 0 1.2em; }
+.design-doc li { margin: .4em 0; }
+.design-doc li::marker { color: var(--ink-3); }
+.design-doc hr { border: 0; border-top: 1px solid var(--line); margin: 40px 0; }
+.design-doc blockquote {
+  margin: 0 0 30px; padding: 4px 0 4px 22px; border-left: 3px solid var(--accent);
+  font: 400 20px/1.75 var(--serif); color: var(--ink);
+}
+.design-doc blockquote p { color: inherit; margin: 0; }
+.design-doc blockquote strong { font-family: var(--sans); font-size: .9em; }
+.design-doc a { color: var(--accent); }
+.design-doc pre { font-size: 13px; }
+
+.table-wrap { overflow-x: auto; margin: 18px 0 26px; }
+.design-doc table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.65; }
+.design-doc th {
+  text-align: left; font: 600 12.5px var(--sans); letter-spacing: .02em; color: var(--ink-3);
+  padding: 8px 16px 8px 0; border-bottom: 1px solid var(--ink); white-space: nowrap;
+}
+.design-doc td { padding: 11px 16px 11px 0; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--ink-2); }
+.design-doc td:first-child { color: var(--ink); }
+
+/* diagrams: open, centred, scroll horizontally on narrow screens */
+.design-doc figure.diagram { margin: 30px 0 34px; overflow-x: auto; }
+.design-doc pre.mermaid {
+  border: 0; padding: 0; margin: 0; white-space: pre; text-align: center;
+  font: 13px var(--sans); color: transparent; min-height: 60px;
+}
+.design-doc pre.mermaid[data-processed="true"] { color: inherit; }
+.design-doc pre.mermaid svg { max-width: 100%; height: auto; }
+.design-doc figure.diagram.scrolls pre.mermaid { text-align: left; }
+.design-doc figure.diagram.scrolls::after {
+  content: "← 左右滑动查看完整的图 →"; display: block; position: sticky; left: 0;
+  margin-top: 8px; font-size: 12px; color: var(--ink-3); text-align: center;
+}
+
+@media (max-width: 1080px) {
+  .design-layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .design-toc { display: none; }
+  .design-doc { margin: 0 auto; width: 100%; }
+}
+@media (max-width: 760px) {
+  .design-layout { padding: 92px 20px 80px; }
+  .design-doc .anchor { display: none; }
+  .design-doc blockquote { font-size: 17.5px; }
+  .design-doc table { font-size: 14px; }
+}
