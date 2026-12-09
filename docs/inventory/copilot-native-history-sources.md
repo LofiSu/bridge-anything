@@ -4,8 +4,8 @@ The explicit `copilot-cli` v2 producer accepts a selected session-state `root`
 and absolute `workspace`. Synthetic fixtures cover linked journal traversal,
 rewinds, workspace isolation and offline attachment reads. A process-boundary
 fixture exports and resumes through separate CLI calls, deletes the source, then
-queries text and physical raw history through stdio MCP. Native installation
-acceptance remains pending.
+queries text and physical raw history through stdio MCP. A native text-only
+writer smoke test is recorded below; broader native acceptance remains pending.
 
 ## Pinned first-party evidence
 
@@ -71,6 +71,27 @@ interleaving, inline and content-addressed media, malformed/missing/cyclic links
 changed inventories, workspace isolation and CLI/MCP parity. Run independent
 code/security review and required checks before integration. Hosted sessions,
 IDE history and live replay remain separate acceptance work.
+
+## Native writer smoke test, 2026-12-09
+
+The official macOS arm64 Copilot `v1.0.123` release archive was checked against
+its published SHA-256 list:
+`0336aa28b5e8b7be070deeb7b6f56e483346aa8a0bca1a624386456669fc00ff`.
+It ran with separate `COPILOT_HOME`, `COPILOT_CACHE_HOME` and workspace directories,
+disabled built-in MCPs, telemetry, custom instructions, account session sync and
+auto-update. A loopback OpenAI-compatible fixed-response server supplied the
+completion through the documented BYOK environment settings. No account login,
+user history or paid model was used.
+
+The native process exited 0 and wrote a 12-event `events.jsonl`, SHA-256
+`b0fa656524561165cc58d39840cd0119aa698db2d818c97482c6f088b54df076`.
+Bridge CLI `export_v2_run` published one conversation and 12 records with zero
+failures/missing facts; CLI `archive_v2_search` found the exact native assistant
+response. This establishes the current native writer's single-journal text path.
+Rotation, rewind, attachments, subagents and account/hosted behavior remain
+fixture-only or pending native acceptance. The generated log is a local test
+artifact, not a committed fixture; the portable automated regression above uses
+synthetic schema-based records.
 
 Current bounds are 512 sessions, 8,192 directory entries, 128 MiB per inventory,
 32 MiB per journal, 64 linked segments and 20,000 events per session. Binary
