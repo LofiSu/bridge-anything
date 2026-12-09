@@ -72,6 +72,8 @@ IDE history and live replay remain separate acceptance work.
 
 Current bounds are 512 sessions, 8,192 directory entries, 128 MiB per inventory,
 32 MiB per journal, 64 linked segments and 20,000 events per session. Binary
-attachment bytes are limited to 8 MiB each. Tool binary results are retained in
-raw records and explicitly reported as missing attachment extraction. Source
+attachment bytes are limited to 8 MiB each. User and tool inline/base64 and content-addressed binary results are copied;
+external references and omitted bytes produce missing facts. Verified asset
+decodes are cached within a session, with a 64 MiB decode budget and at most
+1,024 references examined per event. Source
 files are never modified. Unreachable numbered journals are not imported.

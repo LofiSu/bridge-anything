@@ -26,7 +26,12 @@ test('Copilot exports linked history and referenced binary assets for offline au
         row('asset', 'session.binary_asset', {assetId, data: data.toString('base64'), byteLength: data.length, mimeType: 'image/png', type: 'image'}),
         row('prompt', 'user.message', {content: 'question ' + id, attachments: [{type: 'blob', assetId, byteLength: data.length, mimeType: 'image/png'}]})])
       write('events.jsonl', [row('link', 'session.journal_link', {sessionId: id, previousFile: 'events.1.jsonl', version: 1}),
-        {...start, checkpoint: true}, row('answer', 'assistant.message', {content: 'answer ' + id, messageId: 'answer'})])
+        {...start, checkpoint: true}, row('answer', 'assistant.message', {content: 'answer ' + id, messageId: 'answer'}),
+        row('tool', 'tool.execution_complete', {success: true, toolCallId: 'call', result: {content: 'tool output',
+          binaryResultsForLlm: [{type: 'image', assetId, byteLength: data.length, mimeType: 'image/png'}],
+          contents: [{type: 'image', data: data.toString('base64'), mimeType: 'image/png'}]}}),
+        row('text-tool', 'tool.execution_complete', {success: true, toolCallId: 'text-call', result: {content: 'done',
+          contents: [{type: 'text', text: 'done'}, {type: 'shell_exit', exitCode: 0}]}})])
       write('events.99.jsonl', [row('orphan', 'user.message', {content: 'must not import orphan'})])
     }
     const grants = {owner: ['demo'], outsider: []}
@@ -47,6 +52,9 @@ test('Copilot exports linked history and referenced binary assets for offline au
     const conversation = list.items[0]!.id
     const records = await service.query('owner', 'demo', 'copilot', {type: 'records', conversation})
     const prompt = records.items.find(item => item.id === 'prompt')!
+    const tool = records.items.find(item => item.id === 'tool')!
+    assert.equal(tool.attachments.length, 1)
+    assert.deepEqual(await service.attachmentBytes('owner', 'demo', 'copilot', conversation, tool.id, 0), data)
     assert.deepEqual(await service.attachmentBytes('owner', 'demo', 'copilot', conversation, prompt.id, 0), data)
     await assert.rejects(service.attachmentBytes('outsider', 'demo', 'copilot', conversation, prompt.id, 0), /forbidden/)
     assert.deepEqual((await service.query('owner', 'demo', 'copilot', {type: 'search', text: 'foreign'})).items, [])

@@ -214,7 +214,7 @@ five rows are based on explicit schemas/fixtures; other rows remain pending.
 | `copilotJetBrains` | Pending source interface investigation | Not verified |
 | `air` | Pending source interface investigation | Not verified |
 | `airIDE` | Pending source interface investigation | Not verified |
-| `copilot` | Pending source interface investigation | Not verified |
+| `copilot` | Explicit workspace-scoped `copilot-cli` v2 linked event journals, active history with physical raw records, inline and content-addressed user blob attachments | Pinned official event schema and synthetic offline fixtures; hosted/IDE sources and native installation acceptance pending |
 | `crush` | Explicit saved `session show --json` source (`crush-show-json`) and authorized `crush.db` snapshot source (`crush-sqlite-snapshot`): sessions, messages, parts, filtered raw and embedded binary bytes | Pinned first-party schema with synthetic SQLite tests; native producer capture, live database consistency and external media bytes pending |
 | `dsh` | Pending source interface investigation | Not verified |
 | `dsbot` | Pending source interface investigation | Not verified |

@@ -50,6 +50,7 @@ export async function readCopilotJournal(session: string, workspace: string,
   if (!identifier.test(session)) throw new Error('invalid Copilot session')
   if (!isAbsolute(workspace) || workspace.includes('\0')) throw new Error('invalid Copilot workspace')
   const segments: CopilotJournalRecord[][] = []
+  const physicalSegments: CopilotJournalRecord[][] = []
   const visited = new Set<string>()
   let file: string | undefined = 'events.jsonl'
   let totalBytes = 0
@@ -72,6 +73,7 @@ export async function readCopilotJournal(session: string, workspace: string,
     const lines = new TextDecoder('utf-8', {fatal: true}).decode(data).split('\n', maxEvents + 2)
     if (lines.length > maxEvents + 1) throw new Error('Copilot event limit')
     const records: CopilotJournalRecord[] = []
+    const physicalRecords: CopilotJournalRecord[] = []
     let previous: string | undefined
     let physical = 0
     for (const [index, line] of lines.entries()) {
@@ -79,6 +81,8 @@ export async function readCopilotJournal(session: string, workspace: string,
       if (!line.trim()) continue
       if (++totalEvents > maxEvents) throw new Error('Copilot event limit')
       const event = parseEvent(line)
+      const record = {event, raw: line, file, line: index + 1, active: true}
+      physicalRecords.push(record)
       if (event.type === 'session.journal_link') {
         if (physical !== 0 || event.checkpoint || event.data.sessionId !== session ||
             event.data.version !== 1 || typeof event.data.previousFile !== 'string' ||
@@ -96,11 +100,12 @@ export async function readCopilotJournal(session: string, workspace: string,
         bound = true
       }
       if (!event.checkpoint && event.type !== 'session.journal_link') {
-        records.push({event, raw: line, file, line: index + 1, active: true})
+        records.push(record)
       }
       physical++
     }
     segments.unshift(records)
+    physicalSegments.unshift(physicalRecords)
     file = previous
   }
   if (!bound) throw new Error('unbound Copilot workspace')
@@ -136,5 +141,5 @@ export async function readCopilotJournal(session: string, workspace: string,
     }
     events.push(record)
   }
-  return {events, missingHistory}
+  return {events, physical: physicalSegments.flat(), missingHistory}
 }

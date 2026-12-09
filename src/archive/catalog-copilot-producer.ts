@@ -41,6 +41,13 @@ async function rootPath(configured: string) {
   return root
 }
 export async function copilotInventory(configured: string, workspace: string, signal?: AbortSignal) {
+  try {return await scanInventory(configured, workspace, signal)} catch (error) {
+    signal?.throwIfAborted()
+    if (error instanceof Error && 'code' in error) throw new SourceError()
+    throw error
+  }
+}
+async function scanInventory(configured: string, workspace: string, signal?: AbortSignal) {
   if (!isAbsolute(workspace) || workspace.includes('\0')) throw new Error('invalid Copilot workspace')
   const root = await rootPath(configured), rootIdentity = await directory(root)
   const sessions: Session[] = []
@@ -161,7 +168,7 @@ export async function* copilotRecords(inventory: Inventory, start: number, end: 
     const conversation = hash(session.id)
     async function* physicalHistory() {
       yield Buffer.from('{"sessionId":' + JSON.stringify(session.id) + ',"events":[')
-      for (const [index, record] of journal.events.entries()) {
+      for (const [index, record] of journal.physical.entries()) {
         yield Buffer.from((index ? ',' : '') + '{"file":' + JSON.stringify(record.file) +
           ',"line":' + record.line + ',"active":' + record.active + ',"event":')
         yield* bytes(Buffer.from(record.raw))
@@ -175,25 +182,44 @@ export async function* copilotRecords(inventory: Inventory, start: number, end: 
     for (const {event} of journal.events) {
       if (event.type === 'session.binary_asset' && typeof event.data.assetId === 'string') assets.set(event.data.assetId, event.data)
     }
+    const decodedAssets = new Map<string, {data: Buffer; sha256: string} | null>()
+    let decodedBytes = 0
     let missingMedia = false
     for (const record of journal.events) {
       if (!record.active) continue
       const {event} = record
       const toolResult = object(event.data.result)
-      if (event.type === 'tool.execution_complete' &&
-          [toolResult?.binaryResultsForLlm, toolResult?.contents].some(value => Array.isArray(value) && value.length > 0)) {
-        missingMedia = true
-      }
       const descriptors: ExistingAttachment[] = [], seen = new Set<string>()
-      const references = Array.isArray(event.data.attachments) ? event.data.attachments : []
-      for (const reference of references) {
+      const references: unknown[] = Array.isArray(event.data.attachments) ? [...event.data.attachments] : []
+      if (event.type === 'tool.execution_complete') {
+        if (Array.isArray(toolResult?.binaryResultsForLlm)) references.push(...toolResult.binaryResultsForLlm)
+        if (Array.isArray(toolResult?.contents)) references.push(...toolResult.contents.filter(value => {
+          const type = object(value)?.type
+          return type !== 'text' && type !== 'shell_exit'
+        }))
+      }
+      for (const [referenceIndex, reference] of references.entries()) {
+        signal?.throwIfAborted()
+        if (referenceIndex >= 1024) {missingMedia = true; break}
         const item = object(reference)
-        if (!item || item.type !== 'blob') {missingMedia = true; continue}
-        const asset = typeof item.assetId === 'string' ? assets.get(item.assetId) : item
-        const data = asset && inline(asset)
+        if (!item || !['blob', 'image', 'audio', 'resource'].includes(String(item.type)) || item.omittedReason !== undefined) {missingMedia = true; continue}
+        const assetId = typeof item.assetId === 'string' ? item.assetId : undefined
+        const asset = assetId ? assets.get(assetId) : item
+        let decoded = assetId ? decodedAssets.get(assetId) : undefined
+        if (decoded === undefined) {
+          // Charge the maximum decoded size before decoding attacker-controlled
+          // references. Repeated content-addressed references reuse verification.
+          const estimate = asset && typeof asset.data === 'string' ? Math.ceil(asset.data.length / 4) * 3 : 0
+          if (estimate > maxMedia + 2 || decodedBytes + estimate > 64 * 1024 * 1024) {missingMedia = true; continue}
+          decodedBytes += estimate
+          const data = asset && inline(asset)
+          decoded = data ? {data, sha256: hash(data)} : null
+          if (assetId) decodedAssets.set(assetId, decoded)
+        }
+        const data = decoded?.data
         if (!data || item.byteLength !== undefined && item.byteLength !== data.length ||
             item.mimeType !== asset?.mimeType) {missingMedia = true; continue}
-        const sha256 = hash(data)
+        const sha256 = decoded!.sha256
         if (seen.has(sha256)) continue
         if (descriptors.length >= 128) {missingMedia = true; continue}
         seen.add(sha256)

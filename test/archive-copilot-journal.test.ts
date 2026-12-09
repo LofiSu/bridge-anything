@@ -25,6 +25,8 @@ test('Copilot linked journals exclude checkpoints and retain selectively withdra
   assert.deepEqual(result.events.map(row => [row.event.id, row.active]),
     [['start', true], ['user', true], ['removed', false], ['agent', true], ['rewind', true], ['later', true]])
   assert.equal(result.missingHistory, false)
+  assert.deepEqual(result.physical.map(row => row.event.id),
+    ['start', 'user', 'removed', 'agent', 'link', 'start', 'rewind', 'later'])
 })
 
 test('Copilot suffix rewind preserves raw records and marks the removed suffix inactive', async () => {
