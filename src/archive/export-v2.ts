@@ -108,7 +108,7 @@ export class ExportV2Service {
         source.kind==='claude'?({id:source.id,kind:'claude',format:'claude-code-physical-jsonl',verification:'pinned-official-sdk-schema-synthetic-fixture',
           history:true,raw:'physical-rows-normalized-credential-filtered',attachments:'inline-base64-only',maxFileBytes:32*1024*1024}):
         source.kind==='codex'?({id:source.id,kind:'codex',format:'codex-rollout-physical-jsonl',verification:'pinned-first-party-schema-synthetic-fixture',
-          history:true,raw:'physical-rows-normalized-credential-filtered',attachments:'inline-data-url-only',maxFileBytes:32*1024*1024}):
+          history:true,raw:'physical-rows-normalized-credential-filtered',attachments:'inline-data-url-only',maxFileBytes:1024*1024*1024}):
         ({id:source.id,kind:source.kind,format:source.kind==='cline-sdk'?'cline-sdk-v1':'cline-classic-json',verification:'native-format-fixture',
           history:true,raw:'normalized-credential-filtered',attachments:true,maxFileBytes:8*1024*1024}))
       .sort((a,b)=>a.id.localeCompare(b.id))
