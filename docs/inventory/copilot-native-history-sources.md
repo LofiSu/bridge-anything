@@ -2,7 +2,9 @@
 
 The explicit `copilot-cli` v2 producer accepts a selected session-state `root`
 and absolute `workspace`. Synthetic fixtures cover linked journal traversal,
-rewinds, workspace isolation and offline attachment reads. Native installation
+rewinds, workspace isolation and offline attachment reads. A process-boundary
+fixture exports and resumes through separate CLI calls, deletes the source, then
+queries text and physical raw history through stdio MCP. Native installation
 acceptance remains pending.
 
 ## Pinned first-party evidence
