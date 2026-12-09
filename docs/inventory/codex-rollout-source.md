@@ -3,8 +3,13 @@
 The explicit v2 `codex` producer expects a configured root at the Codex `sessions`
 directory. It admits `YYYY/MM/DD/rollout-*.jsonl` files only. The inventory is
 bounded to 8,192 directory entries, 4,096 files and 8 GiB of source file sizes.
-Files over 32 MiB produce individual failure facts, allowing smaller sessions
-in the same inventory to publish. The inventory fingerprints file paths and
+Files are read in 64 KiB chunks and framed one JSONL record at a time, with a
+1 GiB per-file limit, 32 MiB per-record limit and 20,000 records per file. Files
+over 1 GiB produce individual failure facts, allowing smaller sessions in the
+same inventory to publish. Only sealed chunk references and small metadata
+remain in memory after a record is processed; conversation publication starts
+after the whole source identity and framing have been validated. A late malformed
+record publishes a file failure without exposing the partially sealed conversation. The inventory fingerprints file paths and
 device/inode/size/mtime/ctime metadata. Each selected file is read with
 `O_NOFOLLOW` and checked against its expected identity before and after reading.
 Metadata changes reject resume or publication; malformed UTF-8/JSONL and
@@ -37,5 +42,7 @@ there is no claim of a live Codex installation capture or compressed rollout
 support. A read-only scan of one real local Codex installation on 2026-12-07
 found 1,064 rollouts and eight files above 32 MiB; the revised inventory
 accepted all 1,064 paths, while content export from that installation was not
-run. Active rollouts changing between pages still invalidate resume. V1
+run. A synthetic 34 MiB-plus rollout with 36 physical records now exports and
+returns its final text/raw record under a 96 MiB V8 heap limit. This does not
+prove the worst-case 32 MiB individual record fits that heap limit. Active rollouts changing between pages still invalidate resume. V1
 `export_run` remains separately available.

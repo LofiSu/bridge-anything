@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto'
-import {mkdtempSync,mkdirSync,readFileSync,realpathSync,rmSync,truncateSync,writeFileSync} from 'node:fs'
+import {appendFileSync,mkdtempSync,mkdirSync,readFileSync,realpathSync,rmSync,truncateSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {afterEach,it} from 'node:test'
@@ -121,7 +121,7 @@ it('extracts media from JSON encoded structured tool output',async()=>{
 })
 it('inventories hundreds of rollouts and reports oversized files without rejecting the source',async()=>{
  const f=fixture(),oversized=join(f.day,'rollout-0000.jsonl')
- writeFileSync(oversized,'');truncateSync(oversized,32*1024*1024+1)
+ writeFileSync(oversized,'');truncateSync(oversized,1024*1024*1024+1)
  for(let i=1;i<=300;i++)writeFileSync(join(f.day,`rollout-${String(i).padStart(4,'0')}.jsonl`),
   JSON.stringify({type:'session_meta',payload:{id:`session-${i}`}})+'\n')
  const inventory=codexInventory(f.root)
@@ -130,4 +130,42 @@ it('inventories hundreds of rollouts and reports oversized files without rejecti
  assert.equal(first.status.state,'paused')
  const facts=await f.v2.query('owner','demo','codex',{type:'facts',job:first.status.job,kind:'failure'})
  assert.equal(facts.items[0]?.code,'codex_file_too_large')
+})
+
+it('streams valid rollouts larger than 32 MiB and retains the final raw record',async()=>{
+ const f=fixture()
+ writeFileSync(f.path,JSON.stringify({type:'session_meta',payload:{id:'large-session'}})+'\n')
+ const padding='x'.repeat(1024*1024)
+ for(let i=0;i<34;i++)appendFileSync(f.path,JSON.stringify({type:'event_msg',payload:{type:'fixture',index:i,padding}})+'\n')
+ appendFileSync(f.path,JSON.stringify({type:'event_msg',payload:{type:'user_message',message:'final streamed question'}})+'\n')
+ const result=await f.v2.run('owner','demo','codex')
+ assert.equal(result.status.counts.failures,0)
+ assert.equal(result.status.counts.messages,36)
+ const conversation=(await f.v2.query('owner','demo','codex',{type:'list'})).items[0]!.id
+ const text=await f.v2.query('reader','demo','codex',{type:'text',conversation,message:'line:36'})
+ assert.equal(text.content,'final streamed question')
+ const raw=await f.v2.query('reader','demo','codex',{type:'raw',conversation,message:'line:36'})
+ assert.equal(JSON.parse(Buffer.from(raw.data,'base64').toString()).payload.message,'final streamed question')
+})
+
+it('does not publish a partially sealed rollout when a late record is malformed',async()=>{
+ const f=fixture()
+ appendFileSync(f.path,'not-json\n')
+ const done=await f.v2.run('owner','demo','codex')
+ assert.equal(done.status.counts.failures,1)
+ assert.equal(done.status.counts.messages,0)
+ assert.deepEqual((await f.v2.query('owner','demo','codex',{type:'list'})).items,[])
+})
+
+it('rejects a source changed while streaming instead of publishing sealed rows',async()=>{
+ const f=fixture(),original=f.v2.chunks.putText.bind(f.v2.chunks)
+ let changed=false
+ f.v2.chunks.putText=async(...args:Parameters<typeof original>)=>{
+  const result=await original(...args)
+  if(!changed){changed=true;appendFileSync(f.path,'\n')}
+  return result
+ }
+ // Catalog bounds producer errors before they cross the public service API.
+ await assert.rejects(f.v2.run('owner','demo','codex'),/storage_failed/)
+ assert.deepEqual((await f.v2.query('owner','demo','codex',{type:'list'})).items,[])
 })
