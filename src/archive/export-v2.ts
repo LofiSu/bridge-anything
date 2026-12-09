@@ -1,3 +1,4 @@
+import {copilotInventory, copilotRecords, copilotAdapterVersion} from './catalog-copilot-producer.ts'
 import { ArchiveCatalog, type Query, type Replies, type Receipt } from './catalog.ts'
 import { realpathSync } from 'node:fs'
 import { createHash } from 'node:crypto'
@@ -56,16 +57,16 @@ export class ExportV2Service {
   }
   private source(principal: string, project: string, id: string) {
     const resolved = this.configured(principal,project,id)
-    if (!('root' in resolved.source) || !['pi','gemini-cli','cline-classic','cline-sdk','goose','grok-app-local','omp','grok-build','kimi-code','qwen-code','crush-show-json','vibe-legacy-folder','vibe-unified-generation','vibe-unified-log','crush-sqlite-snapshot','cursor-editor-jsonl','cursor-cli-sqlite','cursor-editor-sqlite','claude','codex'].includes(resolved.source.kind)) throw new Error('v2 source format unavailable')
+    if (!('root' in resolved.source) || !['pi','gemini-cli','cline-classic','cline-sdk','goose','grok-app-local','omp','grok-build','kimi-code','qwen-code','copilot-cli','crush-show-json','vibe-legacy-folder','vibe-unified-generation','vibe-unified-log','crush-sqlite-snapshot','cursor-editor-jsonl','cursor-cli-sqlite','cursor-editor-sqlite','claude','codex'].includes(resolved.source.kind)) throw new Error('v2 source format unavailable')
     if(resolved.source.kind==='goose'&&!['session-json','legacy-jsonl'].includes(resolved.source.gooseFormat??''))throw new Error('Goose v2 requires explicit file format')
-    if(resolved.source.kind==='qwen-code')return {root:resolved.source.root,kind:resolved.source.kind,workspace:resolved.source.workspace,scope:resolved.scope}
+    if(resolved.source.kind==='qwen-code'||resolved.source.kind==='copilot-cli')return {root:resolved.source.root,kind:resolved.source.kind,workspace:resolved.source.workspace,scope:resolved.scope}
     return { root: resolved.source.root, kind:resolved.source.kind as 'pi'|'gemini-cli'|'goose'|'grok-app-local'|'omp'|'grok-build'|'kimi-code'|'crush-show-json'|'vibe-legacy-folder'|'vibe-unified-generation'|'vibe-unified-log'|'crush-sqlite-snapshot'|'cursor-editor-jsonl'|'cursor-cli-sqlite'|'cursor-editor-sqlite'|'claude'|'codex'|ClineKind, gooseFormat:resolved.source.kind==='goose'?resolved.source.gooseFormat:undefined, scope: resolved.scope }
   }
   sources(principal: string, project: string, limit = 20, cursor?: string) {
     if (this.grants[principal]?.includes(project) !== true) throw new Error('forbidden')
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new Error('invalid v2 source limit')
     const sources = this.legacy.sources(principal, project).filter(source => {
-      if(['pi','gemini-cli','cline-classic','cline-sdk','grok-app-local','omp','grok-build','kimi-code','qwen-code','crush-show-json','vibe-legacy-folder','vibe-unified-generation','vibe-unified-log','crush-sqlite-snapshot','cursor-editor-jsonl','cursor-cli-sqlite','cursor-editor-sqlite','claude','codex'].includes(source.kind))return true
+      if(['pi','gemini-cli','cline-classic','cline-sdk','grok-app-local','omp','grok-build','kimi-code','qwen-code','copilot-cli','crush-show-json','vibe-legacy-folder','vibe-unified-generation','vibe-unified-log','crush-sqlite-snapshot','cursor-editor-jsonl','cursor-cli-sqlite','cursor-editor-sqlite','claude','codex'].includes(source.kind))return true
       if(source.kind!=='goose')return false
       const configured=this.legacy.configuredSource(principal,project,source.id).source
       return 'root' in configured&&configured.kind==='goose'&&['session-json','legacy-jsonl'].includes(configured.gooseFormat??'')
@@ -82,6 +83,8 @@ export class ExportV2Service {
           history:true,raw:'normalized-credential-filtered',attachments:false,maxFileBytes:8*1024*1024}):
         source.kind==='grok-build'?({id:source.id,kind:'grok-build',format:'summary-and-physical-updates',verification:'pinned-first-party-schema-synthetic-fixture',
           history:true,raw:'physical-events-normalized-credential-filtered',attachments:false,maxFileBytes:8*1024*1024}):
+        source.kind==='copilot-cli'?({id:source.id,kind:'copilot-cli',format:'linked-event-journals',verification:'pinned-first-party-schema-synthetic-fixture',
+          history:true,raw:'physical-events-normalized-credential-filtered',attachments:'inline-and-binary-assets',maxFileBytes:32*1024*1024}):
         source.kind==='qwen-code'?({id:source.id,kind:'qwen-code',format:'local-chat-record-jsonl',verification:'pinned-first-party-schema-synthetic-fixture',
           history:true,raw:'physical-events-normalized-credential-filtered',attachments:'inline-base64-only',maxFileBytes:32*1024*1024}):
         source.kind==='kimi-code'?({id:source.id,kind:'kimi-code',format:'wire-1.5-physical-jsonl',verification:'pinned-first-party-schema-synthetic-fixture',
@@ -226,6 +229,7 @@ export class ExportV2Service {
     if(resolved.kind==='grok-app-local')return this.runGrokApp(resolved.root,resolved.scope,limit,job,token,signal)
     if(resolved.kind==='grok-build')return this.runGrokBuild(resolved.root,resolved.scope,limit,job,token,signal)
     if(resolved.kind==='kimi-code')return this.runKimiCode(resolved.root,resolved.scope,limit,job,token,signal)
+    if(resolved.kind==='copilot-cli')return this.runCopilot(resolved.root,resolved.workspace,resolved.scope,limit,job,token,signal)
     if(resolved.kind==='qwen-code')return this.runQwenCode(resolved.root,resolved.workspace,resolved.scope,limit,job,token,signal)
     if(resolved.kind==='crush-show-json')return this.runCrushShow(resolved.root,resolved.scope,limit,job,token,signal)
     if(resolved.kind==='vibe-legacy-folder')return this.runVibe(resolved.root,resolved.scope,limit,job,token,signal)
@@ -616,6 +620,43 @@ export class ExportV2Service {
       return {status:receipt,nextPosition:null}
     }
     return {status:receipt,nextPosition:end}
+  }
+  private readonly copilotExports = new Set<string>()
+  private async runCopilot(root: string, workspace: string, scope: ChunkScope, limit: number,
+    job?: string, token?: string, signal?: AbortSignal): Promise<{status: Receipt; nextPosition: number | null}> {
+    if (job !== undefined) this.catalog.checkResumeToken(scope, job, token!, signal)
+    const activeKey = JSON.stringify([scope.principal, scope.project, scope.source])
+    if (this.copilotExports.has(activeKey)) throw new Error('Copilot export already running')
+    this.copilotExports.add(activeKey)
+    try {
+      const inventory = await copilotInventory(root, workspace, signal)
+      let receipt: Receipt, start = 0
+      if (job !== undefined) {
+        const resumed = await this.catalog.command(scope, {type: 'resume', job, token: token!,
+          sourceFingerprint: inventory.fingerprint, adapterVersion: copilotAdapterVersion}, {signal})
+        receipt = resumed.status
+        start = Number(resumed.checkpoint?.position ?? '0')
+        if (!Number.isSafeInteger(start) || start < 0 || start > inventory.sessions.length) throw new Error('invalid Copilot checkpoint')
+      } else {
+        receipt = await this.catalog.command(scope, {type: 'begin', sourceFingerprint: inventory.fingerprint,
+          adapterVersion: copilotAdapterVersion, startPosition: '0', manifest: {history: true, raw: true, attachments: true}}, {signal})
+        if (receipt.state === 'preparing') receipt = (await this.catalog.command(scope, {type: 'resume', job: receipt.job,
+          token: receipt.resume!, sourceFingerprint: inventory.fingerprint, adapterVersion: copilotAdapterVersion}, {signal})).status
+      }
+      const end = Math.min(inventory.sessions.length, start + limit)
+      if (start < end || !inventory.sessions.length && receipt.checkpoint === 0) {
+        receipt = await this.catalog.stage(scope, receipt.job,
+          copilotRecords(inventory, start, end, scope, this.chunks, this.attachments, signal), {signal})
+      }
+      if (end === inventory.sessions.length) {
+        if ((await copilotInventory(root, workspace, signal)).fingerprint !== inventory.fingerprint) throw new Error('Copilot source changed during export')
+        receipt = await this.catalog.command(scope, {type: 'publish', job: receipt.job,
+          completeness: receipt.counts.failures || receipt.counts.missing ? 'partial' : 'complete',
+          sourceFingerprint: inventory.fingerprint, inventoryComplete: true}, {signal})
+        return {status: receipt, nextPosition: null}
+      }
+      return {status: receipt, nextPosition: end}
+    } finally {this.copilotExports.delete(activeKey)}
   }
   private readonly qwenExports=new Set<string>()
   private async runQwenCode(root:string,workspace:string,scope:ChunkScope,limit:number,job?:string,token?:string,signal?:AbortSignal):Promise<{status:Receipt;nextPosition:number|null}>{
