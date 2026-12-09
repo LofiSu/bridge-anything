@@ -29,7 +29,9 @@ test('Copilot exports linked history and referenced binary assets for offline au
       const write = (name: string, rows: unknown[]) => writeFileSync(join(dir, name), rows.map(item => JSON.stringify(item)).join('\n'))
       write('events.1.jsonl', [start,
         row('asset', 'session.binary_asset', {assetId, data: data.toString('base64'), byteLength: data.length, mimeType: 'image/png', type: 'image'}),
-        row('prompt', 'user.message', {content: 'question ' + id, attachments: [{type: 'blob', assetId, byteLength: data.length, mimeType: 'image/png'}]})])
+        row('prompt', 'user.message', {content: 'question ' + id, attachments: [
+          {type: 'file', path: '/unavailable/native-image.png', displayName: 'native-image.png', assetId, byteLength: data.length, mimeType: 'image/png'},
+          {type: 'blob', assetId, byteLength: data.length, mimeType: 'image/png'}]})])
       write('events.jsonl', [row('link', 'session.journal_link', {sessionId: id, previousFile: 'events.1.jsonl', version: 1}),
         {...start, checkpoint: true}, row('answer', 'assistant.message', {content: 'answer ' + id, messageId: 'answer'}),
         row('tool', 'tool.execution_complete', {success: true, toolCallId: 'call', result: {content: 'tool output',
