@@ -16,7 +16,7 @@ const maxSegment = 32 * 1024 * 1024
 const maxMedia = 8 * 1024 * 1024
 type File = {name: string; identity: string; size: number}
 type Session = {id: string; identity: string; files: File[]}
-export const copilotAdapterVersion = 'copilot-cli-journal-06209c9-1'
+export const copilotAdapterVersion = 'copilot-cli-journal-06209c9-2'
 class SourceError extends Error {
   constructor() {super('Copilot source changed, unavailable or unsafe')}
 }
@@ -212,7 +212,8 @@ export async function* copilotRecords(inventory: Inventory, start: number, end: 
         signal?.throwIfAborted()
         if (referenceIndex >= 1024) {missingMedia = true; break}
         const item = object(reference)
-        if (!item || !['blob', 'image', 'audio', 'resource'].includes(String(item.type)) || item.omittedReason !== undefined) {missingMedia = true; continue}
+        const nativeFileAsset = item?.type === 'file' && typeof item.assetId === 'string'
+        if (!item || !nativeFileAsset && !['blob', 'image', 'audio', 'resource'].includes(String(item.type)) || item.omittedReason !== undefined) {missingMedia = true; continue}
         const assetId = typeof item.assetId === 'string' ? item.assetId : undefined
         const asset = assetId ? assets.get(assetId) : item
         let decoded = assetId ? decodedAssets.get(assetId) : undefined

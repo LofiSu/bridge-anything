@@ -93,6 +93,17 @@ fixture-only or pending native acceptance. The generated log is a local test
 artifact, not a committed fixture; the portable automated regression above uses
 synthetic schema-based records.
 
+The same native release also wrote an attached 67-byte PNG as a `file` attachment
+with `assetId`, backed by `session.binary_asset`. Initial export reported missing
+media because only blob/image/audio/resource descriptors were admitted. The
+producer now admits `file` only when it has a session-local asset reference,
+retaining the existing size/hash/MIME checks; it never reads `path`. Re-export
+published all 13 records with zero failures/missing facts. Offline attachment
+read matched all 67 original bytes, SHA-256
+`98802e492190c479e125758890e4c973262f83c5030d779fc5d1604d52b5101a`.
+The rotation threshold was set to 1,024 bytes, but this short native run did not
+rotate; it provides no native rotation acceptance evidence.
+
 Current bounds are 512 sessions, 8,192 directory entries, 128 MiB per inventory,
 32 MiB per journal, 64 linked segments and 20,000 events per session. Binary
 attachment bytes are limited to 8 MiB each. User and tool inline/base64 and content-addressed binary results are copied;
