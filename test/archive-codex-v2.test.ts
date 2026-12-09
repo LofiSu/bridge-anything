@@ -146,6 +146,14 @@ it('streams valid rollouts larger than 32 MiB and retains the final raw record',
  assert.equal(text.content,'final streamed question')
  const raw=await f.v2.query('reader','demo','codex',{type:'raw',conversation,message:'line:36'})
  assert.equal(JSON.parse(Buffer.from(raw.data,'base64').toString()).payload.message,'final streamed question')
+ const actual=createHash('sha256')
+ let cursor:string|undefined
+ do{
+  const fragment=await f.v2.query('reader','demo','codex',{type:'raw',conversation,message:'line:2',cursor})
+  actual.update(Buffer.from(fragment.data,'base64'))
+  cursor=fragment.nextCursor??undefined
+ }while(cursor)
+ assert.equal(actual.digest('hex'),createHash('sha256').update(JSON.stringify({type:'event_msg',payload:{type:'fixture',index:0,padding}})).digest('hex'))
 })
 
 it('does not publish a partially sealed rollout when a late record is malformed',async()=>{
