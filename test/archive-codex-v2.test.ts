@@ -159,6 +159,8 @@ it('streams valid rollouts larger than 32 MiB and retains the final raw record',
 it('does not publish a partially sealed rollout when a late record is malformed',async()=>{
  const f=fixture()
  appendFileSync(f.path,'not-json\n')
+ // A stable malformed source must fail preflight before allocating blobs.
+ f.v2.chunks.putText=async()=>{throw new Error('unexpected chunk write for malformed source')}
  const done=await f.v2.run('owner','demo','codex')
  assert.equal(done.status.counts.failures,1)
  assert.equal(done.status.counts.messages,0)

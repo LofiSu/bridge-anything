@@ -165,6 +165,12 @@ export async function* codexRecords(inventory:CodexInventory,start:number,end:nu
   const sealed:{line:number;role:string;timestamp:string|null;content:string;raw:string;attachments:ExistingAttachment[]}[]=[]
   let title:string|undefined,missing=false,conversationRaw:string
   try{
+   // Validate a stable malformed source before allocating persistent blobs.
+   // The second pass keeps only sealed references, preserving bounded memory.
+   const preflight:{sessionId?:string;mediaCount:number}={mediaCount:0}
+   let checked=0
+   for await(const data of lines(inventory.root,file,signal))parseLine(data,checked++,preflight)
+   if(!checked||!preflight.sessionId)throw new InvalidRollout('Codex session metadata unavailable')
    let index=0
    for await(const data of lines(inventory.root,file,signal)){
     signal?.throwIfAborted()

@@ -9,7 +9,11 @@ over 1 GiB produce individual failure facts, allowing smaller sessions in the
 same inventory to publish. Only sealed chunk references and small metadata
 remain in memory after a record is processed; conversation publication starts
 after the whole source identity and framing have been validated. A late malformed
-record publishes a file failure without exposing the partially sealed conversation. The inventory fingerprints file paths and
+record publishes a file failure without exposing the partially sealed conversation.
+Each file is first validated without allocating persistent blobs, then read again
+for sealing. Both passes validate file identity; this doubles source read/parse
+work but prevents stable malformed-tail retries from accumulating orphan chunks.
+The inventory fingerprints file paths and
 device/inode/size/mtime/ctime metadata. Each selected file is read with
 `O_NOFOLLOW` and checked against its expected identity before and after reading.
 Metadata changes reject resume or publication; malformed UTF-8/JSONL and
