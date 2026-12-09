@@ -19,6 +19,48 @@ function el(tag, attrs = {}, parent) {
 /* ------------------------------------------------------------------ */
 const navLinks = [...document.querySelectorAll('#topnav a')]
 const navTargets = navLinks.map(a => document.getElementById(a.getAttribute('href').slice(1)))
+
+/* Side TOC: built from the chapter headings. On desktop it is a thin rail on the left edge that opens on hover;
+   entries near the pointer grow and the rest shrink back, like the macOS Dock. On touch screens it opens from a button. */
+const chapterEls = [...document.querySelectorAll('section.chapter')]
+const sideToc = $('#sideToc')
+sideToc.innerHTML = `<button type="button" class="side-toc-toggle" aria-expanded="false" aria-controls="sideTocList">目录</button>
+  <ol id="sideTocList">${chapterEls.map((s, i) => `<li style="--i:${i}"><a href="#${s.id}"><span class="tick" aria-hidden="true"></span><span class="n">${String(i + 1).padStart(2, '0')}</span><span class="t">${esc(s.querySelector('.chapter-head h2').textContent)}</span></a></li>`).join('')}</ol>`
+const tocItems = [...sideToc.querySelectorAll('li')]
+const tocToggle = sideToc.querySelector('.side-toc-toggle')
+const railMode = matchMedia('(hover: hover) and (pointer: fine) and (min-width: 1101px)')
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)')
+let tocCenters = [], tocFrame = 0
+function measureToc() {
+  // Transforms don't change layout, so these centres stay valid while entries are magnified.
+  tocCenters = tocItems.map(li => { const r = li.getBoundingClientRect(); return r.top + r.height / 2 })
+}
+function magnifyToc(y) {
+  tocItems.forEach((li, i) => {
+    const t = Math.max(0, 1 - Math.abs(y - tocCenters[i]) / 110)
+    const e = t * t * (3 - 2 * t) // smoothstep falloff
+    li.style.setProperty('--s', (1 + 0.38 * e).toFixed(3))
+    li.style.setProperty('--e', e.toFixed(3))
+  })
+}
+function resetToc() { tocItems.forEach(li => { li.style.removeProperty('--s'); li.style.removeProperty('--e') }) }
+sideToc.addEventListener('mouseenter', () => { if (railMode.matches) measureToc() })
+sideToc.addEventListener('mousemove', ev => {
+  if (!railMode.matches || reduceMotion.matches) return
+  cancelAnimationFrame(tocFrame)
+  tocFrame = requestAnimationFrame(() => magnifyToc(ev.clientY))
+})
+sideToc.addEventListener('mouseleave', () => { cancelAnimationFrame(tocFrame); resetToc() })
+function setTocOpen(open) {
+  sideToc.classList.toggle('open', open)
+  tocToggle.setAttribute('aria-expanded', String(open))
+}
+tocToggle.addEventListener('click', () => setTocOpen(!sideToc.classList.contains('open')))
+sideToc.addEventListener('click', ev => { if (ev.target.closest('a')) { setTocOpen(false); resetToc(); ev.target.closest('a').blur() } })
+document.addEventListener('click', ev => { if (!sideToc.contains(ev.target)) setTocOpen(false) })
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape') setTocOpen(false) })
+addEventListener('resize', () => { resetToc(); if (railMode.matches) setTocOpen(false) })
+
 function onScroll() {
   const max = document.documentElement.scrollHeight - innerHeight
   $('#progress').style.width = `${Math.min(100, (scrollY / Math.max(1, max)) * 100)}%`
@@ -26,6 +68,9 @@ function onScroll() {
   let idx = -1
   navTargets.forEach((s, i) => { if (s && s.getBoundingClientRect().top < 160) idx = i })
   navLinks.forEach((a, i) => a.classList.toggle('active', i === idx))
+  let cur = -1
+  chapterEls.forEach((s, i) => { if (s.getBoundingClientRect().top < innerHeight * 0.35) cur = i })
+  tocItems.forEach((li, i) => li.classList.toggle('active', i === cur))
 }
 addEventListener('scroll', onScroll, { passive: true }); onScroll()
 const io = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
