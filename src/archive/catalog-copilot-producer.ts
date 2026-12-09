@@ -190,13 +190,23 @@ export async function* copilotRecords(inventory: Inventory, start: number, end: 
       const {event} = record
       const toolResult = object(event.data.result)
       const descriptors: ExistingAttachment[] = [], seen = new Set<string>()
-      const references: unknown[] = Array.isArray(event.data.attachments) ? [...event.data.attachments] : []
+      const references: unknown[] = []
+      const appendReferences = (values: unknown, toolContents = false) => {
+        if (!Array.isArray(values)) return
+        for (const value of values) {
+          signal?.throwIfAborted()
+          if (references.length >= 1024) {missingMedia = true; break}
+          if (toolContents) {
+            const type = object(value)?.type
+            if (type === 'text' || type === 'shell_exit') continue
+          }
+          references.push(value)
+        }
+      }
+      appendReferences(event.data.attachments)
       if (event.type === 'tool.execution_complete') {
-        if (Array.isArray(toolResult?.binaryResultsForLlm)) references.push(...toolResult.binaryResultsForLlm)
-        if (Array.isArray(toolResult?.contents)) references.push(...toolResult.contents.filter(value => {
-          const type = object(value)?.type
-          return type !== 'text' && type !== 'shell_exit'
-        }))
+        appendReferences(toolResult?.binaryResultsForLlm)
+        appendReferences(toolResult?.contents, true)
       }
       for (const [referenceIndex, reference] of references.entries()) {
         signal?.throwIfAborted()
