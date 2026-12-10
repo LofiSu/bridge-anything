@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from 'node:crypto'
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
@@ -7,12 +7,22 @@ import type { OAuthResource } from './oauth.ts'
 import type { Bridge } from '../core/bridge.ts'
 import type { ExportService } from '../archive/export.ts'
 import type { ExportV2Service } from '../archive/export-v2.ts'
+import type { SoftwareService } from '../software/service.ts'
 import { createMcpServer } from './server.ts'
 
 const digest = (token: string) => createHash('sha256').update(token).digest()
 
-export async function startHttp(bridge: Bridge, credentials: ReadonlyMap<string, string>, port: number, webhooks: ReadonlyMap<string, WebhookRoute> = new Map(), oauth?: OAuthResource, archive?: ExportService, archiveV2?: ExportV2Service) {
+export async function startHttp(bridge: Bridge, credentials: ReadonlyMap<string, string>, port: number, webhooks: ReadonlyMap<string, WebhookRoute> = new Map(), oauth?: OAuthResource, archive?: ExportService, archiveV2?: ExportV2Service, software?: SoftwareService) {
   const entries = [...credentials].map(([token, principal]) => ({ digest: digest(token), principal }))
+  type Session = { principal: string; mcp: ReturnType<typeof createMcpServer>; transport: StreamableHTTPServerTransport; lastUsed: number }
+  const sessions = new Map<string, Session>()
+  const activeSessions = new Set<Session>()
+  const release = (session: Session) => {
+    const id = session.transport.sessionId
+    if (id && sessions.get(id) === session) sessions.delete(id)
+    activeSessions.delete(session)
+    void session.mcp.close().catch(() => {})
+  }
   const http = createServer({ requestTimeout: 15_000, headersTimeout: 10_000 }, async (req, res) => {
     const host = `127.0.0.1:${(http.address() as AddressInfo).port}`
     const origin = req.headers.origin
@@ -47,13 +57,50 @@ export async function startHttp(bridge: Bridge, credentials: ReadonlyMap<string,
       res.writeHead(401, { 'WWW-Authenticate': challenge }).end()
       return
     }
-    const mcp = createMcpServer(bridge, principal, archive, archiveV2)
-    const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true })
-    res.once('close', () => { void mcp.close().catch(() => {}) })
+    let created: Session | undefined
     try {
+      if (software) {
+        const supplied = req.headers['mcp-session-id']
+        if (supplied !== undefined && typeof supplied !== 'string') { res.writeHead(400).end(); return }
+        let session = supplied ? sessions.get(supplied) : undefined
+        if (supplied && (!session || session.principal !== principal)) { res.writeHead(404).end(); return }
+        if (!session) {
+          for (const [id, stale] of sessions) if (Date.now() - stale.lastUsed > 1_800_000) {
+            sessions.delete(id); release(stale)
+          }
+          const principalSessions = [...activeSessions].filter(value => value.principal === principal).length
+          if (principalSessions >= 8 || req.method !== 'POST') { res.writeHead(principalSessions >= 8 ? 503 : 400).end(); return }
+          const mcp = createMcpServer(bridge, principal, archive, archiveV2, software)
+          const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true, sessionIdGenerator: randomUUID })
+          created = { principal, mcp, transport, lastUsed: Date.now() }
+          activeSessions.add(created)
+          await mcp.connect(transport)
+          session = created
+        }
+        const active = session
+        active.lastUsed = Date.now()
+        res.once('close', () => {
+          if (!res.writableEnded) {
+            release(active)
+          }
+        })
+        await active.transport.handleRequest(req, res)
+        const id = active.transport.sessionId
+        if (!supplied) {
+          if (id && activeSessions.has(active)) sessions.set(id, active)
+          else release(active)
+        } else if (req.method === 'DELETE') {
+          release(active)
+        }
+        return
+      }
+      const mcp = createMcpServer(bridge, principal, archive, archiveV2)
+      const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true })
+      res.once('close', () => { void mcp.close().catch(() => {}) })
       await mcp.connect(transport)
       await transport.handleRequest(req, res)
     } catch {
+      if (created) release(created)
       if (!res.headersSent) res.writeHead(500)
       res.end()
     }
@@ -64,6 +111,11 @@ export async function startHttp(bridge: Bridge, credentials: ReadonlyMap<string,
   })
   return {
     port: (http.address() as AddressInfo).port,
-    close: () => new Promise<void>((resolve, reject) => http.close(error => error ? reject(error) : resolve())),
+    close: async () => {
+      await Promise.allSettled([...activeSessions].map(session => session.mcp.close()))
+      sessions.clear()
+      activeSessions.clear()
+      await new Promise<void>((resolve, reject) => http.close(error => error ? reject(error) : resolve()))
+    },
   }
 }

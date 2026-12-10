@@ -6,6 +6,7 @@ import { registerCatalogTools } from '../archive/catalog-mcp.ts'
 import type { ExportService } from '../archive/export.ts'
 import type { ExportV2Service } from '../archive/export-v2.ts'
 import type { Bridge } from '../core/bridge.ts'
+import type { SoftwareService } from '../software/service.ts'
 
 function result(value: Record<string, unknown>) {
   return {
@@ -13,13 +14,19 @@ function result(value: Record<string, unknown>) {
     structuredContent: value,
   }
 }
+function softwareResult(value: Record<string, unknown>) {
+  const response = result(value)
+  if (Buffer.byteLength(JSON.stringify(response)) > 262144) throw new Error('software response budget exceeded')
+  return response
+}
 
 const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string }
 
 const identifier = z.string().trim().min(1).max(256)
+const softwareProject = z.string().min(1).max(256)
 const text = z.string().min(1).max(65_536)
 
-export function createMcpServer(bridge: Bridge, principal: string, archive?: ExportService, archiveV2?: ExportV2Service): McpServer {
+export function createMcpServer(bridge: Bridge, principal: string, archive?: ExportService, archiveV2?: ExportV2Service, software?: SoftwareService): McpServer {
   const server = new McpServer({ name: 'bridge-anything', version })
 
   server.registerTool('targets_list', {
@@ -100,5 +107,25 @@ export function createMcpServer(bridge: Bridge, principal: string, archive?: Exp
 
   if (archive) registerArchiveTools(server, archive, principal)
   if (archiveV2) registerCatalogTools(server, archiveV2, principal)
+  if (software) {
+    server.registerTool('software_list', {
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      description: 'List configured software operations available to a project.',
+      inputSchema: { project: softwareProject, limit: z.number().int().min(1).max(100).optional(), cursor: identifier.optional() },
+    }, ({ project, limit, cursor }) => softwareResult(software.list(principal, project, limit, cursor)))
+    server.registerTool('software_info', {
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      description: 'Describe the typed operations of a configured software binding.',
+      inputSchema: { project: softwareProject, binding: identifier, limit: z.number().int().min(1).max(100).optional(), cursor: identifier.optional() },
+    }, ({ project, binding, limit, cursor }) => softwareResult(software.info(principal, project, binding, limit, cursor)))
+    server.registerTool('software_run', {
+      description: 'Execute a typed operation through a configured real software backend.',
+      inputSchema: { project: softwareProject, binding: identifier, operation: identifier, revision: identifier, input: z.record(z.string(), z.unknown()) },
+    }, async ({ project, binding, operation, revision, input }, extra) => softwareResult(await software.run(principal, project, binding, operation, revision, input, extra.signal)))
+    server.registerTool('software_generate', {
+      description: 'Generate a Bridge-owned CLI for a configured software binding.',
+      inputSchema: { project: softwareProject, binding: identifier },
+    }, ({ project, binding }) => softwareResult(software.generate(principal, project, binding)))
+  }
   return server
 }
