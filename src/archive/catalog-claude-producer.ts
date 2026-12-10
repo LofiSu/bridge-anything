@@ -11,7 +11,7 @@ const hash=(value:Uint8Array|string)=>createHash('sha256').update(value).digest(
 const maxFile=32*1024*1024,maxTotal=64*1024*1024,maxFiles=256,maxEntries=8192,maxLines=10000,maxMedia=8*1024*1024,maxMediaCount=128
 export const claudeAdapterVersion='claude-code-jsonl-sdk-6caae8d-1'
 type Sidecar={relative:string;size:number;identity:string;digest:string}
-type Entry={relative:string;size:number;identity:string;digest:string;sidecar?:Sidecar}
+type Entry={relative:string;size:number;identity:string;digest:string;sidecar?:Sidecar;unsupported?:true}
 export type ClaudeInventory={root:string;files:readonly Entry[];fingerprint:string}
 const uuid=/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/
 const identity=(stat:Stats)=>[stat.dev,stat.ino,stat.size,stat.mtimeMs,stat.ctimeMs].join(':')
@@ -76,6 +76,11 @@ export function claudeInventory(configured:string,signal?:AbortSignal):ClaudeInv
      }
     }
     files.push({relative:relativePath,size:data.length,identity:id,digest:hash(data),...(sidecar?{sidecar}:{})})
+   }else if(item.isFile()&&item.name.endsWith('.jsonl')){
+    // A transcript-looking file outside the supported layout is reported, never silently skipped.
+    const stat=lstatSync(join(path,item.name))
+    if(files.length>=maxFiles)throw new Error('Claude source inventory limit')
+    files.push({relative:relativePath,size:stat.size,identity:identity(stat),digest:'',unsupported:true})
    }
   }}finally{dir.closeSync()}
  }
@@ -155,6 +160,7 @@ async function* textBytes(value:string){for(let i=0;i<value.length;i+=16384)yiel
 async function* binaryBytes(value:Buffer){for(let i=0;i<value.length;i+=65536)yield value.subarray(i,i+65536)}
 export async function* claudeRecords(inventory:ClaudeInventory,start:number,end:number,scope:ChunkScope,chunks:ArchiveChunkStore,attachments:CatalogAttachmentStore,signal?:AbortSignal):AsyncGenerator<RecordInput>{
  for(let i=start;i<end;i++){signal?.throwIfAborted();const file=inventory.files[i]!
+  if(file.unsupported){yield {type:'failure',code:'claude_unsupported_transcript_name',record:file.relative};yield {type:'checkpoint',position:String(i+1),sourceFingerprint:inventory.fingerprint,inventoryComplete:i+1===inventory.files.length};continue}
   const data=read(inventory.root,file.relative,file.identity);if(data.length!==file.size||hash(data)!==file.digest)throw new Error('Claude source changed')
   let rows:Parsed[],sidecar:unknown
   try{rows=parsed(data,file.relative)

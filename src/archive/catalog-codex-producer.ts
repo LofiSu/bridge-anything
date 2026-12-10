@@ -137,7 +137,7 @@ function media(value:unknown,line:number){const found:Media[]=[];let missing=fal
  }
  return {found,missing}
 }
-type Parsed={line:number;role:string;text:string;timestamp:string|null;raw:unknown;media:Media[];missing:boolean}
+type Parsed={line:number;role:string;text:string;timestamp:string|null;raw:unknown;media:Media[];missing:boolean;sessionMeta:boolean}
 function parseLine(data:Buffer,i:number,state:{sessionId?:string;mediaCount:number}):Parsed{
  try{
   const line=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(data)
@@ -152,7 +152,7 @@ function parseLine(data:Buffer,i:number,state:{sessionId?:string;mediaCount:numb
   state.mediaCount+=embedded.found.length;if(state.mediaCount>maxMediaCount)throw new Error('Codex media count limit')
   if(!role||role.length>256||role.includes('\0')||!validUtf8(role)||!validUtf8(body)||Buffer.byteLength(body)>1024*1024)throw new Error('invalid Codex projection')
   const ms=typeof row.timestamp==='string'?Date.parse(row.timestamp):NaN
-  return {line:i+1,role,text:body,timestamp:Number.isFinite(ms)?new Date(ms).toISOString():null,raw:clean(scrub(row)),media:embedded.found,missing:embedded.missing}
+  return {line:i+1,role,text:body,timestamp:Number.isFinite(ms)?new Date(ms).toISOString():null,raw:clean(scrub(row)),media:embedded.found,missing:embedded.missing,sessionMeta:row.type==='session_meta'}
  }catch{throw new InvalidRollout('invalid Codex record')}
 }
 async function* bytes(value:Uint8Array){for(let i=0;i<value.length;i+=65536)yield value.subarray(i,i+65536)}
@@ -164,6 +164,7 @@ export async function* codexRecords(inventory:CodexInventory,start:number,end:nu
   const state:{sessionId?:string;mediaCount:number}={mediaCount:0}
   const sealed:{line:number;role:string;timestamp:string|null;content:string;raw:string;attachments:ExistingAttachment[]}[]=[]
   let title:string|undefined,missing=false,conversationRaw:string
+  const sessionMetaRaw:string[]=[]
   try{
    // Validate a stable malformed source before allocating persistent blobs.
    // The second pass keeps only sealed references, preserving bounded memory.
@@ -175,6 +176,8 @@ export async function* codexRecords(inventory:CodexInventory,start:number,end:nu
    for await(const data of lines(inventory.root,file,signal)){
     signal?.throwIfAborted()
     const row=parseLine(data,index++,state)
+    // Session metadata is not a conversation message: keep its original record at conversation level only.
+    if(row.sessionMeta){sessionMetaRaw.push(await raw(chunks,scope,row.raw,signal));continue}
     if(title===undefined&&row.role==='user'&&row.text.trim())title=row.text.trim().slice(0,256)
     const record={line:row.line,role:row.role,timestamp:row.timestamp,
      content:(await chunks.putText(scope,textBytes(row.text),{signal})).id,
@@ -188,7 +191,7 @@ export async function* codexRecords(inventory:CodexInventory,start:number,end:nu
     sealed.push(record)
    }
    if(!sealed.length||!state.sessionId)throw new InvalidRollout('Codex session metadata unavailable')
-   conversationRaw=await raw(chunks,scope,clean({format:'codex-rollout-jsonl',source:file.relative,nativeSessionId:state.sessionId,originalBytesRetained:false}),signal)
+   conversationRaw=await raw(chunks,scope,clean({format:'codex-rollout-jsonl',source:file.relative,nativeSessionId:state.sessionId,sessionMetaRawIds:sessionMetaRaw,originalBytesRetained:false}),signal)
   }catch(error){
    signal?.throwIfAborted()
    const invalidRaw=error instanceof ChunkStoreError&&['invalid_json','invalid_input','budget_exceeded'].includes(error.code)

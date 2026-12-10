@@ -93,3 +93,15 @@ it('rejects invalid raw before creating an unreferenced media attachment',async(
  const scope={principal:'owner',project:'demo',source:f.legacy.configuredSource('owner','demo','claude').key}
  assert.equal(f.v2.attachments.verify(scope,{id:'line:2:media:0',fileName:'media-0.png',sha256:sha(f.image),size:f.image.length}),false)
 })
+it('reports a transcript-looking file outside the supported UUID layout instead of silently skipping it',async()=>{
+ const f=fixture();writeFileSync(join(f.root,'-workspace','legacy-notes.jsonl'),JSON.stringify({type:'user',message:{role:'user',content:'hidden'}})+'\n')
+ let done=await f.v2.run('owner','demo','claude')
+ while(done.status.state!=='published'&&done.status.resume)done=await f.v2.run('owner','demo','claude',1,done.status.job,done.status.resume)
+ assert.equal(done.status.state,'published')
+ assert.equal(done.status.completeness,'partial')
+ assert.equal(done.status.counts.failures,1)
+ const facts=await f.v2.query('owner','demo','claude',{type:'facts',job:done.status.job,kind:'failure'})
+ assert.equal(facts.items.some(item=>item.code==='claude_unsupported_transcript_name'&&String(item.record).includes('legacy-notes.jsonl')),true)
+ const listed=await f.v2.query('reader','demo','claude',{type:'list'})
+ assert.equal(listed.items.length,1)
+})

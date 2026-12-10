@@ -41,12 +41,12 @@ it('publishes Codex physical rollout events and text through the v2 catalog',asy
  const listed=await f.v2.query('reader','demo','codex',{type:'list'});assert.equal(listed.items.length,1)
  const conversation=listed.items[0]!.id
  const records=await f.v2.query('reader','demo','codex',{type:'records',conversation})
- assert.deepEqual(records.items.map(item=>item.role),['session_meta','user','assistant','event_msg','response_item','response_item','response_item'])
- assert.deepEqual(records.items[2]?.attachments.map(item=>item.sha256),[f.image,f.audio].map(value=>createHash('sha256').update(value).digest('hex')))
+ assert.deepEqual(records.items.map(item=>item.role),['user','assistant','event_msg','response_item','response_item','response_item'])
+ assert.deepEqual(records.items[1]?.attachments.map(item=>item.sha256),[f.image,f.audio].map(value=>createHash('sha256').update(value).digest('hex')))
  const readerScope={principal:'reader',project:'demo',source:f.legacy.configuredSource('reader','demo','codex').key}
- assert.ok(records.items[2]?.attachments.every(item=>f.v2.attachments.verify(readerScope,item)))
- assert.equal(records.items[5]?.attachments[0]?.sha256,createHash('sha256').update(f.image).digest('hex'))
- assert.equal(records.items[6]?.attachments[0]?.sha256,createHash('sha256').update(f.audio).digest('hex'))
+ assert.ok(records.items[1]?.attachments.every(item=>f.v2.attachments.verify(readerScope,item)))
+ assert.equal(records.items[4]?.attachments[0]?.sha256,createHash('sha256').update(f.image).digest('hex'))
+ assert.equal(records.items[5]?.attachments[0]?.sha256,createHash('sha256').update(f.audio).digest('hex'))
  const content=await f.v2.query('reader','demo','codex',{type:'text',conversation,message:'line:3'});assert.equal(content.content,'Answer')
  const raw=await f.v2.query('reader','demo','codex',{type:'raw',conversation,message:'line:4'});assert.match(Buffer.from(raw.data,'base64').toString(),/total_tokens/)
  const mediaRaw=await f.v2.query('reader','demo','codex',{type:'raw',conversation,message:'line:3'});assert.doesNotMatch(Buffer.from(mediaRaw.data,'base64').toString(),/aW5saW5lIGltYWdlIGJ5dGVz|aW5saW5lIGF1ZGlvIGJ5dGVz/)
@@ -115,7 +115,7 @@ it('extracts media from JSON encoded structured tool output',async()=>{
  await f.v2.run('owner','demo','codex')
  const listed=await f.v2.query('owner','demo','codex',{type:'list'})
  const records=await f.v2.query('owner','demo','codex',{type:'records',conversation:listed.items[0]!.id})
- assert.equal(records.items[5]?.attachments[0]?.sha256,createHash('sha256').update(f.image).digest('hex'))
+ assert.equal(records.items[4]?.attachments[0]?.sha256,createHash('sha256').update(f.image).digest('hex'))
  const raw=await f.v2.query('owner','demo','codex',{type:'raw',conversation:listed.items[0]!.id,message:'line:6'})
  assert.doesNotMatch(Buffer.from(raw.data,'base64').toString(),/aW5saW5lIGltYWdlIGJ5dGVz/)
 })
@@ -140,7 +140,7 @@ it('streams valid rollouts larger than 32 MiB and retains the final raw record',
  appendFileSync(f.path,JSON.stringify({type:'event_msg',payload:{type:'user_message',message:'final streamed question'}})+'\n')
  const result=await f.v2.run('owner','demo','codex')
  assert.equal(result.status.counts.failures,0)
- assert.equal(result.status.counts.messages,36)
+ assert.equal(result.status.counts.messages,35)
  const conversation=(await f.v2.query('owner','demo','codex',{type:'list'})).items[0]!.id
  const text=await f.v2.query('reader','demo','codex',{type:'text',conversation,message:'line:36'})
  assert.equal(text.content,'final streamed question')
@@ -178,4 +178,17 @@ it('rejects a source changed while streaming instead of publishing sealed rows',
  // Catalog bounds producer errors before they cross the public service API.
  await assert.rejects(f.v2.run('owner','demo','codex'),/storage_failed/)
  assert.deepEqual((await f.v2.query('owner','demo','codex',{type:'list'})).items,[])
+})
+it('keeps Codex session metadata out of conversation messages while preserving its original record',async()=>{
+ const f=fixture();const result=await f.v2.run('owner','demo','codex');assert.equal(result.status.state,'published')
+ const conversation=(await f.v2.query('reader','demo','codex',{type:'list'})).items[0]!.id
+ const records=await f.v2.query('reader','demo','codex',{type:'records',conversation})
+ assert.equal(records.items.some(item=>item.role==='session_meta'),false)
+ assert.equal(records.items[0]?.id,'line:2')
+ assert.equal(records.items.length,6)
+ const raw=await f.v2.query('reader','demo','codex',{type:'raw',conversation})
+ const envelope=JSON.parse(Buffer.from(raw.data,'base64').toString('utf8'))
+ assert.equal(envelope.nativeSessionId,'11111111-1111-4111-8111-111111111111')
+ assert.equal(envelope.sessionMetaRawIds.length,1)
+ assert.equal(typeof envelope.sessionMetaRawIds[0],'string')
 })
