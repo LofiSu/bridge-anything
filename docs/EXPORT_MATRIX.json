@@ -1,0 +1,880 @@
+{
+  "generatedFrom": [
+    "docs/inventory/magpie-agents.json",
+    "docs/EXPORT_COVERAGE.md",
+    "docs/inventory/native-local-verification.json"
+  ],
+  "summary": {
+    "registrations": 96,
+    "readersImplemented": 22,
+    "readersPending": 74,
+    "nativeLocalVerified": 4,
+    "nativeVerificationPending": 92
+  },
+  "entries": [
+    {
+      "constructor": "claude",
+      "reader": "Explicit v2 physical JSONL source for main and nested subagent transcripts, normalized raw/text and supported inline base64 media",
+      "verification": "Pinned official SDK reader with synthetic fixtures plus native-local Claude Code 2.1.325 capture of one JSONL session (1 conversation, 15 messages); external media, active branch replay and SessionStore source pending",
+      "bridgeVerification": "native-mcp-and-worker",
+      "exportReader": "implemented",
+      "evidence": "native-local-capture",
+      "nativeVerification": "native-local"
+    },
+    {
+      "constructor": "claudeDesktop",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "magpie-config-sdk-round-trip",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "claudeScience",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "documented-local-mcp-native-pending",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "codex",
+      "reader": "Explicit v2 dated rollout JSONL physical event catalog with normalized raw, text, inline image/audio data URL bytes, paged resume and per-file failures for oversized rollouts; v1 reader remains available",
+      "verification": "Pinned first-party schema plus native-local Codex CLI 0.164.0 capture of one rollout (1 conversation, 650 messages); compressed rollouts, active replay and external media pending",
+      "bridgeVerification": "native-mcp-and-worker",
+      "exportReader": "implemented",
+      "evidence": "native-local-capture",
+      "nativeVerification": "native-local"
+    },
+    {
+      "constructor": "gemini",
+      "reader": "Explicit Gemini CLI legacy JSON and JSONL v2 replay, raw event and inline media export",
+      "verification": "Pinned first-party fixture and synthetic replay; live installation pending",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "implemented",
+      "evidence": "pinned-fixture-or-schema",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "agy",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-registration-and-acp-init",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "dim",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "antigravity",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "magpie-config-sdk-round-trip",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "opencode",
+      "reader": "`opencode`: legacy JSON, V1/embedded V2/split V2 SQLite history and bounded event-log replay for the 1.19.0 schema",
+      "verification": "Pinned first-party serializer/schema fixtures plus native-local OpenCode 1.19.0 capture of one event-log conversation with two messages; account/credential/session-share tables are excluded, unsupported event variants and media remain pending",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker-via-cli-and-acp",
+      "exportReader": "implemented",
+      "evidence": "native-local-capture",
+      "nativeVerification": "native-local"
+    },
+    {
+      "constructor": "openChamber",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "mimocode",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker-via-cli-and-acp",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "deveco",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-registration-acp-refusal",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "pi",
+      "reader": "Local v3 session JSONL text/raw reader",
+      "verification": "Native-schema fixture plus native-local Pi 1.4.0 capture of one session (1 conversation, 6 messages); attachments remain an explicit missing capability",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "implemented",
+      "evidence": "native-local-capture",
+      "nativeVerification": "native-local"
+    },
+    {
+      "constructor": "stepcode",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "mothx",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-acp-worker-and-mcp-round-trip",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "penguin",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "aside",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-cli-daemon-boundary-and-documented-mcp-config",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "omo",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "primeAgent",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-registration-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "mu",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "goose",
+      "reader": "Explicit Session JSON and legacy JSONL v2 catalog; schema18 SQLite v1 history",
+      "verification": "Pinned first-party JSON/legacy fixtures, synthetic SQLite/WAL and v2 CLI/MCP; v2 SQLite/live/media copy pending",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "implemented",
+      "evidence": "pinned-fixture-or-schema",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "cursor",
+      "reader": "Explicit project transcript JSONL, CLI SQLite and editor `state.vscdb` v2 sources: physical rows, archived CLI references, ordered editor bubbles, filtered raw",
+      "verification": "Pinned independent Magpie reader with synthetic fixtures; cross-source reconciliation, live producer and media bytes pending",
+      "bridgeVerification": "native-mcp-discovery",
+      "exportReader": "implemented",
+      "evidence": "pinned-fixture-or-schema",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "cursorLocal",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "upstream-mcp-configuration",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "zed",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "magpie-config-sdk-round-trip",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "vscode",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-editor-mcp-registration-and-routing-fixture",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "vscodeInsidersAgent",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-editor-mcp-registration-and-routing-fixture",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "vscodium",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-editor-mcp-registration-and-routing-fixture",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "zooCode",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-hub-round-trip",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "copilotJetBrains",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "upstream-mcp-configuration",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "air",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "upstream-acp-configuration",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "airIDE",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "upstream-acp-configuration",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "copilot",
+      "reader": "Explicit workspace-scoped `copilot-cli` v2 linked event journals, active history with physical raw records, inline and content-addressed user blob attachments",
+      "verification": "Pinned official event schema and synthetic offline fixtures; hosted/IDE sources and native installation acceptance pending",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "implemented",
+      "evidence": "pinned-fixture-or-schema",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "crush",
+      "reader": "Explicit saved `session show --json` source (`crush-show-json`) and authorized `crush.db` snapshot source (`crush-sqlite-snapshot`): sessions, messages, parts, filtered raw and embedded binary bytes",
+      "verification": "Pinned first-party schema with synthetic SQLite tests; native producer capture, live database consistency and external media bytes pending",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "implemented",
+      "evidence": "pinned-fixture-or-schema",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "dsh",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker-via-cli-and-acp",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "dsbot",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "reasonix",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "commandCode",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "fx",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker-via-cli-and-acp",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "omp",
+      "reader": "Explicit Oh My Pi v19 v3 physical JSONL journal v2 export, including title slot, messages, summaries and normalized raw",
+      "verification": "Pinned first-party schema and source-derived synthetic tests; native producer capture, older versions, blob bytes, side questions and active branch projection pending",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "implemented",
+      "evidence": "pinned-fixture-or-schema",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "devin",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-registration-and-cli-login-boundary",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "hermes",
+      "reader": "`hermes`: SQLite physical ALL history, selected metadata and raw rows",
+      "verification": "Pinned native-schema SQLite/WAL fixtures; live/media pending",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker-via-cli-and-acp",
+      "exportReader": "implemented",
+      "evidence": "pinned-fixture-or-schema",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "morph",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-round-trip-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "kimi",
+      "reader": "Explicit `kimi-code` v2 wire 1.5 source: session index, state metadata, main/subagent physical events, normalized raw/text, confined `blobref` and inline media bytes",
+      "verification": "Pinned first-party storage/wire schema and synthetic CLI/MCP fixtures; live installation, legacy migrations, active branch replay, imported-session sidecars and external media pending",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "implemented",
+      "evidence": "pinned-fixture-or-schema",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "qwen",
+      "reader": "Explicit `qwen-code` v2 workspace-scoped legacy physical JSONL, native UUIDs and titles, filtered raw records and inline base64 attachments. [Source boundaries](inventory/qwen-code-native-history-sources.md)",
+      "verification": "Pinned first-party schema and synthetic offline fixtures. Managed and hosted history, native installation, metadata sidecars and external attachment bytes pending",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "implemented",
+      "evidence": "pinned-fixture-or-schema",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "muse",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "empryo",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "nanobot",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "miniq",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "paimon",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-python-tool-dispatch-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "ante",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "astrbot",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "qwenpaw",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "openClaw",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "jcode",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "vibe",
+      "reader": "Explicit legacy Vibe 2.x folder source (`vibe-legacy-folder`): `meta.json`, ordered `messages.jsonl`, filtered raw, inline and confined session image bytes",
+      "verification": "Pinned v3.2.1 legacy importer schema with synthetic fixtures; current Unified sessions, producer capture, artifacts/resources and live acceptance pending",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "implemented",
+      "evidence": "pinned-fixture-or-schema",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "bub",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "miniMax",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "droid",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-discovery-and-acp-init",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "cline",
+      "reader": "Explicit local classic and SDK v2 source kinds; ordered messages, raw history and embedded attachments",
+      "verification": "Synthetic fixtures and pinned official SDK fixture; live and cloud pending",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "implemented",
+      "evidence": "pinned-fixture-or-schema",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "qoder",
+      "reader": "`qoder`: local Claude-family transcript JSONL reader",
+      "verification": "Pinned 1.1.89 schema fixture; live/attachments pending",
+      "bridgeVerification": "native-mcp-handshake-and-acp-init",
+      "exportReader": "implemented",
+      "evidence": "pinned-fixture-or-schema",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "qoderCN",
+      "reader": "`qoder-cn`: local Claude-family transcript JSONL reader",
+      "verification": "Pinned 1.1.89 schema fixture; live/attachments pending",
+      "bridgeVerification": "native-mcp-handshake-and-acp-init",
+      "exportReader": "implemented",
+      "evidence": "pinned-fixture-or-schema",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "grok",
+      "reader": "Explicit Grok Build `grok-build` v2 source: summary, physical update stream, separate chat cache, text projections and filtered raw",
+      "verification": "Pinned first-party storage source with synthetic fixtures and CLI/MCP; native producer capture, attachment bytes and current-view replay pending",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "implemented",
+      "evidence": "pinned-fixture-or-schema",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "kigi",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "grokApp",
+      "reader": "Explicit Grok App v0.2.51 index and local session journal v2 source (`grok-app-local`)",
+      "verification": "Pinned first-party storage schema with synthetic fixtures; no native producer capture, live installation or media copy",
+      "bridgeVerification": "magpie-config-and-shared-runtime-fixture",
+      "exportReader": "implemented",
+      "evidence": "pinned-fixture-or-schema",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "zcode",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "workbuddy",
+      "reader": "`workbuddy`: local SDK-item JSONL reader",
+      "verification": "Pinned shared-schema fixture; live/attachments pending",
+      "bridgeVerification": "native-mcp-dispatch",
+      "exportReader": "implemented",
+      "evidence": "pinned-fixture-or-schema",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "workbuddyAI",
+      "reader": "`workbuddy-ai`: local SDK-item JSONL reader",
+      "verification": "Pinned shared-schema fixture; live/attachments pending",
+      "bridgeVerification": "upstream-mcp-configuration",
+      "exportReader": "implemented",
+      "evidence": "pinned-fixture-or-schema",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "codebuddy",
+      "reader": "`codebuddy`: local SDK-item JSONL reader",
+      "verification": "Pinned shared-schema fixture; live/attachments pending",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "implemented",
+      "evidence": "pinned-fixture-or-schema",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "pencil",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-worker-auth-boundary-and-documented-mcp-config",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "piDesktop",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "paseo",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-daemon-worker-and-mcp-round-trip",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "openPencil",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "upstream-mcp-configuration",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "openBot",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-gateway-dispatch-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "craftAgents",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "upstream-mcp-client-round-trip",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "obsidian",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-client-round-trip",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "tuanjieCowork",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "cli-contract-fixture-native-pending",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "newMax",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "documented-stdio-mcp-native-pending",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "liveAgent",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-kbrain-acp-mcp-dispatch-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "raycast",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "connector-stdio-routing-fixture-native-pending",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "kiroCrew",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-backend-round-trip-and-worker-approval-boundary",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "t3code",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "orca",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "upstream-mcp-configuration-and-cli-contract-fixture",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "openMausBot",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "avibe",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-round-trip",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "kun",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-discovery-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "nowledgeMem",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "upstream-memory-tool-server",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "hanako",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "atomcode",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "ocr",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "snow",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "alma",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-cli-round-trip-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "shelley",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-cli-mcp-dispatch-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "cindy",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "upstream-mcp-configuration",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "aionui",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-dispatch-and-fixture-worker",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "cherryStudio",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "native-mcp-client-round-trip",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    },
+    {
+      "constructor": "lody",
+      "reader": "Pending source interface investigation",
+      "verification": "Not verified",
+      "bridgeVerification": "upstream-mcp-configuration",
+      "exportReader": "none",
+      "evidence": "none",
+      "nativeVerification": "pending"
+    }
+  ]
+}

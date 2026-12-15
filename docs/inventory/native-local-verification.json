@@ -1,0 +1,81 @@
+{
+  "checkedAt": "2026-12-15",
+  "entries": [
+    {
+      "agent": "claude",
+      "status": "native-local",
+      "version": "2.1.325",
+      "capture": {
+        "source": "one operator-local JSONL session copied to a private temporary root",
+        "conversations": 1,
+        "messages": 15,
+        "failures": 0,
+        "missing": 1,
+        "published": "partial"
+      }
+    },
+    {
+      "agent": "codex",
+      "status": "native-local",
+      "version": "0.164.0",
+      "capture": {
+        "source": "one operator-local dated rollout JSONL copied to a private temporary root",
+        "conversations": 1,
+        "messages": 650,
+        "failures": 0,
+        "missing": 1,
+        "published": "partial"
+      }
+    },
+    {
+      "agent": "pi",
+      "status": "native-local",
+      "version": "1.4.0",
+      "capture": {
+        "source": "one Pi 1.4.0 session JSONL generated in an isolated profile and copied to a private temporary root",
+        "conversations": 1,
+        "messages": 6,
+        "failures": 0,
+        "missing": 1,
+        "published": "partial"
+      }
+    },
+    {
+      "agent": "opencode",
+      "status": "native-local",
+      "version": "1.19.0",
+      "source": "~/.local/share/opencode/opencode.db with WAL",
+      "capture": {
+        "source": "one operator-local SQLite/WAL database copied to a private temporary root",
+        "conversations": 1,
+        "messages": 2,
+        "failures": 0,
+        "reader": "bounded event-log replay",
+        "published": "complete-for-captured-event-types"
+      },
+      "schemaProbe": {
+        "userVersion": 0,
+        "historyTables": ["event", "event_sequence", "session", "session_context_epoch", "session_input", "session_message", "session_share"],
+        "credentialTablesExcluded": ["account", "account_state", "control_account", "credential"],
+        "walPresent": true,
+        "rowCounts": {
+          "session": 1,
+          "session_message": 0,
+          "session_input": 0,
+          "event": 17,
+          "event_sequence": 1,
+          "part": 5,
+          "project": 1,
+          "workspace": 0
+        },
+        "eventTypes": {
+          "message.part.updated.1": 7,
+          "message.updated.1": 5,
+          "session.created.1": 1,
+          "session.updated.1": 4
+        }
+      },
+      "next": "Add event variants and bounded media handling as observed"
+    }
+  ]
+}

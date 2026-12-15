@@ -120,6 +120,126 @@ function validateName(name: string) {
     if (!name || name === '.' || name === '..' || /[/\\\x00-\x1f]/.test(name) || Buffer.byteLength(name) > 255)
         throw new Error('invalid source database name');
 }
+type EventRecord = { seq: number; id: string; type: string; data: Row };
+type EventMessage = { seq: number; info: Row; parts: Map<string, { seq: number; data: Row; raw: Row }> };
+function eventData(value: unknown, maxBytes: number): Row {
+    if (typeof value !== 'string' || Buffer.byteLength(value) > maxBytes)
+        throw new SourceLimit('OpenCode event size limit exceeded');
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(value);
+    }
+    catch {
+        throw new Error('invalid OpenCode event data');
+    }
+    return object(redactArchiveFields(parsed));
+}
+function eventSessionFields(columns: Map<string, Set<string>>): string[] {
+    const allowed = ['id', 'project_id', 'workspace_id', 'parent_id', 'slug', 'directory', 'title', 'version', 'summary_additions', 'summary_deletions', 'summary_files', 'summary_diffs', 'cost', 'tokens_input', 'tokens_output', 'tokens_reasoning', 'tokens_cache_read', 'tokens_cache_write', 'revert', 'agent', 'model', 'time_created', 'time_updated', 'time_compacting', 'time_archived'];
+    return allowed.filter(field => columns.get('session')?.has(field));
+}
+async function eventLayoutPage(db: DatabaseSync, source: string, name: string, revision: string, limit: number, cursor: string | undefined, maxSessions: number, maxMessages: number, maxBytes: number, columns: Map<string, Set<string>>, signal?: AbortSignal): Promise<ConversationPage> {
+    const required = { event: ['id', 'aggregate_id', 'seq', 'type', 'data'], session: ['id', 'title', 'time_created', 'time_updated'] };
+    for (const [table, fields] of Object.entries(required)) {
+        if (!columns.has(table) || fields.some(field => !columns.get(table)!.has(field)))
+            throw new Error('unsupported OpenCode event schema');
+    }
+    const total = Number(db.prepare('SELECT count(*) AS n FROM session').get()!.n);
+    if (total > maxSessions)
+        throw new SourceLimit('OpenCode session limit exceeded');
+    const binding = digest([source, revision, 'opencode-event-log-v1']);
+    const offset = conversationOffset(binding, cursor);
+    const sessions = db.prepare(`SELECT ${eventSessionFields(columns).join(',')} FROM session ORDER BY CAST(id AS BLOB) LIMIT ? OFFSET ?`).all(limit, offset);
+    const conversations: ArchiveConversation[] = [], errors: ConversationPage['errors'] = [];
+    const eventCount = db.prepare('SELECT count(*) AS n FROM event WHERE CAST(aggregate_id AS BLOB)=CAST(? AS BLOB)');
+    const eventRows = db.prepare('SELECT id,aggregate_id,seq,type,length(CAST(data AS BLOB)) AS data_bytes,CASE WHEN length(CAST(data AS BLOB)) <= ? THEN data END AS data FROM event WHERE CAST(aggregate_id AS BLOB)=CAST(? AS BLOB) ORDER BY seq');
+    for (const session of sessions) {
+        cancelled(signal);
+        let errorId = `${name}#event-session`;
+        try {
+            const id = textId(session.id);
+            errorId = id;
+            const eventTotal = Number(eventCount.get(id)!.n);
+            if (eventTotal > Math.max(1024, maxMessages * 64))
+                throw new SourceLimit('OpenCode event count limit exceeded');
+            const eventBytes = db.prepare('SELECT coalesce(sum(length(CAST(data AS BLOB))),0) AS bytes FROM event WHERE CAST(aggregate_id AS BLOB)=CAST(? AS BLOB)').get(id);
+            if (typeof eventBytes?.bytes !== 'number' || eventBytes.bytes > maxBytes)
+                throw new SourceLimit('OpenCode event byte limit exceeded');
+            const messages = new Map<string, EventMessage>(), order: string[] = [];
+            const records: EventRecord[] = [];
+            const sequences = new Set<number>();
+            let sessionInfo: Row | undefined;
+            let estimated = 1024;
+            for (const row of eventRows.iterate(maxBytes, id)) {
+                cancelled(signal);
+                const eventId = textId(row.id), aggregateId = textId(row.aggregate_id), seqValue = row.seq;
+                if (typeof seqValue !== 'number' || !Number.isSafeInteger(seqValue) || seqValue < 0 || aggregateId !== id || typeof row.type !== 'string' || !row.type)
+                    throw new Error('invalid OpenCode event identity');
+                const seq = seqValue;
+                if (sequences.has(seq))
+                    throw new Error('invalid OpenCode event sequence');
+                sequences.add(seq);
+                if (typeof row.data_bytes !== 'number' || row.data_bytes > maxBytes || typeof row.data !== 'string')
+                    throw new SourceLimit('OpenCode event size limit exceeded');
+                const data = eventData(row.data, maxBytes);
+                estimated += Buffer.byteLength(JSON.stringify(data)) + 256;
+                if (!Number.isSafeInteger(estimated) || estimated > maxBytes)
+                    throw new SourceLimit('OpenCode conversation byte limit exceeded');
+                records.push({ seq, id: eventId, type: row.type, data });
+                if (row.type === 'session.created.1' || row.type === 'session.updated.1') {
+                    const info = object(data.info);
+                    if (info.id !== undefined && textId(info.id) !== id)
+                        throw new Error('invalid OpenCode session event identity');
+                    sessionInfo = info;
+                }
+                else if (row.type === 'message.updated.1') {
+                    const info = object(data.info), messageId = textId(info.id);
+                    if (info.sessionID !== undefined && textId(info.sessionID) !== id)
+                        throw new Error('invalid OpenCode message session');
+                    if (typeof info.role !== 'string')
+                        throw new Error('invalid OpenCode message role');
+                    if (!messages.has(messageId))
+                        order.push(messageId);
+                    const previous = messages.get(messageId);
+                    messages.set(messageId, { seq, info, parts: previous?.parts ?? new Map() });
+                }
+                else if (row.type === 'message.part.updated.1') {
+                    const part = object(data.part), messageId = textId(part.messageID), partId = textId(part.id);
+                    if (part.sessionID !== undefined && textId(part.sessionID) !== id)
+                        throw new Error('invalid OpenCode part session');
+                    const message = messages.get(messageId);
+                    if (!message)
+                        throw new Error('invalid OpenCode part parent');
+                    message.parts.set(partId, { seq, data: part, raw: data });
+                }
+                else {
+                    throw new Error('unsupported OpenCode event type');
+                }
+            }
+            if (messages.size > maxMessages)
+                throw new SourceLimit('OpenCode message limit exceeded');
+            const normalizedMessages: ArchiveConversation['messages'] = [];
+            for (const messageId of order) {
+                const message = messages.get(messageId)!;
+                const info = message.info, parts = [...message.parts.values()].sort((a, b) => a.seq - b.seq);
+                const rawParts = parts.map(part => part.raw);
+                const raw = { info, parts: rawParts };
+                normalizedMessages.push({ id: messageId, role: textId(info.role), content: projectionText(parts.map(part => part.data)), timestamp: time(object(info.time ?? {}).created), raw });
+            }
+            const rowTitle = typeof session.title === 'string' ? session.title : undefined;
+            const infoTitle = sessionInfo && typeof sessionInfo.title === 'string' ? sessionInfo.title : undefined;
+            const conversation: ArchiveConversation = { id, title: rowTitle ?? infoTitle ?? id, messages: normalizedMessages, raw: { format: 'opencode', formatVersion: 'event-log-v1', view: 'event-replay', sourceFile: name, nativeConversationId: id, snapshotRevision: revision, omittedTables: ['account', 'account_state', 'control_account', 'credential', 'session_share'], session: redactArchiveFields(session), sessionInfo, records } };
+            if (Buffer.byteLength(JSON.stringify(conversation)) > maxBytes)
+                throw new SourceLimit('OpenCode conversation byte limit exceeded');
+            conversations.push(conversation);
+        }
+        catch (error) {
+            cancelled(signal);
+            errors.push({ file: errorId, code: error instanceof SourceLimit ? 'source_limit_exceeded' : 'invalid_source' });
+        }
+    }
+    return { conversations, errors, total, nextCursor: offset + limit < total ? conversationCursor(binding, offset + limit) : null };
+}
 export async function opencodePage(root: string, source: string, limit = 5, cursor?: string, options: Options = {}): Promise<ConversationPage> {
     bound(limit, 10);
     cancelled(options.signal);
@@ -153,6 +273,19 @@ export async function opencodePage(root: string, source: string, limit = 5, curs
             if (schema)
                 columns.set(table, new Set(db.prepare(`PRAGMA table_info(${table})`).all().map(r => String(r.name))));
         }
+        for (const table of ['event', 'event_sequence']) {
+            const schema = db.prepare('SELECT type FROM sqlite_master WHERE name=?').get(table);
+            if (schema && schema.type !== 'table')
+                throw new Error('unsupported OpenCode schema');
+            if (schema)
+                columns.set(table, new Set(db.prepare(`PRAGMA table_info(${table})`).all().map(r => String(r.name))));
+        }
+        const eventSession = columns.get('session');
+        const eventSchema = columns.get('event');
+        const hasEventLayout = eventSchema?.has('aggregate_id') && eventSchema.has('seq') && eventSchema.has('type') && eventSchema.has('data') &&
+            eventSession?.has('project_id') && eventSession.has('slug') && eventSession.has('directory') && eventSession.has('version');
+        if (hasEventLayout)
+            return await eventLayoutPage(db, source, name, snapshot.revision, limit, cursor, maxSessions, maxMessages, maxBytes, columns, options.signal);
         const requireTable = (table: string, fields: string[]) => { if (!columns.has(table) || fields.some(f => !columns.get(table)!.has(f)))
             throw new Error('unsupported OpenCode schema'); };
         const hasV2 = columns.has('session_v2') || columns.has('session_message') || columns.has('session_part');

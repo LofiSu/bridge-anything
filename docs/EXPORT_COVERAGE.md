@@ -1,5 +1,22 @@
 # Native export coverage
 
+The generated registration matrix is available in
+[`EXPORT_MATRIX.md`](EXPORT_MATRIX.md), with machine-readable data in
+[`EXPORT_MATRIX.json`](EXPORT_MATRIX.json). Run `pnpm export:matrix` to rebuild
+it from `docs/inventory/magpie-agents.json` and this document; run
+`pnpm export:matrix:check` to fail on stale or incomplete coverage data.
+
+The mainstream synthetic regression scenarios are indexed in
+[`EXPORT_REGRESSION_MATRIX.json`](EXPORT_REGRESSION_MATRIX.json). The linked
+tests prove offline reader, archive, authorization and MCP/CLI behavior where
+listed, but do not claim live installation or account verification. Native
+verification remains explicitly pending until it is backed by a recorded local
+source capture.
+
+The ongoing delivery sequence is tracked in
+[`EXPORT_ITERATION_PLAN.md`](EXPORT_ITERATION_PLAN.md). It defines the evidence
+levels, batch gates and next native-local verification pass.
+
 ## Portable version 2 projection
 
 `archive_v2_project` writes an owner-scoped snapshot of the current published
@@ -183,19 +200,19 @@ five rows are based on explicit schemas/fixtures; other rows remain pending.
 
 | Registered agent | Native source reader | Verification |
 |---|---|---|
-| `claude` | Explicit v2 physical JSONL source for main and nested subagent transcripts, normalized raw/text and supported inline base64 media | Pinned official SDK reader with synthetic fixtures; live capture, external media, active branch replay and SessionStore source pending |
+| `claude` | Explicit v2 physical JSONL source for main and nested subagent transcripts, normalized raw/text and supported inline base64 media | Pinned official SDK reader with synthetic fixtures plus native-local Claude Code 2.1.325 capture of one JSONL session (1 conversation, 15 messages); external media, active branch replay and SessionStore source pending |
 | `claudeDesktop` | Pending source interface investigation | Not verified |
 | `claudeScience` | Pending source interface investigation | Not verified |
-| `codex` | Explicit v2 dated rollout JSONL physical event catalog with normalized raw, text, inline image/audio data URL bytes, paged resume and per-file failures for oversized rollouts; v1 reader remains available | Pinned first-party schema, synthetic fixtures and metadata-only inventory of 1,064 real local rollouts; live content capture, compressed rollouts, active replay and external media pending |
+| `codex` | Explicit v2 dated rollout JSONL physical event catalog with normalized raw, text, inline image/audio data URL bytes, paged resume and per-file failures for oversized rollouts; v1 reader remains available | Pinned first-party schema plus native-local Codex CLI 0.164.0 capture of one rollout (1 conversation, 650 messages); compressed rollouts, active replay and external media pending |
 | `gemini` | Explicit Gemini CLI legacy JSON and JSONL v2 replay, raw event and inline media export | Pinned first-party fixture and synthetic replay; live installation pending |
 | `agy` | Pending source interface investigation | Not verified |
 | `dim` | Pending source interface investigation | Not verified |
 | `antigravity` | Pending source interface investigation | Not verified |
-| `opencode` | `opencode`: legacy JSON and V1/embedded V2/split V2 SQLite history | Pinned first-party serializer/schema fixtures; native/live/media pending |
+| `opencode` | `opencode`: legacy JSON, V1/embedded V2/split V2 SQLite history and bounded event-log replay for the 1.19.0 schema | Pinned first-party serializer/schema fixtures plus native-local OpenCode 1.19.0 capture of one event-log conversation with two messages; account/credential/session-share tables are excluded, unsupported event variants and media remain pending |
 | `openChamber` | Pending source interface investigation | Not verified |
 | `mimocode` | Pending source interface investigation | Not verified |
 | `deveco` | Pending source interface investigation | Not verified |
-| `pi` | Local v3 session JSONL text/raw reader | Native-schema fixture; live/attachments pending |
+| `pi` | Local v3 session JSONL text/raw reader | Native-schema fixture plus native-local Pi 1.4.0 capture of one session (1 conversation, 6 messages); attachments remain an explicit missing capability |
 | `stepcode` | Pending source interface investigation | Not verified |
 | `mothx` | Pending source interface investigation | Not verified |
 | `penguin` | Pending source interface investigation | Not verified |
