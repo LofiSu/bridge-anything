@@ -1,0 +1,48 @@
+{
+  "scope": "mainstream synthetic native-history regression paths",
+  "evidencePolicy": "These tests exercise pinned schemas and synthetic fixtures. They do not claim live installation or account verification.",
+  "scenarios": [
+    {
+      "agent": "claude",
+      "sourceKinds": ["claude"],
+      "tests": ["test/archive-claude-v2.test.ts", "test/archive-v2-http.test.ts"],
+      "checks": ["physical transcript", "nested subagent", "inline attachment", "credential filtering", "resume conflict", "authorization"]
+    },
+    {
+      "agent": "codex",
+      "sourceKinds": ["codex"],
+      "tests": ["test/archive-codex-v2.test.ts", "test/archive-v2-cli.test.ts"],
+      "checks": ["rollout metadata", "message projection", "inline media", "oversized-file facts", "paged resume", "CLI and MCP parity"]
+    },
+    {
+      "agent": "pi",
+      "sourceKinds": ["pi"],
+      "tests": ["test/archive-v2-cli.test.ts", "test/archive-v2-service.test.ts", "test/native-export.test.ts"],
+      "checks": ["paged resume", "offline list/read/search", "repeat deduplication", "authorization", "malformed source facts"]
+    },
+    {
+      "agent": "hermes",
+      "sourceKinds": ["hermes"],
+      "tests": ["test/hermes-export.test.ts"],
+      "checks": ["SQLite and WAL snapshot", "ordered history", "credential filtering", "offline archive", "authorization"]
+    },
+    {
+      "agent": "gemini",
+      "sourceKinds": ["gemini-cli"],
+      "tests": ["test/archive-gemini.test.ts"],
+      "checks": ["JSON and JSONL replay", "patch and rewind", "inline media", "unknown-event facts", "source mutation", "offline projection"]
+    },
+    {
+      "agent": "goose",
+      "sourceKinds": ["goose"],
+      "tests": ["test/archive-goose-v2.test.ts", "test/archive-goose-v2-cli.test.ts"],
+      "checks": ["Session JSON", "legacy JSONL", "WAL snapshot", "malformed-file facts", "resume conflict", "CLI and MCP parity"]
+    },
+    {
+      "agent": "opencode",
+      "sourceKinds": ["opencode"],
+      "tests": ["test/opencode-export.test.ts"],
+      "checks": ["legacy, v2 and event-log SQLite layouts", "bounded event replay", "native part ordering", "credential-table exclusion", "source limits", "cancellation", "offline search", "authorization"]
+    }
+  ]
+}

@@ -11,6 +11,8 @@
     "test": "node --test test/*.test.ts",
     "typecheck": "tsc --noEmit",
     "build": "tsc -p tsconfig.build.json",
+    "export:matrix": "node scripts/generate-export-matrix.mjs",
+    "export:matrix:check": "node scripts/generate-export-matrix.mjs --check && node scripts/check-export-regressions.mjs",
     "prepack": "pnpm build"
   },
   "dependencies": {

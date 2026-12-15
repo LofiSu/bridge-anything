@@ -52,6 +52,88 @@ function addV1(db: DatabaseSync) {
  INSERT INTO message VALUES ('old','a',1,2,'{"role":"user"}'),('m2','c',20,21,'{"role":"assistant"}'),('m1','c',10,11,'{"role":"user"}');
  INSERT INTO part VALUES ('p2','m2','c',1,2,'{"type":"reasoning","text":"think"}'),('p1','m1','c',10,11,'{"type":"text","text":"legacy","ignored":true}');`);
 }
+function eventFixture() {
+    const base = mkdtempSync(join(tmpdir(), 'opencode-event-test-'));
+    const source = join(base, 'source'), work = join(base, 'work');
+    mkdirSync(source);
+    mkdirSync(work);
+    const db = new DatabaseSync(join(source, 'opencode.db'));
+    db.exec(`PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;
+ CREATE TABLE session(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,workspace_id TEXT,parent_id TEXT,slug TEXT NOT NULL,directory TEXT NOT NULL,path TEXT,title TEXT NOT NULL,version TEXT NOT NULL,share_url TEXT,summary_additions INTEGER,summary_deletions INTEGER,summary_files INTEGER,summary_diffs TEXT,metadata TEXT,cost REAL NOT NULL,tokens_input INTEGER NOT NULL,tokens_output INTEGER NOT NULL,tokens_reasoning INTEGER NOT NULL,tokens_cache_read INTEGER NOT NULL,tokens_cache_write INTEGER NOT NULL,revert TEXT,permission TEXT,agent TEXT,model TEXT,time_created INTEGER NOT NULL,time_updated INTEGER NOT NULL,time_compacting INTEGER,time_archived INTEGER);
+ CREATE TABLE event(id TEXT PRIMARY KEY,aggregate_id TEXT NOT NULL,seq INTEGER NOT NULL,type TEXT NOT NULL,data TEXT NOT NULL);
+ CREATE TABLE event_sequence(aggregate_id TEXT PRIMARY KEY,seq INTEGER NOT NULL,owner_id TEXT);
+ CREATE TABLE account(id TEXT PRIMARY KEY,access_token TEXT);
+ CREATE TABLE credential(id TEXT PRIMARY KEY,value TEXT);
+ INSERT INTO session (id,project_id,slug,directory,title,version,cost,tokens_input,tokens_output,tokens_reasoning,tokens_cache_read,tokens_cache_write,time_created,time_updated) VALUES ('s1','project','slug','/workspace','Event session','1.19.0',0,0,0,0,0,0,1,2);
+ INSERT INTO event_sequence VALUES ('s1',4,'owner');`);
+    const event = db.prepare('INSERT INTO event VALUES (?,?,?,?,?)');
+    event.run('e1', 's1', 1, 'session.created.1', JSON.stringify({ sessionID: 's1', info: { id: 's1', title: 'Event session', time: { created: 1, updated: 2 }, api_key: 'must-not-export' } }));
+    event.run('e2', 's1', 2, 'message.updated.1', JSON.stringify({ sessionID: 's1', info: { id: 'm1', sessionID: 's1', role: 'user', time: { created: 3 }, api_key: 'must-not-export' } }));
+    event.run('e3', 's1', 3, 'message.part.updated.1', JSON.stringify({ sessionID: 's1', part: { id: 'p1', messageID: 'm1', sessionID: 's1', type: 'text', text: 'hello event' } }));
+    event.run('e4', 's1', 4, 'message.updated.1', JSON.stringify({ sessionID: 's1', info: { id: 'm2', sessionID: 's1', role: 'assistant', time: { created: 4 } } }));
+    event.run('e5', 's1', 5, 'message.part.updated.1', JSON.stringify({ sessionID: 's1', part: { id: 'p2', messageID: 'm2', sessionID: 's1', type: 'text', text: 'reply event' } }));
+    return { base, source, work, db, close() { db.close(); rmSync(base, { recursive: true, force: true }); } };
+}
+test('OpenCode event-log schema replays bounded messages and excludes credential tables', async () => {
+    const f = eventFixture();
+    try {
+        const p = await opencodePage(f.source, 'key', 1, undefined, { temporaryRoot: f.work });
+        assert.equal(p.total, 1);
+        assert.deepEqual(p.conversations[0]?.messages.map(message => [message.role, message.content]), [['user', 'hello event'], ['assistant', 'reply event']]);
+        const raw = JSON.stringify(p.conversations[0]?.raw);
+        assert.match(raw, /event-log-v1/);
+        assert.match(raw, /credential/);
+        assert.doesNotMatch(raw, /must-not-export|access_token/);
+        assert.deepEqual((p.conversations[0]?.raw as { omittedTables: string[] }).omittedTables, ['account', 'account_state', 'control_account', 'credential', 'session_share']);
+    }
+    finally {
+        f.close();
+    }
+});
+test('OpenCode event tables do not displace a recognized legacy layout', async () => {
+    const f = fixture(false, true);
+    try {
+        f.db.exec('CREATE TABLE event(id TEXT PRIMARY KEY, aggregate_id TEXT, seq INTEGER, type TEXT, data TEXT)');
+        f.db.exec("INSERT INTO event VALUES ('unrelated','a',1,'legacy.note.1','{}')");
+        const page = await opencodePage(f.source, 'key', 5, undefined, { temporaryRoot: f.work });
+        assert.equal(page.total, 3);
+        assert.deepEqual(page.conversations.map(conversation => conversation.title), ['Alpha', 'Beta', 'V1']);
+    }
+    finally {
+        f.close();
+    }
+});
+test('OpenCode event-log rejects an unknown event without publishing a complete conversation', async () => {
+    const f = eventFixture();
+    try {
+        f.db.prepare('INSERT INTO event VALUES (?,?,?,?,?)').run('e-unknown', 's1', 6, 'session.future.1', JSON.stringify({ sessionID: 's1', future: true }));
+        const page = await opencodePage(f.source, 'key', 1, undefined, { temporaryRoot: f.work });
+        assert.equal(page.conversations.length, 0);
+        assert.deepEqual(page.errors, [{ file: 's1', code: 'invalid_source' }]);
+    }
+    finally {
+        f.close();
+    }
+});
+test('OpenCode event-log reports duplicate sequences and oversized event payloads', async () => {
+    const duplicate = eventFixture();
+    try {
+        duplicate.db.prepare('INSERT INTO event VALUES (?,?,?,?,?)').run('e-duplicate', 's1', 5, 'message.updated.1', JSON.stringify({ sessionID: 's1', info: { id: 'm3', sessionID: 's1', role: 'user' } }));
+        const page = await opencodePage(duplicate.source, 'key', 1, undefined, { temporaryRoot: duplicate.work });
+        assert.deepEqual(page.errors, [{ file: 's1', code: 'invalid_source' }]);
+    }
+    finally {
+        duplicate.close();
+    }
+    const oversized = eventFixture();
+    try {
+        const page = await opencodePage(oversized.source, 'key', 1, undefined, { temporaryRoot: oversized.work, maxConversationBytes: 128 });
+        assert.deepEqual(page.errors, [{ file: 's1', code: 'source_limit_exceeded' }]);
+    }
+    finally {
+        oversized.close();
+    }
+});
 test('OpenCode split V2 reads WAL, seq and split+inline, preserves unknown parts and provenance', async () => {
     const f = fixture();
     try {
